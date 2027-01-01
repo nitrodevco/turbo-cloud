@@ -39,7 +39,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
                 policy
                     .WithOrigins(options.PanelUrl.TrimEnd('/'))
                     .WithHeaders("Authorization", "Content-Type")
-                    .WithMethods("GET", "POST", "PUT", "DELETE")
+                    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
             )
         );
         web.AddRateLimiter(limiter =>
@@ -51,20 +51,6 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = options.SignInAttemptsPerMinute,
-                        Window = TimeSpan.FromMinutes(1),
-                        QueueLimit = 0,
-                    }
-                )
-            );
-            // A client build holds a token, but the two routes it calls are open to guessing.
-            limiter.AddPolicy(AdminResults.CLIENT_BUILD_POLICY, http =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    http.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-                    _ => new FixedWindowRateLimiterOptions
-                    {
-                        PermitLimit = services
-                            .GetRequiredService<IOptions<ClientUpdateConfig>>()
-                            .Value.BuildRequestsPerMinute,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     }
@@ -90,6 +76,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
         ActivatorUtilities.CreateInstance<AccountEndpoints>(services, passkeys).Map(secured);
         ActivatorUtilities.CreateInstance<StaffEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<RoomEndpoints>(services).Map(secured);
+        ActivatorUtilities.CreateInstance<RoomCopyEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PlayerEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PlayerAccountEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<HotelEndpoints>(services).Map(secured);
@@ -131,7 +118,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
         ActivatorUtilities.CreateInstance<RewardTrackEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<CampaignCalendarEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<SettingsEndpoints>(services).Map(secured);
-        ActivatorUtilities.CreateInstance<ClientUpdateEndpoints>(services).Map(secured, open);
+        ActivatorUtilities.CreateInstance<ClientReleaseEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<SongEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ClientAssetEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ClientWindowEndpoints>(services).Map(secured);

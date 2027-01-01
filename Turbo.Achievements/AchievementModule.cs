@@ -11,6 +11,7 @@ using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Campaigns;
 using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Quests.RewardTracks;
+using Turbo.Runtime.AssemblyProcessing;
 
 namespace Turbo.Achievements;
 
@@ -66,13 +67,14 @@ public sealed class AchievementModule : IHostPluginModule
         services.AddSingleton<RewardTrackStore>();
         services.AddSingleton<IRewardTrackStore>(x => x.GetRequiredService<RewardTrackStore>());
         services.AddReplaceable<ICampaignCalendarService, CampaignCalendarService>();
-        services.AddSingleton<IAchievementFactListener, RewardTrackFactListener>();
-        services.AddSingleton<IAchievementFactListener, QuestFactListener>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AchievementBadgeAssets>();
         services.AddSingleton<AchievementCatalog>();
         services.AddSingleton<IAchievementCatalog>(x => x.GetRequiredService<AchievementCatalog>());
         services.AddSingleton<IContentSection, AchievementContentSection>();
+        // The listeners themselves (quests, reward tracks, a plugin's) are found by the scan.
+        services.AddSingleton<IAchievementFactListenerRegistry, AchievementFactListenerRegistry>();
+        services.AddSingleton<IAssemblyFeatureProcessor, AchievementFactListenerFeatureProcessor>();
         services.AddSingleton<IAchievementFactRecorder, AchievementFactRecorder>();
         services.AddSingleton<IAchievementFacts, AchievementFacts>();
         services.AddSingleton<IAchievementRewardRegistry, AchievementRewardRegistry>();

@@ -219,7 +219,7 @@ public sealed class BonusRareTests : IDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => provider.Current;
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
 
         var grain = GrainHarness.Create(
             typeof(CatalogModule).Assembly,

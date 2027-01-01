@@ -12,7 +12,7 @@ public sealed record AssetPublishTargetSnapshot
 
     public required string Name { get; init; }
 
-    public required AssetPublishProtocol Protocol { get; init; }
+    public required PublishProtocol Protocol { get; init; }
 
     public required string Host { get; init; }
 

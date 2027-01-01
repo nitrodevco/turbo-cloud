@@ -1,7 +1,9 @@
+using System.Reflection;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Turbo.Commands;
 using Turbo.Primitives.Commands;
+using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -54,6 +56,27 @@ public class CommandRegistryTests
 
         provider.Current.TryFind("sign", out _).Should().BeTrue();
         _log.AtLeast(LogLevel.Warning).Should().ContainSingle(x => x.Message.Contains("'sign'"));
+    }
+
+    /// <summary>
+    /// Core's own <c>:reload</c> was one: the client reloads the room for that word, so the line
+    /// never reached the server.
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(Turbo.Commands.ConfirmCommand))]
+    [InlineData(typeof(Turbo.Operations.Commands.RefreshCommand))]
+    [InlineData(typeof(Turbo.Rooms.Commands.KickCommand))]
+    [InlineData(typeof(Turbo.Admin.Commands.AdminSetupCommand))]
+    public void NoCoreCommand_TakesANameTheClientRunsItself(Type inAssembly)
+    {
+        var names = AssemblyExplorer
+            .FindAssignees(inAssembly.Assembly, typeof(ICommand))
+            .Select(x => x.GetCustomAttribute<CommandAttribute>()!)
+            .SelectMany(x => x.Aliases.Prepend(x.Name))
+            .ToList();
+
+        names.Should().NotBeEmpty();
+        names.Should().NotIntersectWith(ClientSwallowedCommands.Names);
     }
 
     [Fact]

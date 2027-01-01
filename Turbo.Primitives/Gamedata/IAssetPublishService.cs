@@ -17,18 +17,15 @@ public interface IAssetPublishService
 {
     Task<IReadOnlyList<AssetPublishTargetSnapshot>> ListTargetsAsync(CancellationToken ct);
 
-    /// <summary>The target; null when there is no such target.</summary>
-    Task<AssetPublishTargetSnapshot?> GetTargetAsync(int targetId, CancellationToken ct);
-
     Task<AssetPublishTargetSnapshot> CreateTargetAsync(
-        AssetPublishTargetEdit edit,
+        PublishTargetEdit edit,
         CancellationToken ct
     );
 
     /// <summary>Null when there is no such target.</summary>
     Task<AssetPublishTargetSnapshot?> UpdateTargetAsync(
         int targetId,
-        AssetPublishTargetEdit edit,
+        PublishTargetEdit edit,
         CancellationToken ct
     );
 
@@ -70,7 +67,7 @@ public interface IAssetPublishService
     );
 
     /// <summary>Connects (within the configured time) and lists its folder; null when there is no such target.</summary>
-    Task<AssetPublishTestResult?> TestAsync(int targetId, CancellationToken ct);
+    Task<PublishTestResult?> TestAsync(int targetId, CancellationToken ct);
 
     /// <summary>
     /// Starts publishing to the target as an asset job and returns it; null when there is no such

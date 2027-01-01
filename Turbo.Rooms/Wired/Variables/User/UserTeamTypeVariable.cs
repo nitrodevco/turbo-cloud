@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -13,17 +12,13 @@ namespace Turbo.Rooms.Wired.Variables.User;
 /// number it: 0 Battle Banzai, 1 Freeze, 2 Tagging, 3 Swimming, 4 Wired. Read only; held only
 /// while the player is on a team.
 /// </summary>
-public sealed class UserTeamTypeVariable(RoomGrain roomGrain)
-    : UserValueVariable<IRoomAvatar>(roomGrain)
+public sealed class UserTeamTypeVariable(RoomGrain roomGrain) : UserTeamVariable(roomGrain)
 {
     private const int BATTLE_BANZAI = 0;
     private const int FREEZE = 1;
     private const int WIRED = 4;
 
     protected override string VariableName => "@team.type";
-
-    protected override WiredVariableGroupSubBandType SubBandType =>
-        WiredVariableGroupSubBandType.Meta;
 
     // After @team.color (140), before @handitem (120), as the official list has it.
     protected override ushort Order => 130;
@@ -40,13 +35,6 @@ public sealed class UserTeamTypeVariable(RoomGrain roomGrain)
             [3] = "Swimming",
             [4] = "Wired",
         };
-
-    protected override bool TryGetAvatarForKey(
-        in WiredVariableKey key,
-        [NotNullWhen(true)] out IRoomAvatar? avatar
-    ) =>
-        base.TryGetAvatarForKey(key, out avatar)
-        && GameSystem.GetTeam(avatar.ObjectId) != GameTeamType.None;
 
     protected override WiredVariableValue GetValueForAvatar(IRoomAvatar avatar) =>
         GameSystem.GetTeamType(avatar.ObjectId) switch

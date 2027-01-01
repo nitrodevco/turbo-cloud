@@ -21,7 +21,7 @@
 
 Achievements process immediately after a validated catalog is imported. There is no activation date, baseline or historical-action backfill. Account age uses account creation time; online time credits only durably recorded intervals. Reloading definitions and restarting Turbo preserve progress and awards.
 
-The official [Habbo achievements API](https://www.habbo.com/api/public/achievements) is the source of truth for published achievement names, categories, states and `requiredScore` thresholds. The snapshot retrieved on 2026-10-02 contains 167 records. The API does not define rewards, reducer semantics, source units, gameplay hooks, eligibility or attribution. The accompanying [coverage CSV](achievement-coverage.csv) records every snapshot row and the local mapping decision; it also lists three hotel extensions absent from the API. AS3 defines packet order and client behavior, while the official JavaScript client provides implementation guidance.
+The official [Habbo achievements API](https://www.habbo.com/api/public/achievements) is the source of truth for published achievement names, categories, states and `requiredScore` thresholds. The snapshot retrieved on 2026-10-02 contains 167 records. The API does not define rewards, reducer semantics, source units, gameplay hooks, eligibility or attribution. The accompanying [coverage CSV](achievement-coverage.csv) records every snapshot row and the local mapping decision; it also lists three hotel extensions absent from the API. The official JavaScript client (`habbo-js`) is the reference for packet order and client behavior.
 
 ## Install and configure
 
@@ -29,7 +29,7 @@ Apply migrations `AddRespectAndPetOperationJournals` and `AddAchievements` throu
 
 Configure `Turbo:Achievements:BadgeAssetDirectory` to the directory containing the hotel's badge PNGs, or `Turbo:Achievements:BadgeAssetUrl` to the URL the client loads badges from (`%badgename%` where the code goes), which is then checked instead. The hotel's configured external texts must contain each enabled badge's name, either its exact code or its numeric-level base, matching the client's localization lookup. A description is not required: Habbo itself serves some badges without one (bazaar17's ten levels), and the client shows a missing description as a blank line. Serve the same assets and texts to Nitro.
 
-Nitro's `badge.asset.url` must resolve every enabled badge, including levels 11–20. Standard Habbo badges are available at `https://images.habbo.com/c_images/album1584/%badgename%.gif`; configure your hotel's asset endpoint for custom badges. Server-side PNG validation does not establish that the client's configured image endpoint serves those assets. A development URL query override can set `badge.asset.url` without changing the shared client configuration.
+Nitro's `badge.asset.url` must resolve every enabled badge, including levels 11–20. A [sync](asset-bundles.md#syncing-from-habbo) takes Habbo's badges into `c_images/album1584` and a publish points the variable at the hotel's copy, with its custom badges beside them. Validation against `BadgeAssetDirectory` does not establish that the client's configured image endpoint serves those assets; `BadgeAssetUrl` checks that endpoint itself. A development URL query override can set `badge.asset.url` without changing the shared client configuration.
 
 In the Turbo console:
 
@@ -39,7 +39,7 @@ achievement unretire twelve-days-of-christmas --apply back-xmas-2027 Back for th
 achievement reload
 ```
 
-The console moves an achievement to another [state](#states-retiring-and-seasons) and reloads the catalog. A change of state validates only, and says what it would do, unless `--apply <operation-id> <reason>` is given; applying publishes one audited revision. Failed reloads retain the working catalog. Operations are replayable: reusing an operation ID with different content is rejected. Definitions are not typed into the console: they are [installed from a pack](#adding-your-own-achievements-without-code) or edited on the panel's Content page. The in-game `:reload achievements` operator command does the same as `achievement reload`. To keep a copy of the hotel's catalog, [make a pack of it](packs.md#making-a-pack-from-a-hotel).
+The console moves an achievement to another [state](#states-retiring-and-seasons) and reloads the catalog. A change of state validates only, and says what it would do, unless `--apply <operation-id> <reason>` is given; applying publishes one audited revision. Failed reloads retain the working catalog. Operations are replayable: reusing an operation ID with different content is rejected. Definitions are not typed into the console: they are [installed from a pack](#adding-your-own-achievements-without-code) or edited on the panel's Content page. The in-game `:refresh achievements` operator command does the same as `achievement reload`. To keep a copy of the hotel's catalog, [make a pack of it](packs.md#making-a-pack-from-a-hotel).
 
 Configuration defaults:
 
@@ -56,6 +56,7 @@ Configuration defaults:
 | `Turbo:Achievements:ResolutionDays` | 30 | Days a player has for a resolution on a furni whose definition sets no end date ([Achievement resolution furni](#achievement-resolution-furni)) |
 | `Turbo:Achievements:DefaultCategory` | identity | List packet's default category |
 | `Turbo:Achievements:ShowCongratulationsDialog` | true | Level-up dialog flag; corner notifications remain enabled |
+| `Turbo:Achievements:DucketRewardsToVault` | true | A level's ducket reward waits in the earnings vault's Achievements category until claimed, as on Habbo; false credits the purse. Other currencies always go to the purse |
 | `Turbo:Players:AchievementOnlineIntervalSeconds` | 30 | Durable online checkpoints; also flushed on clean disconnect |
 
 ## Storage
@@ -82,7 +83,7 @@ Membership state needs no table of its own. Every grant covers exactly its days 
 
 ## Definitions and extensions
 
-An achievement is known by its key. Its ID is the hotel's own: the first time a key is published it takes the next number the hotel has free, so two hotels number the same achievement differently, and a pack never names one. IDs and keys are permanent. Revision numbers increase; published revisions are immutable. Existing source identity, reducer and level count cannot be reinterpreted or shortened, with one exception: a definition on the placeholder source `catalog.unhooked` (which nothing records) may be moved once to a real source and reducer, because no progress can exist yet. For API-mapped families, the Habbo pack's requirements, categories and states follow the snapshot described below; do not substitute provisional hotel thresholds. Each level declares its cumulative requirement, explicit badge code, score and typed rewards. Badge codes begin with `ACH_` and use a stable base followed by the level number, as required by the standard badge-limit packet. Rewards are hotel policy because the API does not publish them: the Habbo pack gives 10 score per level, and duckets on the 87 levels a reward was captured for on 2026-10-17.
+An achievement is known by its key. Its ID is the hotel's own: the first time a key is published it takes the next free number from 50,000 up, above every number of Habbo's, so two hotels number the same achievement differently, and a pack never names one. IDs and keys are permanent. Revision numbers increase; published revisions are immutable. Existing source identity, reducer and level count cannot be reinterpreted or shortened, with one exception: a definition on the placeholder source `catalog.unhooked` (which nothing records) may be moved once to a real source and reducer, because no progress can exist yet. For API-mapped families, the Habbo pack's requirements, categories and states follow the snapshot described below; do not substitute provisional hotel thresholds. Each level declares its cumulative requirement, explicit badge code, score and typed rewards. Badge codes begin with `ACH_` and use a stable base followed by the level number, as required by the standard badge-limit packet. Rewards are hotel policy because the API does not publish them: the Habbo pack gives 10 score per level, and duckets on the 87 levels a reward was captured for on 2026-10-17.
 
 Supported reducers are counters, distinct values, maximum values, UTC calendar streaks, elapsed interval unions and rank attainment. Source facts retain their stored units; `UnitDivisor` converts accumulated values for display and threshold comparison. A divisor may change only in a new definition revision. That changes conversion, not stored source facts, and completed awards retain their frozen definition revision. Rank requirements descend and use display method 1 to hide numeric progress. Criteria do not execute arbitrary scripts or SQL.
 
@@ -167,7 +168,7 @@ An achievement **waits** while it names something the hotel lacks, and the plan 
 
 | Listed as | Give the hotel |
 | --- | --- |
-| `currency activity_points:0` | That currency, on the Content page or from a pack ([the starter pack](packs.md#the-starter-pack) has duckets) |
+| `currency activity_points:0` | That currency, on the Content page or from a pack (a new hotel [starts with](database.md) duckets) |
 | `source myplugin.heist-completed (version 1)` | The plugin that registers the source, loaded |
 | `badge image ACH_ChristmasRooms1.png`, or its URL when `BadgeAssetUrl` is set | The image, where the hotel's badges are; only an enabled achievement needs it |
 | `text badge_name_ACH_ChristmasRooms` | The badge's name text; only an enabled achievement needs it. A description is not waited for: one the hotel lacks shows blank |
@@ -204,20 +205,22 @@ A definition picks a source (the kind of fact) and a reducer (how to count it). 
 | `identity.account-age`, `membership.eligible-seconds`, `membership.purchased-days`, `pets.owned`, `builder.floor-heights` | a state value | `Maximum` |
 | `identity.figure-change`, `identity.motto-change`, `explore.furniture-use`, `social.respect-given`, `social.respect-received`, `pets.nutrition-supplied`, `pets.level-increase`, `pets.respect-given`, `pets.respect-received` | each action | `Counter` |
 | `builder.room-rank` | a room's ranking | `Rank` |
+| `crackables.hit`, `crackables.cracked`, `crafting.crafted`, `games.battleball-tile-locked`, `games.room-game-points`, `games.room-game-action` | each hit, crack, craft or game result; value is the achievement name it counts towards, lower case | `Counter` |
+| `games.room-game-furni` | a tag game field's tiles in the owner's room; value as above | `Maximum` |
 | `catalog.unhooked` | nothing | any, but never enabled |
 
 `match` narrows what is counted without running anything: `values` lists the exact fact values to listen to (such as room ids), and `valueFrom` chooses what a distinct achievement counts, the fact's own value or the UTC date it happened on. Furniture use carries no item information yet, so a furniture-specific achievement needs a plugin that records its own fact. Criteria never run scripts or SQL.
 
 ## The Habbo pack
 
-`habbo-achievements` is Habbo's catalog as a [content pack](packs.md), in the `nitrodevco/turbo-packs` repository beside the starter pack: link the repository on the panel's Plugins page and name the folder `habbo-achievements`, or upload the folder as a zip. It installs like any pack, and what it gives is the hotel's from then on: edit, retire or re-goalpost any of it, and a later version of the pack leaves what you changed alone.
+`habbo-achievements` is Habbo's catalog as a [content pack](packs.md), in the `nitrodevco/turbo-packs` repository: link the repository on the panel's Plugins page and name the folder `habbo-achievements`, or upload the folder as a zip. It installs like any pack, and what it gives is the hotel's from then on: edit, retire or re-goalpost any of it, and a later version of the pack leaves what you changed alone.
 
 It carries every published record the pinned snapshot can express, 168 achievements with their real categories and thresholds:
 
 - 55 are enabled, on sources the server records. An enabled achievement [waits](#what-an-achievement-waits-for) until the hotel has its badge images and texts, which are Habbo's own: the texts come with Habbo's external texts ([Gamedata](gamedata.md)), the images from the badge host.
 - Nothing in the hotel records the facts the other 113 need yet, so those are `Disabled` (retired ones `Archived`), all but one on the placeholder source `catalog.unhooked`. Point one at a source something records (a plugin, or a later release) before enabling it; Turbo refuses to enable one nothing feeds.
 
-66 of the achievements pay duckets (`activity_points:0`) on some level, and wait for that currency on a hotel without it; the starter pack brings it.
+66 of the achievements pay duckets (`activity_points:0`) on some level, and wait for that currency on a hotel without it.
 
 `DailyHotelPresence` (no levels in the API) and `RecycledItems` (thresholds that do not rise) cannot be carried faithfully and are listed in the [coverage CSV](achievement-coverage.csv). Badge codes of names that end in a digit take an underscore before the level (`ACH_bazaar17_1`), because the client reads trailing digits as the level.
 
@@ -245,7 +248,31 @@ await facts.RecordAsync(
 - **Register a source** the plugin records, with `IAchievementCatalog.RegisterSources`, and tell hotel owners what definitions can use it. Code that changes the database itself should record the fact in the same unit of work with `IAchievementFactRecorder` instead, so it commits or rolls back with the change.
 - **Ship definitions** in the plugin's `content/achievements.json` ([Adding your own achievements without code](#adding-your-own-achievements-without-code)). They are installed with the plugin, and one on a source the plugin registers is given once the plugin is loaded.
 
-Reward handlers and observers are described below.
+Reward handlers and observers are described above.
+
+### Hearing every fact
+
+A plugin that counts what players do itself (quests, streaks, a season pass) declares an `IAchievementFactListener`, as core's quests and reward tracks do. There is nothing to register: the class is found as the plugin loads, built with the plugin's services, and removed as it unloads. It must be public, concrete and top level. It hears every valid fact any part of the hotel records, whether or not an achievement counts it; `AchievementSources` lists core's.
+
+```csharp
+public sealed class QuestListener(IGrainFactory grains, ILogger<QuestListener> logger) : IAchievementFactListener
+{
+    public void OnFactRecorded(PlayerId playerId, AchievementFact fact)
+    {
+        if (fact.Source != AchievementSources.BADGE_WORN)
+            return;
+
+        // The plugin's own grain (docs/grains.md). Not awaited: whoever recorded the fact is waiting.
+        grains.GetGrain<IQuestGrain>(playerId.Value)
+            .CountAsync(fact.OperationId, fact.Value, CancellationToken.None)
+            .LogAndForget(logger, "count a badge of player {PlayerId}", playerId);
+    }
+}
+```
+
+- It runs in the turn of whoever recorded the fact (a room, a wallet, an inventory). Hand the fact on and return: no waiting, no database.
+- It hears the fact before the caller saves, so a save that fails has still been heard. Use the fact's `OperationId` to count an action once.
+- One that throws is logged at error level and skipped: the fact is recorded and the other listeners hear it.
 
 ## Achievement resolution furni
 

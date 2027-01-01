@@ -123,32 +123,6 @@ namespace Turbo.Database.Migrations
                 column: "reference",
                 unique: true
             );
-
-            // The campaign the server ran from Turbo:Catalog:BonusRare's defaults, kept running:
-            // its progress is under the same code, and bought credits still count as before.
-            migrationBuilder.InsertData(
-                table: "bonus_rare_campaigns",
-                columns:
-                [
-                    "code",
-                    "furniture_name",
-                    "product_code",
-                    "credits_required",
-                    "source",
-                    "starts_at",
-                    "ends_at",
-                ],
-                values: new object[]
-                {
-                    "bonusbag26_3",
-                    "bonusbag26_3",
-                    "bonusbag26_3",
-                    120,
-                    0,
-                    new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
-                    null,
-                }
-            );
         }
 
         /// <inheritdoc />

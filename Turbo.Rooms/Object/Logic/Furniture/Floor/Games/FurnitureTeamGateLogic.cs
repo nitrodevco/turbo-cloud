@@ -6,6 +6,7 @@ using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -56,6 +57,12 @@ public class FurnitureTeamGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
+    /// <summary>
+    /// Wired cannot change it: neither Toggle Furni State nor a write to <c>@state</c> did
+    /// (official client capture 2026-12-25, qlab-ctx35).
+    /// </summary>
+    public override bool CanChangeState() => false;
+
     public override Task OnAttachAsync(CancellationToken ct)
     {
         StuffData.SetState(ShownCount().ToString());
@@ -70,20 +77,14 @@ public class FurnitureTeamGateLogic(IStuffDataFactory stuffDataFactory, IRoomFlo
         if (Team == GameTeamType.None || GameSystem.IsGameRunning)
             return;
 
-        var avatarId = avatar.ObjectId;
-
-        if (GameSystem.GetTeam(avatarId) != GameTeamType.None)
-        {
-            await GameSystem.LeaveTeamAsync(avatarId, ct);
-
-            return;
-        }
-
-        if (GameSystem.GetTeamMembers(Team).Count() >= MAX_TEAM_SIZE)
-            return;
-
-        await GameSystem.JoinTeamAsync(avatarId, Team, TeamType, ct);
+        if (await JoinOrLeaveAsync(avatar.ObjectId, ct))
+            await GameSystem.SendGameFurniAsync(ct);
     }
+
+    private Task<bool> JoinOrLeaveAsync(RoomObjectId avatarId, CancellationToken ct) =>
+        GameSystem.GetTeam(avatarId) != GameTeamType.None ? GameSystem.LeaveTeamAsync(avatarId, ct)
+        : GameSystem.GetTeamMembers(Team).Count() >= MAX_TEAM_SIZE ? Task.FromResult(false)
+        : GameSystem.JoinTeamAsync(avatarId, Team, TeamType, ct);
 
     public override bool CanWalk() => !GameSystem.IsGameRunning && base.CanWalk();
 

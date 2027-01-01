@@ -12,5 +12,8 @@ internal sealed record PluginStatus(
     PluginStateType State,
     string? Error,
     ImmutableArray<string> Migrations,
-    DateTime? LoadedAtUtc
+    DateTime? LoadedAtUtc,
+    // The version on disk whose code starts as the server restarts (one that requires it); the
+    // manifest above is then the running version's, when one runs.
+    string? WaitingVersion = null
 );

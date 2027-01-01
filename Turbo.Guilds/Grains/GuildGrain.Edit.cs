@@ -143,8 +143,7 @@ internal sealed partial class GuildGrain
 
         var rights = rightsLevel switch
         {
-            GuildRightsLevel.Owner or GuildRightsLevel.Admins or GuildRightsLevel.Members =>
-                rightsLevel,
+            GuildRightsLevel.Members or GuildRightsLevel.Admins => rightsLevel,
             _ => GuildRightsLevel.Admins,
         };
 

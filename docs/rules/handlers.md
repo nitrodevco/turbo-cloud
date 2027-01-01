@@ -24,16 +24,19 @@ behaviour goes in one extension class, not in each handler.
 
   | Extension | Used for |
   |---|---|
-  | `Catalog/CatalogPurchaseExtensions` | `PurchaseOfferAsync`, `SendPurchaseFailureAsync`, `SendBalanceFailureAsync`, `SendPurchaseErrorAsync`. Every catalog refusal goes through these, including LTD raffle errors. |
+  | `Catalog/CatalogPurchaseExtensions` | `PurchaseOfferAsync`, `SendPurchaseFailureAsync`, `SendPurchaseRefusalAsync`, `SendBalanceFailureAsync`, `SendPurchaseErrorAsync`. Every catalog refusal goes through these, including LTD raffle errors. |
   | `Navigator/LegacyRoomSearchExtensions` | `SendLegacySearchResultAsync` |
   | `Room/RoomItemInteractionExtensions` | `InteractWithRoomItemAsync`, for any packet that is "do `FurnitureInteraction` X to this item" |
-  | `RoomSettings/RoomSettingsSaveExtensions` | `ResolvePlayerFlatCategory` and `SendRoomSettingsSaveFailureAsync` |
+  | `RoomSettings/RoomSettingsSaveExtensions` | `ResolvePlayerFlatCategoryAsync` and `SendRoomSettingsSaveFailureAsync` |
   | `RoomSettings/RoomFilterExtensions` | `SendRoomFilterAsync`, which sends the room's whole word filter |
   | `Inventory/Badges/BadgeRequestExtensions` | `SendBadgeRequestFulfilledAsync` |
   | `Users/GuildMemberMgmtResultExtensions` | `SendGuildMemberMgmtFailureAsync` |
   | `Users/JoinedGroupExtensions` | `SendJoinedGroupAsync`, what follows becoming a member by joining or by an invitation |
+  | `Users/HabboGroupDetailsExtensions` | `SendHabboGroupDetailsAsync`, a group's details as the sender sees them, asked for or sent after a join |
   | `Userdefinedroomevents/Wiredmenu/WiredVariableHoldersExtensions` | `SendWiredVariableHoldersAsync`, which lists who holds a wired variable |
   | `Userdefinedroomevents/Wiredmenu/WiredVariablesForObjectExtensions` | `SendWiredVariablesForObjectAsync`, which lists the variables one target holds |
+  | `Userdefinedroomevents/Wiredmenu/WiredPermanentVariablesExtensions` | `SendWiredEntityPermanentVariablesAsync`, what one user, pet or bot holds in Variable Management |
+  | `Sound/MusicPlayerExtensions` | `InteractWithMusicPlayerAsync`, for a jukebox or sound machine packet, which the sender's room hands to its music player |
   | `Help/CallForHelpExtensions` | `SubmitCallForHelpAsync` (a report from the help window, the messenger or a photo, answered with `CallForHelpResult`) and `SendMyCfhReportStatusAsync`, which lists the player's own calls for help |
 
 - **Where it does not go:**

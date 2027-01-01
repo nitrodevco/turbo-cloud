@@ -96,9 +96,11 @@ public partial interface IInventoryGrain
     public Task ReleaseFurnitureAsync(ImmutableArray<RoomObjectId> itemIds, CancellationToken ct);
 
     /// <summary>
-    /// Gives the player a bought offer's products. Returns the furni it created, teleporter
-    /// pairs included; pets, bots and effects are not furni and are not listed. The furni are
-    /// numbered from <paramref name="cause"/>'s first seq: the plain ones first, then the pairs.
+    /// Gives the player a bought offer's furni, pets and bots, all or none, in one transaction
+    /// that also closes the charge <paramref name="cause"/> carries. Its effects, badges and
+    /// memberships are not inventory and are not given here. Returns the furni it created,
+    /// teleporter pairs included; pets and bots are not listed. The movements are numbered from the
+    /// cause's first seq: pets, bots, the plain furni, then the pairs.
     /// </summary>
     public Task<ImmutableArray<FurnitureItemSnapshot>> GrantCatalogOfferAsync(
         CatalogOfferSnapshot offer,
@@ -109,19 +111,12 @@ public partial interface IInventoryGrain
     );
 
     /// <summary>
-    /// Grant an LTD furniture item with serial number to the player's inventory.
+    /// Lists furni another service made in this inventory in a transaction of its own (a
+    /// marketplace sale, a limited edition), and tells the client they are new. Memory only; ids
+    /// that are not in this inventory are left out.
     /// </summary>
-    /// <param name="catalogProductId">The catalog product ID.</param>
-    /// <param name="serialNumber">The unique serial number (e.g., 123).</param>
-    /// <param name="seriesSize">The total series size (e.g., 500).</param>
-    /// <param name="cause">Why it is granted, for its movement.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>The item granted.</returns>
-    public Task<ImmutableArray<FurnitureItemSnapshot>> GrantLtdFurnitureAsync(
-        int catalogProductId,
-        int serialNumber,
-        int seriesSize,
-        MovementCause cause,
+    public Task<ImmutableArray<FurnitureItemSnapshot>> ListMadeFurnitureAsync(
+        ImmutableArray<RoomObjectId> itemIds,
         CancellationToken ct
     );
 
@@ -203,14 +198,18 @@ public partial interface IInventoryGrain
     );
 
     /// <summary>
-    /// Wraps a recycler prize in a box (<see cref="Turbo.Primitives.Furniture.EcotronBox"/>) dated
-    /// <paramref name="wrappedAt"/> and gives it to this player: the box is listed, and the prize
-    /// inside is held by it, out of the list, until it is opened. Returns the box as listed.
+    /// Uses up all of these items and gives this player a recycler prize for them, in one
+    /// transaction that also closes the charge <paramref name="cause"/> carries: all of it or none.
+    /// With a <paramref name="boxDefinitionId"/> the prize comes inside that box
+    /// (<see cref="Turbo.Primitives.Furniture.EcotronBox"/>), dated <paramref name="recycledAt"/>
+    /// and out of the list until it is opened. Returns what is listed, the box or the prize; null,
+    /// with nothing changed, unless every item is held here.
     /// </summary>
-    public Task<FurnitureItemSnapshot> ReceiveEcotronBoxAsync(
-        int boxDefinitionId,
+    public Task<FurnitureItemSnapshot?> RecycleFurnitureAsync(
+        ImmutableArray<RoomObjectId> itemIds,
         int prizeDefinitionId,
-        DateTime wrappedAt,
+        int? boxDefinitionId,
+        DateTime recycledAt,
         MovementCause cause,
         CancellationToken ct
     );

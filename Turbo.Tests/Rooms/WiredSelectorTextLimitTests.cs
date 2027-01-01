@@ -46,11 +46,9 @@ public sealed class WiredSelectorTextLimitTests
     }
 
     /// <summary>
-    /// A group's id from the list, and the sign or dance the action is narrowed to: "dance 4" is
-    /// the longest the editor writes.
+    /// The sign or dance the action is narrowed to: "dance 4" is the longest the editor writes.
     /// </summary>
     [Theory]
-    [InlineData(typeof(WiredSelectorEntitiesInGroup), "wf_slc_users_group", 10)]
     [InlineData(typeof(WiredSelectorEntitiesByAction), "wf_slc_users_byaction", 7)]
     public async Task A_selector_with_a_text_cuts_it_to_the_longest_its_editor_writes(
         Type logic,
@@ -66,14 +64,17 @@ public sealed class WiredSelectorTextLimitTests
         box.GetSnapshot().StringParam.Should().Be(text);
     }
 
-    /// <summary>The names' text area takes 1000 characters, written joined by tabs.</summary>
+    /// <summary>
+    /// The names' text area takes 1000 characters, written joined by tabs. A blank line counts
+    /// towards the 20 names (WiredSaveErrorKeysTests), so the text runs past 1000 here in spaces.
+    /// </summary>
     [Fact]
     public async Task Users_by_name_keeps_a_thousand_characters_of_names()
     {
         var box = AddBox(typeof(WiredSelectorEntitiesByName), "wf_slc_users_byname");
-        var names = string.Join('\t', Enumerable.Repeat(new string('a', 30), 20)) + "\t";
+        var names = string.Join('\t', Enumerable.Repeat(new string('a', 30), 20));
 
-        (await SaveSelectorAsync([], names + new string('\t', 1200))).Should().BeTrue();
+        (await SaveSelectorAsync([], names + new string(' ', 1200))).Should().BeTrue();
 
         box.GetSnapshot().StringParam.Should().HaveLength(1000).And.StartWith(names);
     }

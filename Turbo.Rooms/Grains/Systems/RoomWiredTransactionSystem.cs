@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -12,6 +13,7 @@ using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -37,11 +39,29 @@ namespace Turbo.Rooms.Grains.Systems;
 /// </summary>
 public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainComponent(roomGrain)
 {
+    /// <summary>
+    /// The failures the room's chests or boxes are to blame for, by the name Habbo's room log
+    /// gives each. It counts a TRANSACTION_FAILURE for these and for no other recorded one: not a
+    /// cancelled trade (0, 3), an offer that does not do (1), a timed out one (2), one open
+    /// already (4) or a user who may not trade (8) (official client captures 2026-10-24 and
+    /// 2026-12-25).
+    /// </summary>
+    private static readonly FrozenDictionary<WiredTransactionFailureType, string> LOGGED_FAILURES =
+        new Dictionary<WiredTransactionFailureType, string>
+        {
+            [WiredTransactionFailureType.Misconfig] = "MISCONFIG_TOO_MANY_OR_NO_CONTRACTS",
+            [WiredTransactionFailureType.InsufficientFunds] = "NO_SUFFICIENT_FUNDS",
+            [WiredTransactionFailureType.FundsGone] = "FUNDS_NO_LONGER_AVAILABLE",
+            [WiredTransactionFailureType.Empty] = "EMPTY_TRANSACTION",
+            [WiredTransactionFailureType.NoOrLockedChests] = "NO_WIRED_CHESTS_OR_LOCKED",
+        }.ToFrozenDictionary();
+
     private readonly Dictionary<PlayerId, WiredTransactionProgressSnapshot> _progress = [];
 
     /// <summary>
-    /// Keeps where a player's open contract transaction is, as their trade grain reports it;
-    /// null forgets it once it ended.
+    /// Keeps where a player's open trade with wired is, a contract's or a deposit into a chest,
+    /// as their trade grain reports it; null forgets it once it ended. One that opened while they
+    /// were leaving is cancelled as <see cref="PlayerLeft"/> does.
     /// </summary>
     public void SetProgress(PlayerId playerId, WiredTransactionProgressSnapshot? progress)
     {
@@ -49,9 +69,28 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
             _progress.Remove(playerId);
         else
             _progress[playerId] = progress;
+
+        if (progress is not null && !AvatarModule.TryGetPlayer(playerId, out _))
+            PlayerLeft(playerId);
     }
 
-    /// <summary>The player's open contract transaction, if they have one here.</summary>
+    /// <summary>
+    /// A player who leaves with a trade with wired open has it cancelled as if they pressed
+    /// Cancel: WiredTradeCancelled 0, the offered item kept, and for a contract's Transaction
+    /// Failed fired (official client capture 2026-10-25T04-56-47 / 04-57-34, wired matrix
+    /// action.47.B2 / trigger.26.B2, 2/2; a deposit into a chest 2026-12-25, qlab-ctx62, 3/3,
+    /// about 30 ms after leaving). Told, not awaited: the trade grain calls this room back.
+    /// </summary>
+    public void PlayerLeft(PlayerId playerId)
+    {
+        if (_progress.ContainsKey(playerId))
+            GrainFactory
+                .GetWiredTradeGrain(playerId)
+                .CancelAsync(WiredTransactionFailureType.UserCancelled, CancellationToken.None)
+                .LogAndForget(Logger, "cancel the wired trade of a player leaving the room");
+    }
+
+    /// <summary>The player's open trade with wired, if they have one here.</summary>
     public bool TryGetProgress(
         PlayerId playerId,
         [NotNullWhen(true)] out WiredTransactionProgressSnapshot? progress
@@ -68,8 +107,12 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
     )
     {
         var reward = WiredContractOffers.Reward(contract, times);
-        var failure = reward is null
-            ? WiredTransactionFailureType.Misconfig
+        // Short of the reward is 6, as for the give boxes; 7 is a trade whose funds were there
+        // when it opened (official client capture 2026-12-25: five asked of one held).
+        var failure =
+            reward is null ? WiredTransactionFailureType.Misconfig
+            : !await CanCoverAsync(chests, reward, tradeOf: null, ct)
+                ? WiredTransactionFailureType.InsufficientFunds
             : await GiveAsync(
                 player,
                 chests,
@@ -77,6 +120,7 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
                 WiredTransactionType.ContractReward,
                 DefinitionInfo(sourceId, times),
                 EarningsCategoryOf(contract),
+                fromHold: false,
                 ct
             );
 
@@ -87,20 +131,28 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
             return refused;
         }
 
-        await GrainFactory.SendComposerToPlayerAsync(
-            player.PlayerId,
-            new WiredTransactionSuccessMessageComposer
-            {
-                Contents = new()
+        // Told, not awaited: this runs in the room tick.
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                player.PlayerId,
+                new WiredTransactionSuccessMessageComposer
                 {
-                    Type = WiredTransactionSuccessType.Rewarded,
-                    RewardContents = reward,
-                    RewardText = contract.RewardText,
-                    OpenByDefault = contract.ShowDialog,
+                    Contents = new()
+                    {
+                        Type = WiredTransactionSuccessType.Rewarded,
+                        RewardContents = reward,
+                        RewardText = contract.RewardText,
+                        OpenByDefault = contract.ShowDialog,
+                    },
                 },
-            },
-            ct
-        );
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "tell player {PlayerId} of a contract's reward in room {RoomId}",
+                player.PlayerId,
+                _roomGrain.RoomId
+            );
 
         await CompleteAsync(player.PlayerId, sourceId, Figures(times, [], reward), ct);
 
@@ -154,34 +206,35 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
         return null;
     }
 
-    /// <summary>A transaction ended without going through; the triggers hear why.</summary>
+    /// <summary>
+    /// A transaction ended without going through; the triggers hear why, and the player when
+    /// <paramref name="notify"/> says so.
+    /// </summary>
     public Task FailAsync(
         PlayerId playerId,
         RoomObjectId sourceId,
         WiredTransactionFailureType reason,
         bool notify,
         CancellationToken ct
-    ) =>
-        Task.WhenAll(
-            notify
-                ? GrainFactory.SendComposerToPlayerAsync(
-                    playerId,
-                    new WiredTransactionFailMessageComposer { FailureType = reason },
-                    ct
-                )
-                : Task.CompletedTask,
-            _roomGrain.PublishRoomEventAsync(
-                new WiredTransactionFailedEvent
-                {
-                    RoomId = _roomGrain.RoomId,
-                    CausedBy = ActionContext.CreateForWired(_roomGrain.RoomId),
-                    PlayerId = playerId,
-                    SourceId = sourceId,
-                    Reason = reason,
-                },
-                ct
-            )
+    )
+    {
+        if (notify)
+            TellFailure(playerId, reason);
+        else
+            Report(playerId, reason);
+
+        return _roomGrain.PublishRoomEventAsync(
+            new WiredTransactionFailedEvent
+            {
+                RoomId = _roomGrain.RoomId,
+                CausedBy = ActionContext.CreateForWired(_roomGrain.RoomId),
+                PlayerId = playerId,
+                SourceId = sourceId,
+                Reason = reason,
+            },
+            ct
         );
+    }
 
     /// <summary>
     /// Whether wired may move chest contents to or from the player. Habbo refuses a player who
@@ -195,40 +248,67 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
         CancellationToken ct
     ) => await _roomGrain._tradePolicy.MayTradeAsync(playerId, givingAway, ct);
 
-    /// <summary>Tells the player why wired could not give to or take from them, and nothing else.</summary>
-    public Task TellFailureAsync(
-        PlayerId playerId,
-        WiredTransactionFailureType reason,
-        CancellationToken ct
-    ) =>
-        GrainFactory.SendComposerToPlayerAsync(
-            playerId,
-            new WiredTransactionFailMessageComposer { FailureType = reason },
-            ct
-        );
+    /// <summary>
+    /// Tells the player why wired, or a chest they took from, could not give to or take from
+    /// them; the room counts and logs what is its own fault. Told, not awaited: the boxes call
+    /// it in the room tick.
+    /// </summary>
+    public void TellFailure(PlayerId playerId, WiredTransactionFailureType reason)
+    {
+        Report(playerId, reason);
+
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                playerId,
+                new WiredTransactionFailMessageComposer { FailureType = reason },
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "tell player {PlayerId} that a wired transaction failed in room {RoomId}",
+                playerId,
+                _roomGrain.RoomId
+            );
+    }
 
     /// <summary>
-    /// A chest box that could not start: nothing to give from or to, no contract, or a contract
-    /// that cannot make a transaction. Habbo tells no player and fires no Transaction Failed; the
-    /// room counts a TRANSACTION_FAILURE and sends its <c>wired.error</c> bubble, at most once per
-    /// cooldown (official client capture 2026-10-24: bubbles 30 s to 79 s after the previous,
-    /// none 2.4 s to 15.6 s after, 11 fires).
+    /// A chest box that could not start: nothing to give from or to, or a contract that cannot
+    /// make a transaction. Habbo tells no player and fires no Transaction Failed; the room counts
+    /// a TRANSACTION_FAILURE and sends its <c>wired.error</c> bubble, at most once per cooldown
+    /// (official client capture 2026-10-24: bubbles 30 s to 79 s after the previous, none 2.4 s
+    /// to 15.6 s after, 11 fires). What its log names each of these is not recorded.
     /// </summary>
     public void ReportMisconfigured() =>
-        WiredSystem.RecordError(WiredErrorKind.TransactionFailure, NowMs());
+        WiredMonitorSystem.RecordError(WiredErrorKind.TransactionFailure, NowMs());
 
     /// <summary>
-    /// Every picked chest is locked, or not a wired chest any more: each player is told 15 and
-    /// the room counts the misconfiguration (official client capture 2026-10-24, Give Currency
-    /// From Chest from a locked chest: WiredTransactionFail 15 on every fire, the bubble on the
-    /// first). No Transaction Failed fires: no transaction started.
+    /// Initiate Transaction with no contract, or more than one: as
+    /// <see cref="ReportMisconfigured"/>, and the log names it, without a user.
     /// </summary>
-    public async Task RefuseLockedChestsAsync(IEnumerable<PlayerId> playerIds, CancellationToken ct)
+    public void ReportNoContract() => Report(null, WiredTransactionFailureType.Misconfig);
+
+    /// <summary>
+    /// Counts a failure of <see cref="LOGGED_FAILURES"/> and writes it in the room's log, every
+    /// time where the count and its bubble come once per cooldown (official client capture
+    /// 2026-12-25, the 144 lines of a room's log: "Transaction failure: EMPTY_TRANSACTION.
+    /// (userId=..., userName=...)" as DEBUG, after the "Wired error" line of the ones counted).
+    /// </summary>
+    private void Report(PlayerId? playerId, WiredTransactionFailureType reason)
     {
-        foreach (var playerId in playerIds)
-            await TellFailureAsync(playerId, WiredTransactionFailureType.NoOrLockedChests, ct);
+        if (!LOGGED_FAILURES.TryGetValue(reason, out var name))
+            return;
 
         ReportMisconfigured();
+
+        var userName =
+            playerId is { } id && AvatarModule.TryGetPlayer(id, out var player)
+                ? player.Name
+                : "null";
+
+        WiredMonitorSystem.RecordSystemLog(
+            WiredLogLevelType.Debug,
+            $"Transaction failure: {name}. (userId={playerId?.Value ?? -1}, userName={userName})"
+        );
     }
 
     /// <summary>The chests among these ids that stand here and wired may use.</summary>
@@ -265,7 +345,7 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
                 ? WiredContractOffers.Reward(request.Contract, times)
                 : null;
 
-        if (reward is not null && !CanCover(chests, reward))
+        if (reward is not null && !await CanCoverAsync(chests, reward, player.PlayerId, ct))
             return WiredTransactionFailureType.FundsGone;
 
         var credits = payment
@@ -275,16 +355,14 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
         var creditValue = WiredContractOffers.Credits(credits);
         var coinChest = credits.IsEmpty
             ? null
-            : ChestWithRoom(chests, WiredChestKind.Coins, creditValue);
-        // A full furni chest still takes the payment and passes the overflow to its owner
-        // (OverflowToOwnerAsync, after the transaction completed).
+            : ChestToPayInto(chests, WiredChestKind.Coins, creditValue);
         var furniChest = furni.IsEmpty
             ? null
-            : ChestWithRoom(chests, WiredChestKind.Furni, furni.Length)
-                ?? chests.FirstOrDefault(x => x.Kind == WiredChestKind.Furni);
+            : ChestToPayInto(chests, WiredChestKind.Furni, furni.Length);
 
+        // Locked or taken away since the trade opened, which it does with a chest of each kind.
         if ((!credits.IsEmpty && coinChest is null) || (!furni.IsEmpty && furniChest is null))
-            return WiredTransactionFailureType.ChestFull;
+            return WiredTransactionFailureType.NoOrLockedChests;
 
         var type =
             request.Contract.Type == WiredContractType.Trade
@@ -326,10 +404,10 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
             taken.Add((chest, amount));
         }
 
-        // A trade contract has no earnings category (only RewardContract.as:45-47 offers one):
-        // credits it gives are paid to the purse (inference, not recorded).
+        // A trade contract has no earnings category: the credits it gives go to the purse at once
+        // (official client capture 2026-12-25, qlab-ctx69: a duck for a credit).
         if (failed is null && reward is not null)
-            failed = await GiveAsync(player, chests, reward, type, info, null, ct);
+            failed = await GiveAsync(player, chests, reward, type, info, null, fromHold: true, ct);
 
         if (failed is not null)
             await ReturnPaymentAsync(player, taken, type, info);
@@ -375,7 +453,10 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
         }
     }
 
-    /// <summary>Pays every element of a reward out of the chests that hold it.</summary>
+    /// <summary>
+    /// Pays every element of a reward out of the chests that hold it; the caller checked that
+    /// they do. A trade takes what it had set aside (<paramref name="fromHold"/>).
+    /// </summary>
     private async Task<WiredTransactionFailureType?> GiveAsync(
         IRoomPlayer player,
         IReadOnlyList<FurnitureWiredChestLogic> chests,
@@ -383,11 +464,11 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
         WiredTransactionType type,
         string info,
         WiredEarningsCategory? earningsCategory,
+        bool fromHold,
         CancellationToken ct
     )
     {
-        if (!CanCover(chests, reward))
-            return WiredTransactionFailureType.FundsGone;
+        PlayerId? tradeOf = fromHold ? player.PlayerId : null;
 
         foreach (var node in reward.Nodes)
         {
@@ -402,7 +483,8 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
                 if (remaining <= 0)
                     break;
 
-                var take = Math.Min(remaining, Holds(chest, node));
+                var free = await FreeContentsAsync(chest, tradeOf, ct);
+                var take = Math.Min(remaining, Holds(chest.Kind, free, node));
 
                 if (take <= 0)
                     continue;
@@ -416,6 +498,7 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
                     type,
                     info,
                     earningsCategory,
+                    fromHold,
                     ct
                 );
 
@@ -443,42 +526,83 @@ public sealed class RoomWiredTransactionSystem(RoomGrain roomGrain) : RoomGrainC
     /// <summary>
     /// The earnings category a reward contract's credits wait under: the one its editor offers
     /// once the reward holds credits (RewardContract.as:45-47, WIN63-202610201032), as Give
-    /// Currency files them (action.45.R3; for a contract inferred, its credit payout is not
-    /// recorded).
+    /// Currency files them (action.45.R3; a contract's Agency credit: official client capture
+    /// 2026-12-25, qlab-ctx69).
     /// </summary>
     private static WiredEarningsCategory EarningsCategoryOf(WiredContractSnapshot contract) =>
         Enum.IsDefined((WiredEarningsCategory)contract.RewardCategory)
             ? (WiredEarningsCategory)contract.RewardCategory
             : WiredEarningsCategory.Games;
 
-    private static bool CanCover(
-        IReadOnlyList<FurnitureWiredChestLogic> chests,
-        TradeRequirementRuleSnapshot reward
+    /// <summary>
+    /// What a chest may give now: what it holds, less what the open trades of others have set
+    /// aside in it. While a user had an offer open on two of three furni, a give took the third
+    /// and the next one failed (official client capture 2026-12-25). Without an open trade that
+    /// is all it holds, and the chest is not asked.
+    /// </summary>
+    public ValueTask<WiredChestSummarySnapshot> FreeContentsAsync(
+        FurnitureWiredChestLogic chest,
+        PlayerId? tradeOf,
+        CancellationToken ct
     ) =>
-        reward
-            .Nodes.GroupBy(node => (node.Type, node.ItemType))
-            .All(group =>
-                chests.Sum(chest => (long)Holds(chest, group.First()))
-                >= group.Sum(node => (long)node.Amount)
+        _progress.Count == 0
+            ? new(chest.Summary)
+            : new(
+                GrainFactory
+                    .GetWiredChestGrain(chest.Context.ObjectId)
+                    .GetFreeContentsAsync(chest.Settings, tradeOf, ct)
             );
 
-    /// <summary>How much of what a node asks for one chest holds.</summary>
-    private static int Holds(FurnitureWiredChestLogic chest, TradeRequirementNodeSnapshot node) =>
+    private async Task<bool> CanCoverAsync(
+        IReadOnlyList<FurnitureWiredChestLogic> chests,
+        TradeRequirementRuleSnapshot reward,
+        PlayerId? tradeOf,
+        CancellationToken ct
+    )
+    {
+        var contents = await Task.WhenAll(
+            chests.Select(async chest =>
+                (chest.Kind, Free: await FreeContentsAsync(chest, tradeOf, ct))
+            )
+        );
+
+        return reward
+            .Nodes.GroupBy(node => (node.Type, node.ItemType))
+            .All(group =>
+                contents.Sum(chest => (long)Holds(chest.Kind, chest.Free, group.First()))
+                >= group.Sum(node => (long)node.Amount)
+            );
+    }
+
+    /// <summary>How much of what a node asks for a chest with these contents holds.</summary>
+    private static int Holds(
+        WiredChestKind kind,
+        WiredChestSummarySnapshot contents,
+        TradeRequirementNodeSnapshot node
+    ) =>
         node.Type == TradeRequirementNodeType.Coin
-            ? chest.Kind == WiredChestKind.Coins
-                ? chest.Summary.Coins
+            ? kind == WiredChestKind.Coins
+                ? contents.Coins
                 : 0
-            : chest.Kind == WiredChestKind.Furni
+            : kind == WiredChestKind.Furni
             && node.ItemType is { } itemType
-            && chest.Summary.CountsByType.TryGetValue(itemType, out var count)
+            && contents.CountsByType.TryGetValue(itemType, out var count)
                 ? count
                 : 0;
 
-    private static FurnitureWiredChestLogic? ChestWithRoom(
-        IEnumerable<FurnitureWiredChestLogic> chests,
+    /// <summary>
+    /// The chest a payment of this kind goes into: the first with room for it, or else the first.
+    /// A full one still takes it and passes the overflow to its owner
+    /// (<see cref="FurnitureWiredChestLogic.OverflowToOwnerAsync"/>, after the transaction
+    /// completed).
+    /// </summary>
+    private static FurnitureWiredChestLogic? ChestToPayInto(
+        IReadOnlyCollection<FurnitureWiredChestLogic> chests,
         WiredChestKind kind,
         int amount
-    ) => chests.FirstOrDefault(x => x.Kind == kind && x.FreeCapacity >= amount);
+    ) =>
+        chests.FirstOrDefault(x => x.Kind == kind && x.FreeCapacity >= amount)
+        ?? chests.FirstOrDefault(x => x.Kind == kind);
 
     /// <summary>
     /// What a transaction moved, as the <c>@event.transaction_complete.*</c> variables read it: the

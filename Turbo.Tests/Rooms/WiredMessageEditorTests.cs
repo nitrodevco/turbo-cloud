@@ -59,6 +59,29 @@ public sealed class WiredMessageEditorTests
         box.GetSnapshot().StringParam.Should().Be(text);
     }
 
+    /// <summary>
+    /// qlab-ctx29 e1 (official client capture 2026-12-21): Show Message saved with a fourth int
+    /// was taken and opened with the three its editor writes. Ours refused it.
+    /// </summary>
+    [Fact]
+    public async Task An_int_past_the_editors_is_taken_and_dropped()
+    {
+        var box = _room.AddBox<WiredActionShowMessage>(SHOW_MESSAGE, 0, 0, "wf_act_show_message");
+
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                SHOW_MESSAGE,
+                intParams: [0, 202, -1, 99],
+                stringParam: "x",
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        box.GetSnapshot().IntParams.Should().Equal(0, 202, -1);
+    }
+
     [Fact]
     public async Task The_editor_lists_the_placeholders_of_its_stack()
     {

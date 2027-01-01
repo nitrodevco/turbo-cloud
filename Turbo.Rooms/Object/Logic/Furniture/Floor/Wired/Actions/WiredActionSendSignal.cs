@@ -44,7 +44,9 @@ public class WiredActionSendSignal(IStuffDataFactory stuffDataFactory, IRoomFloo
     // The antennas slot takes antennas only (wiredfurni.error.require_antenna_furni; which box
     // the text is for is inferred from its wording).
     protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
-        slot == 0 && !IsAntenna(item) ? WiredSaveErrors.REQUIRE_ANTENNA_FURNI : null;
+        slot == 0 && !WiredConfig.TakesAsAntenna(item)
+            ? WiredSaveErrors.REQUIRE_ANTENNA_FURNI
+            : null;
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
@@ -71,6 +73,10 @@ public class WiredActionSendSignal(IStuffDataFactory stuffDataFactory, IRoomFloo
         {
             foreach (var userBatch in userBatches)
             {
+                // Cancelled, by the usage cap or the recursion timeout: no later signal is heard.
+                if (WiredSystem.IsExecutionStopped)
+                    return true;
+
                 var signal = new WiredSignalEvent
                 {
                     RoomId = _roomGrain.RoomId,

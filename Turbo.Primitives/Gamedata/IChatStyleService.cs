@@ -33,12 +33,23 @@ public interface IChatStyleService
     Task<bool> DeleteAsync(int id, PlayerId player, CancellationToken ct);
 
     /// <summary>
-    /// Takes in the chat library of Habbo's HTML client (the release the hotel builds from,
-    /// <see cref="IHabboClientService"/>): each style it defines, by client id, with its look and
-    /// bitmaps, and the library's other bitmaps. Who may speak with a style the hotel has already
-    /// is kept as the hotel set it, and a style the hotel changed since it took it from the
-    /// client keeps the hotel's look unless <paramref name="replaceChanged"/>. Throws
-    /// <see cref="System.InvalidOperationException"/> when no release is downloaded.
+    /// Takes in a habbo-free-flow-chat-com bundle (as nitro-studio or a published hotel has it):
+    /// each style it defines, by client id, with its look and bitmaps, and the library's other
+    /// bitmaps. Who may speak with a style the hotel has already is kept as the hotel set it.
+    /// Throws <see cref="System.ArgumentException"/> for a file that is no such bundle.
+    /// </summary>
+    Task<ChatStyleImportResult> ImportBundleAsync(
+        byte[] bundle,
+        PlayerId player,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// As <see cref="ImportBundleAsync"/>, from Habbo's HTML client (the release the hotel builds
+    /// from, <see cref="IHabboClientService"/>): its chat library's styles and other bitmaps. A
+    /// style the hotel changed since it took it from the client keeps the hotel's look unless
+    /// <paramref name="replaceChanged"/>. Throws <see cref="System.InvalidOperationException"/>
+    /// when no release is downloaded.
     /// </summary>
     Task<ChatStyleImportResult> ImportFromClientAsync(
         PlayerId player,
@@ -64,10 +75,10 @@ public interface IChatStyleService
     Task<ChatStyleClientPreview> PreviewClientAsync(CancellationToken ct);
 
     /// <summary>
-    /// The client's chat styles taken again when the release followed has a chat library the hotel
-    /// has not taken yet, as <c>Turbo:Gamedata:ClientChatStyles</c> says (<c>follow</c> keeps the
-    /// hotel's changes, <c>replace</c> replaces them, <c>off</c> takes nothing); null when nothing
-    /// was taken.
+    /// The client's chat styles taken when the hotel has none, and taken again when the release
+    /// followed has a chat library the hotel has not taken yet, as
+    /// <c>Turbo:Gamedata:ClientChatStyles</c> says (<c>follow</c> keeps the hotel's changes,
+    /// <c>replace</c> replaces them, <c>off</c> takes nothing); null when nothing was taken.
     /// </summary>
     Task<ChatStyleImportResult?> FollowClientAsync(PlayerId player, CancellationToken ct);
 

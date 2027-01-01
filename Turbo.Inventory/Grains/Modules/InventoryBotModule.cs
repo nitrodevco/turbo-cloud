@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -109,20 +110,7 @@ internal sealed class InventoryBotModule(
         AvatarGenderType gender,
         MovementCause cause,
         CancellationToken ct
-    ) =>
-        CreateAsync(
-            new BotEntity
-            {
-                PlayerEntityId = PlayerId.Value,
-                Name = name,
-                Motto = motto,
-                Figure = figure,
-                Gender = gender,
-                ChatDelaySeconds = Config.BotDefaultChatDelaySeconds,
-            },
-            cause,
-            ct
-        );
+    ) => CreateAsync(NewRow(name, motto, figure, gender), cause, ct);
 
     /// <summary>
     /// Checks a bot product before anything is created. Its extra param is the figure the
@@ -152,22 +140,36 @@ internal sealed class InventoryBotModule(
         return new BotProductGrant(name, product.ExtraParam);
     }
 
-    public async Task GrantProductAsync(
-        BotProductGrant grant,
+    /// <summary>
+    /// The rows of an offer's bots, in the caller's unit of work; null when they do not all fit.
+    /// Once committed, <see cref="InventoryUnitModule{TEntity, TSnapshot}.ListCreatedAsync"/>
+    /// lists each.
+    /// </summary>
+    public Task<IReadOnlyList<BotEntity>?> InsertBoughtAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyList<BotProductGrant> bots,
         MovementCause cause,
         CancellationToken ct
-    )
-    {
-        var bot = await CreateAsync(
-            grant.Name,
-            Config.BotDefaultMotto,
-            grant.Figure,
-            AvatarGenderType.Male,
+    ) =>
+        InsertAllAsync(
+            dbCtx,
+            [
+                .. bots.Select(x =>
+                    NewRow(x.Name, Config.BotDefaultMotto, x.Figure, AvatarGenderType.Male)
+                ),
+            ],
             cause,
             ct
         );
 
-        if (bot is null)
-            throw new TurboException(TurboErrorCodeEnum.CatalogProductNotFound);
-    }
+    private BotEntity NewRow(string name, string motto, string figure, AvatarGenderType gender) =>
+        new()
+        {
+            PlayerEntityId = PlayerId.Value,
+            Name = name,
+            Motto = motto,
+            Figure = figure,
+            Gender = gender,
+            ChatDelaySeconds = Config.BotDefaultChatDelaySeconds,
+        };
 }

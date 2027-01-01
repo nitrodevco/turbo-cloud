@@ -40,7 +40,7 @@ internal abstract class HabboMirroredService<TVersion, TOurs, TBase, TItem, TPre
     where TItem : IHabboImportItem<TOurs, TBase>
     where TPreview : class
 {
-    private readonly GamedataPreviewCache<GamedataDataVersion, TPreview> _previews = new();
+    private readonly KeptUntilChanged<(GamedataDataVersion, int?), TPreview?> _previews = new();
 
     protected IDbContextFactory<TurboDbContext> DbCtxFactory { get; } = dbCtxFactory;
 
@@ -76,7 +76,7 @@ internal abstract class HabboMirroredService<TVersion, TOurs, TBase, TItem, TPre
             .ConfigureAwait(false);
 
         return await _previews
-            .GetAsync(data, versionId, () => WorkOutPreviewAsync(dbCtx, versionId, ct), ct)
+            .GetAsync((data, versionId), () => WorkOutPreviewAsync(dbCtx, versionId, ct), ct)
             .ConfigureAwait(false);
     }
 

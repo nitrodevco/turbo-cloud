@@ -37,24 +37,28 @@ public interface IPacketProtocol
     public PacketManifest Manifest { get; }
 
     /// <summary>
-    /// The rotated ids waiting for a client built with them (<see cref="RotateAsync"/>), for the
-    /// packets the server knows now; null when none wait.
+    /// The key pair clients of these ids encrypt with (<see cref="Crypto.IRsaKeyPairs"/>), its
+    /// private half included: never log it or send it anywhere. Null when no client was given a key.
     /// </summary>
-    public Task<PacketManifest?> ReadPendingAsync(CancellationToken ct);
+    public string? KeyPair { get; }
 
     /// <summary>
-    /// Draws every packet but the pinned ones a new random header and stores the result as the
-    /// pending manifest, in place of one already waiting. The server goes on speaking its
-    /// current ids until <see cref="ActivatePendingAsync"/>.
+    /// What a client of the ids spoken now is given: those ids, with the public key kept with them.
+    /// The key pair is made here the first time clients are to encrypt and the ids have none.
     /// </summary>
-    public Task<PacketManifest> RotateAsync(CancellationToken ct);
-
-    /// <summary>Forgets the pending manifest. False when none waited.</summary>
-    public Task<bool> DiscardPendingAsync(CancellationToken ct);
+    public Task<ClientManifest> ReadForClientAsync(CancellationToken ct);
 
     /// <summary>
-    /// Makes the pending manifest the hotel's own and speaks it from then on, for every session:
-    /// a client built with the ids before it no longer understands the server, so the caller
+    /// Draws every packet but the pinned ones a new random header, makes a new key pair while
+    /// clients are given one, stores both as the pending manifest, in place of one from a deploy
+    /// that failed, and gives what their client is published with. The server goes on with its
+    /// current ids and key until <see cref="ActivatePendingAsync"/>.
+    /// </summary>
+    public Task<ClientManifest> ShuffleAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Makes the pending manifest and its key pair the hotel's own from then on, for every session:
+    /// a client with the ids before it no longer understands the server, so the caller
     /// closes those sessions. False when none waited.
     /// </summary>
     public Task<bool> ActivatePendingAsync(CancellationToken ct);

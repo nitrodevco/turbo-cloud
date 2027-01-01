@@ -1,0 +1,25 @@
+"""A contract with several options: two that ask for different furni, two that ask for more or less of one, and one of two elements; offered in part, one after the other and all at once, once, twice over and up to three times."""
+from lab_tx import *
+DUCK, PLINTH = 179, 245
+P0, P1, P2 = 5, 6, 7
+def options(label, *rules, kind=PAYMENT, get=0): note(label); steps.append(["contract", "CT" if kind == TRADE else "CP", kind, [[list(e) for e in rule] for rule in rules], get, 1])
+def offer(*these): steps.append(["offer", *these]); me()
+def finish(): steps.append(["accept", 3300]); steps.append(["confirm", 1000]); steps.append(["withdrawall", "CH"])
+contract("CP", PAYMENT, 1, 0); contract("CT", TRADE, 1, 1)
+common(); steps.append(["lock", "CH", False])
+init("CP")
+options("a1 two ducks or a plinth: a duck, a plinth, confirmed", [(DUCK, 2)], [(PLINTH, 1)]); click("A", 700); offer(0); offer(P0); finish()
+note("a2 the same: a duck, a plinth, the second duck, a third, a second plinth, confirmed"); click("A", 700); offer(0); offer(P0); offer(1); offer(2); offer(P1); finish()
+options("a3 a plinth or two ducks: both offered", [(PLINTH, 1)], [(DUCK, 2)]); click("A", 700); offer(0, 1); offer(P0); finish()
+options("a4 a duck or three: one, then two more", [(DUCK, 1)], [(DUCK, 3)]); click("A", 700); offer(0); offer(1, 2); offer(3); finish()
+options("a5 a duck and a plinth, or two ducks: two ducks, then a plinth", [(DUCK, 1), (PLINTH, 1)], [(DUCK, 2)]); click("A", 700); offer(0, 1); offer(P0); finish()
+init("CP", mode=1, n=2)
+options("b1 two ducks or a plinth, twice over: each once", [(DUCK, 2)], [(PLINTH, 1)]); click("A", 700); offer(0, 1); offer(P0); offer(P1); offer(2, 3); finish()
+init("CP", mode=2, n=3)
+note("c1 the same, up to three times: each once, then a second plinth"); click("A", 700); offer(0, 1); offer(P0); finish()
+note("c2 ducks twice, a plinth once"); click("A", 700); offer(0, 1, 2, 3); offer(P0); finish()
+note("d0 two ducks put in"); steps.append(["put", "CH", 3, 4])
+init("CT", mode=2, n=2)
+options("d1 a trade, two ducks or a plinth for a duck, up to twice: a plinth, then two ducks", [(DUCK, 2)], [(PLINTH, 1)], kind=TRADE, get=1); click("A", 700); offer(P0); offer(0, 1); finish()
+note("z0 emptied and locked"); steps.append(["withdrawall", "CH"]); steps.append(["lock", "CH", True])
+write("ctx60", INTERNAL, existing=CHEST, goods={"divider_arm1": 3})

@@ -19,6 +19,10 @@ public sealed class RoomPathingSystem(RoomGrain roomGrain) : RoomGrainComponent(
     private const int DIAGONAL_COST = 14;
     private const int NO_PARENT = -1;
 
+    /// <summary>What a step adds to <see cref="LengthOf"/>, in half steps.</summary>
+    internal const int STRAIGHT_LENGTH = 2;
+    private const int DIAGONAL_LENGTH = 3;
+
     private static readonly (int dx, int dy, int cost)[] DIRECTIONS =
     {
         (0, -1, CARDINAL_COST), // N
@@ -80,6 +84,29 @@ public sealed class RoomPathingSystem(RoomGrain roomGrain) : RoomGrainComponent(
 
             return false;
         }
+    }
+
+    /// <summary>
+    /// How long a way (goal first, as <see cref="TryFindPath"/> writes it) is as Habbo measures
+    /// it for Move User To Furni: a diagonal step is one and a half straight ones (official client
+    /// capture 2026-12-27, lab ctx75 and ctx76: tiles on ways of up to 16 steps counted as closer
+    /// and those on 16.5 did not, which neither 1.4 nor the root of 2 gives).
+    /// </summary>
+    public int LengthOf(int startIdx, IReadOnlyList<int> path)
+    {
+        var width = MapModule.Width;
+        var length = 0;
+        var from = startIdx;
+
+        for (var i = path.Count - 1; i >= 0; i--)
+        {
+            var isDiagonal = from % width != path[i] % width && from / width != path[i] / width;
+
+            length += isDiagonal ? DIAGONAL_LENGTH : STRAIGHT_LENGTH;
+            from = path[i];
+        }
+
+        return length;
     }
 
     /// <summary>

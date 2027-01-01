@@ -35,6 +35,7 @@ public sealed class WiredPlaceholderSignalChainTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     [Fact]
     public async Task A_signalled_stack_shows_its_senders_placeholder_as_it_read()
@@ -173,7 +174,7 @@ public sealed class WiredPlaceholderSignalChainTests
             .Should()
             .BeTrue();
         now.Value.Should().Be(2);
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Contain("old 1");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Contain("old 1");
     }
 
     private async Task PlaceholderAsync(int boxId, string name, WiredVariableId variable) =>
@@ -302,6 +303,6 @@ public sealed class WiredPlaceholderSignalChainTests
         );
         await TickAsync(3);
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Contain("rank 3");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Contain("rank 3");
     }
 }

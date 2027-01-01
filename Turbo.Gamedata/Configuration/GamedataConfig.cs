@@ -1,3 +1,4 @@
+using Turbo.Habbo;
 using Turbo.Primitives.Settings;
 
 namespace Turbo.Gamedata.Configuration;
@@ -16,8 +17,10 @@ public sealed class GamedataConfig
     public bool Enabled { get; init; }
 
     /// <summary>
-    /// Where clients reach the gamedata host (<c>https://gamedata.example.com</c>), for the
-    /// addresses <c>/gamedata/hashes</c> lists. Empty takes the address a request came to.
+    /// Where clients find the gamedata, used as it is: the address a reverse proxy passes on to
+    /// <c>/gamedata</c> on the web host, whether it ends in that
+    /// (<c>https://example.com/gamedata</c>) or not (<c>https://gamedata.example.com</c>). Every
+    /// address the client is given starts with it. Empty takes the address a request came to.
     /// </summary>
     [UrlSetting]
     public string PublicUrl { get; init; } = "";
@@ -32,7 +35,7 @@ public sealed class GamedataConfig
     /// <c>hashes</c> as the file and no <c>/0</c> (<c>/gamedata/hashes</c>).
     /// </summary>
     [UrlSetting]
-    public string HabboGamedataUrl { get; init; } = "https://www.habbo.{domain}/gamedata/{file}/0";
+    public string HabboGamedataUrl { get; init; } = HabboUrls.GAMEDATA;
 
     /// <summary>
     /// Habbo's external variables the hotel never takes in from Habbo updates, besides those that
@@ -68,6 +71,13 @@ public sealed class GamedataConfig
 
     /// <summary>How often Habbo is asked for a new release, in minutes. Zero checks only when staff ask.</summary>
     public int ReleaseCheckMinutes { get; init; } = 30;
+
+    /// <summary>
+    /// Whether a hotel that never took in Habbo's furniture, texts, product data or figure data
+    /// takes in the first it finds by itself, and publishes the artwork once to each asset host.
+    /// Updates after that wait for staff either way.
+    /// </summary>
+    public bool FillNewHotel { get; init; }
 
     /// <summary>How long a request to Habbo may take, in seconds. Its furniture data is a large file.</summary>
     public int HabboTimeoutSeconds { get; init; } = 120;
@@ -108,8 +118,7 @@ public sealed class GamedataConfig
     /// without its <c>*N</c> colour) are filled in.
     /// </summary>
     [UrlSetting]
-    public string FurnitureFileUrl { get; init; } =
-        "https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}.swf";
+    public string FurnitureFileUrl { get; init; } = HabboUrls.FURNITURE_FILE;
 
     /// <summary>Furniture files downloaded at once while an update is taken in.</summary>
     public int FurnitureFileConcurrency { get; init; } = 8;
@@ -144,7 +153,10 @@ public sealed class GamedataConfig
     /// <summary>Steps a text that is only another's key (<c>${other.key}</c>) is followed through.</summary>
     public int TextKeyDepth { get; init; } = 8;
 
-    /// <summary>How long the figure data figures are checked against is kept before it is read again, in seconds.</summary>
+    /// <summary>
+    /// How often the figure data figures are checked against is compared with the database, in
+    /// seconds, and read again when it changed: how soon another server's edit reaches this one.
+    /// </summary>
     public int FigureCacheSeconds { get; init; } = 300;
 
     /// <summary>

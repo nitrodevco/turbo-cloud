@@ -233,8 +233,7 @@ public class WiredTriggerHabboSaysKeyword(
         ctx.Event switch
         {
             PlayerChatEvent chatEvt => Task.FromResult(SpeakerMayTrigger(chatEvt)),
-            // A bot is never the room's owner (inference: the owner-only box was not recorded
-            // with a bot speaking).
+            // A bot is never the room's owner (official client capture 2026-12-27, lab ctx73, 2/2).
             BotChatEvent => Task.FromResult(!GetIntParamOrDefault(OWNER_ONLY_PARAM_INDEX, false)),
             _ => Task.FromResult(false),
         };

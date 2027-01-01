@@ -22,8 +22,11 @@ using Turbo.Runtime.AssemblyProcessing;
 
 namespace Turbo.Plugins.Compilation;
 
-/// <summary>A plugin's code as loaded, and its doc comments file (its settings' summaries).</summary>
-internal sealed record PluginCode(LoadedAssembly Assembly, string? DocumentationPath);
+/// <summary>
+/// A plugin's code as loaded, its doc comments file (its settings' summaries), and the hash of
+/// everything it was compiled from: the same hash is the same code.
+/// </summary>
+internal sealed record PluginCode(LoadedAssembly Assembly, string? DocumentationPath, string Hash);
 
 /// <summary>
 /// Compiles a plugin from its C# sources and loads it: the only way the server runs a plugin's
@@ -56,6 +59,9 @@ internal sealed class PluginCompiler(
     /// <summary>Goes up when what a compile makes changes, so every plugin is compiled again.</summary>
     private const string FORMAT = "turbo-plugin-compile/1";
 
+    /// <summary>The hash of a data plugin's code: it has none.</summary>
+    private const string NO_CODE = "";
+
     private static readonly CSharpParseOptions PARSE = new(
         LANGUAGE,
         DocumentationMode.Diagnose,
@@ -84,8 +90,58 @@ internal sealed class PluginCompiler(
         CancellationToken ct
     )
     {
-        var sw = Stopwatch.StartNew();
+        var files = Read(manifest, folder);
 
+        if (files.Count == 0)
+            return new PluginCode(
+                run is null
+                    ? AssemblyMemoryLoader.Empty(folder, $"TurboDataPlugin.{manifest.Key}")
+                    : new LoadedAssembly(run, null, folder),
+                null,
+                NO_CODE
+            );
+
+        var hash = HashOf(manifest, files);
+        var compiled = await CompiledAsync(manifest, folder, files, hash, ct).ConfigureAwait(false);
+
+        return new PluginCode(
+            run is null
+                ? AssemblyMemoryLoader.Load(compiled.Assembly, compiled.Symbols, folder)
+                : new LoadedAssembly(run, null, folder),
+            _cache.DocumentationPath(manifest.Key, hash),
+            hash
+        );
+    }
+
+    /// <summary>
+    /// Holds the plugin's files to everything <see cref="LoadAsync"/> does, throwing as it does,
+    /// without loading them: what a plugin whose code waits for a restart is checked with. Answers
+    /// the hash its code would have (<see cref="PluginCode.Hash"/>); its compile is in the cache.
+    /// </summary>
+    public async Task<string> CheckAsync(
+        PluginManifest manifest,
+        string folder,
+        CancellationToken ct
+    )
+    {
+        var files = Read(manifest, folder);
+
+        if (files.Count == 0)
+            return NO_CODE;
+
+        var hash = HashOf(manifest, files);
+
+        await CompiledAsync(manifest, folder, files, hash, ct).ConfigureAwait(false);
+
+        return hash;
+    }
+
+    /// <summary>
+    /// The plugin's sources, none for a data plugin; refused with an executable file in the folder
+    /// or code its <c>Sources</c> do not reach.
+    /// </summary>
+    private static List<(string Path, byte[] Bytes)> Read(PluginManifest manifest, string folder)
+    {
         if (PluginFolderGate.Find(folder) is { Count: > 0 } executables)
             throw new PluginRejectedException(
                 manifest.Key,
@@ -114,18 +170,24 @@ internal sealed class PluginCompiler(
         )
             throw new PluginRejectedException(manifest.Key, [unreached]);
 
-        if (sources.Count == 0)
-            return new PluginCode(
-                run is null
-                    ? AssemblyMemoryLoader.Empty(folder, $"TurboDataPlugin.{manifest.Key}")
-                    : new LoadedAssembly(run, null, folder),
-                null
-            );
+        return
+        [
+            .. sources.Select(path =>
+                (Path: path, Bytes: File.ReadAllBytes(Path.Combine(folder, path)))
+            ),
+        ];
+    }
 
-        var files = sources
-            .Select(path => (Path: path, Bytes: File.ReadAllBytes(Path.Combine(folder, path))))
-            .ToList();
-        var hash = HashOf(manifest, files);
+    /// <summary>The compile of these sources: the cache's, else one made now and kept there.</summary>
+    private async Task<CompiledPlugin> CompiledAsync(
+        PluginManifest manifest,
+        string folder,
+        List<(string Path, byte[] Bytes)> files,
+        string hash,
+        CancellationToken ct
+    )
+    {
+        var sw = Stopwatch.StartNew();
         var read = _cache.TryRead(manifest.Key, hash, out var compiled);
 
         if (read == CacheRead.Tampered)
@@ -172,12 +234,7 @@ internal sealed class PluginCompiler(
                 sw.ElapsedMilliseconds
             );
 
-        return new PluginCode(
-            run is null
-                ? AssemblyMemoryLoader.Load(compiled.Assembly, compiled.Symbols, folder)
-                : new LoadedAssembly(run, null, folder),
-            _cache.DocumentationPath(manifest.Key, hash)
-        );
+        return compiled;
     }
 
     private void LogCompiled(PluginManifest manifest, int files, Stopwatch sw) =>
@@ -204,6 +261,7 @@ internal sealed class PluginCompiler(
         Add(PluginReferences.Hash);
         Add(PluginGenerators.Hash);
         Add(PluginPolicyAnalyzer.VERSION.ToString(CultureInfo.InvariantCulture));
+        Add(RestartProperty(manifest));
 
         foreach (var (path, bytes) in files)
         {
@@ -214,6 +272,10 @@ internal sealed class PluginCompiler(
 
         return Convert.ToHexString(sha.GetHashAndReset())[..32];
     }
+
+    /// <summary>What the policy reads of the manifest: whether the plugin may declare grains.</summary>
+    private static string RestartProperty(PluginManifest manifest) =>
+        manifest.RequiresRestart ? "true" : "false";
 
     private static async Task<CompiledPlugin> CompileAsync(
         PluginManifest manifest,
@@ -275,7 +337,12 @@ internal sealed class PluginCompiler(
                 ]
             )
         );
-        var options = new BuildOptions(PluginGenerators.BUILD_PROPERTIES);
+        var options = new BuildOptions(
+            PluginGenerators.BUILD_PROPERTIES.SetItem(
+                PluginPolicyAnalyzer.RESTART_PROPERTY,
+                RestartProperty(manifest)
+            )
+        );
         _ = CSharpGeneratorDriver
             .Create(PluginGenerators.All, [], PARSE, options)
             .RunGeneratorsAndUpdateCompilation(compilation, out var full, out var generated, ct);

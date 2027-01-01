@@ -202,9 +202,11 @@ dotnet test Turbo.Tests/Turbo.Tests.csproj --filter RoomStackingTests
 python scripts/run_tests.py                         # the whole suite
 ```
 
-For the whole suite, `scripts/run_tests.py` is quicker than a plain `dotnet test` (120 s and 176 s on
-24 cores): it runs the collections that disable parallelization (the plugin unload tests) in a
-second process from the start, where `dotnet test` keeps them for the end and runs them alone.
+For the whole suite, `scripts/run_tests.py` is much quicker than one `dotnet test` (about 1 minute and
+3 on 24 cores): it runs seven test processes side by side, the plugin tests in processes of their own,
+because unloading a plugin forces garbage collections that stop every other test in the same process.
+Each process's output is printed when it ends, and the last line has the totals. With fewer than 12
+cores it runs two.
 `--filter` runs one process, and what follows `--` goes to each `dotnet test`.
 
 `--no-analyzers` builds as CI's test shards do: a rebuild after a change to `Turbo.Primitives`' API

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Gamedata.Figures;

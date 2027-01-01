@@ -36,17 +36,40 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `Outgoing(name)` default header ids (`.Protocol` speaks the default manifest; `NewProtocol(store)`
   with a `MemoryPacketManifestStore` is one that reads a manifest a test stored), `Payload(w => ...)`, `await SendAsync(header, payload)` returns the
   replies as readable packets.
+- `PluginGrainServer.StartAsync(folder, saved)`: a real silo and plugin manager over a plugin folder,
+  started in the server's own order, for plugins that require a restart
+  (`PluginBuilder.WriteRequiringRestart`).
+- `HostSerializer.RoundTrip(value)`: a value through the server's Orleans serializer, as a grain call
+  or a stream carries it. Don't call `AddSerializer()` in a test: it also takes the plugins other tests
+  have loaded, and fails when two are copies of one.
 - `SettingsHarness(db, appSettingsJson, (services, config) => services.Configure<T>(...))`: the real
   server settings (an appsettings.json, the panel's overrides, the environment under `.EnvironmentPrefix`);
   `.Settings`, `.Running<T>()` (what the server took at start), `.Restart()`. `TestHotelConfig` has every kind.
 - `InMemoryDb(throwOnUnorderedTake)` and `SqliteDb` (relational; `.Insert(entity)`) are database
   factories. `CapturingLogger<T>.AtLeast(level)` asserts on log output.
+- `HeldTimers` is a `TimeProvider` whose timers fire only on `.Fire()`; a `ManualTimeProvider`'s are the
+  system's and fire by themselves. Give it to a service that does something a moment later: the
+  earnings vault's status, read 100 ms after an earning, met a test's own read on `SqliteDb`'s one
+  connection, and the test failed now and then with "database is locked".
+- A temp folder git has written in is deleted with `ClientGitHost.DeleteFolder`: git's objects are
+  read-only, and `Directory.Delete` refuses them on Windows, where CI runs the tests on `main` and not on a PR.
+- `TestWallet.CreateAsync(...)` is the real wallet over the test's database (`Credits`,
+  `DiamondCount`, `OpenCharges()`), `TestInventory.Create(...)` an inventory grain with its real
+  furniture, pet and bot sections, and `FailingCall.Over(grain, method)` makes one method of a real
+  grain fail, or run and lose its answer: what a purchase test needs ([Purchases](../purchases.md)).
+- `MySqlDb.CreateAsync(ct)` is a database of its own on that server, for what SQLite only imitates:
+  row locks and two transactions at once. Tests over it are named `MySql*`.
 - The `MySql*` tests run only when `TURBO_TEST_MYSQL` names a server (no database; one that may
   create them), and each makes and drops a database of its own. CI does not set it, so run them
   yourself when a change touches migrations, raw SQL, transactions or the provider: seven of them
-  once broke unnoticed, and a migration that seeds rows changes what every one of them starts
-  from (`MySqlHostHotelReadsTests` inserted currencies 1 to 3 after a migration, since retired, had seeded them). A fixture that drives the real host `IHotel` builds it through
+  once broke unnoticed. A migrated database has tables and no rows; a test that needs what a hotel
+  starts with runs the files of `SqlFiles.FreshStart()` (on SQLite `SqlFiles.RunAsync` for one,
+  `SqlFiles.GiveWhatAHotelStartsWithAsync` for all). A fixture that drives the real host `IHotel` builds it through
   `Turbo.Tests/Hotel/HostHotelServices.Build`.
+- Two servers sort punctuation differently, so a `MySql*` test expects no order that hangs on it: `_`
+  comes after the letters on MariaDB 10.11 and before them on MySQL 8. A migrated text column has the
+  server's default collation for `utf8mb4` unless the model names one; `collation_server` and the
+  collation the database was made with change nothing.
 - A row a `MySql*` test seeds with `ExecuteSqlRawAsync` gives every value as a parameter (`{0}`):
   the statement's text is a format string, so the braces of a JSON value written into it are read
   as placeholders. A null is the exception, written as `NULL` in a statement of its own (a
@@ -59,7 +82,13 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
 - `Turbo.Tests` runs on the server garbage collector (its csproj): under the workstation one the
   parallel suite waited on a single collecting thread, 10-20% of 24 cores busy, and a class of 2 s
   alone took 167 s in the run. A test that is quick alone and slow in the suite waits on something
-  shared; time it alone (`--filter`) first. A collection with `DisableParallelization` runs after
+  shared; time it alone (`--filter`) first. Mostly it was the plugin tests: each wait for a plugin
+  to unload forces full collections that stop the whole process, so `scripts/run_tests.py` gives them
+  processes of their own, on the workstation collector. A test that loads plugins belongs under
+  `Turbo.Tests/Plugins` or `Turbo.Tests/Web`, where it runs in those.
+- `BeEquivalentTo` on a long list compares every item with every other (2,000 numbers: 9 s alone, 130 s
+  in the suite). When order does not matter, sort both sides and use `Equal`.
+- A collection with `DisableParallelization` runs after
   every parallel test, alone, except under `scripts/run_tests.py`, which gives it a process of its
   own: keep such collections few, and only for what another test's work would disturb.
 - `Fakes`: an unconfigured call returns a completed task, `default`, or another fake for an
@@ -73,7 +102,8 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `.SentToRoom<T>()` (each room publish unwrapped), `.SentToPlayer<T>(playerId)` (presence sends,
   batches unwrapped), `.RoomPublishes()` (whole `RoomOutboundSnapshot`s) and `.AvatarUpdates()`
   (each `UserUpdateMessageComposer`'s avatars). `TrySendComposerAsync` is not a send there; read
-  the log for it.
+  the log for it. `.WithoutAnswersToSendsAsync(work)` runs `work` while no send to a player is
+  answered, and fails when it waits for one.
 - `NewDefinitions.LogicOf(className, category?)` is the logic the furni library gives a new floor
   definition of that classname from core's registered logics (`.FloorLogics`), and
   `NewDefinitions.KeyOf(typeof(TLogic))` the key a logic class registers under. A room runs the

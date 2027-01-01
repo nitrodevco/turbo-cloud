@@ -127,6 +127,13 @@ public sealed class HabLibrary : IAssetLibrary
     public byte[]? GetBinary(string name) =>
         _entries.TryGetValue(name, out var entry) ? Get(entry) : null;
 
+    /// <summary>An entry by its name; null when the library has none of it.</summary>
+    public HabEntry? Entry(string name) => _entries.GetValueOrDefault(name);
+
+    /// <summary>An entry's contents as text, whatever its type; null when the library has none of that name.</summary>
+    public string? GetText(string name) =>
+        GetBinary(name) is { } data ? Encoding.UTF8.GetString(data) : null;
+
     /// <summary>An entry's contents, inflated.</summary>
     public byte[] Get(HabEntry entry)
     {

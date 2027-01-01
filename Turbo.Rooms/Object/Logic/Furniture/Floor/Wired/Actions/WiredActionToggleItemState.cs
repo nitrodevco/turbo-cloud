@@ -42,9 +42,24 @@ public class WiredActionToggleItemState(
             if (
                 !FurniModule.TryGetItem(furniId, out var item)
                 || !item.Logic.CanWiredToggle()
-                || IsListedAntenna(item)
+                || WiredConfig.IsListedAntenna(item)
             )
                 continue;
+
+            // A counter has no next state: it is started, unless it runs (official client capture
+            // 2026-12-25, qlab-ctx44: at rest, held, stopped and at 0, a Battle Banzai counter and
+            // a Wired Game Counter alike).
+            if (item.Logic is IWiredClock clock)
+            {
+                if (clock.ClockState != WiredClockState.Running)
+                {
+                    await clock.ControlAsync(WiredClockControlType.Start, ct);
+
+                    toggled = true;
+                }
+
+                continue;
+            }
 
             var state = reverse
                 ? item.Logic.GetPrevToggleableState()

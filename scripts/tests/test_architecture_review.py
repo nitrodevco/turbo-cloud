@@ -43,6 +43,11 @@ class BoundaryTests(unittest.TestCase):
                          [("Turbo.PacketHandlers", "Turbo.Database", "handler-persistence")])
         self.assertEqual(result["existing_violations"], [])
 
+    def test_removed_unused_reference_is_rejected_when_put_back(self):
+        result = architecture.check({"Turbo.Protocol": ["Turbo.Players", "Turbo.Primitives"]}, self.policy)
+        self.assertEqual(result["new_violations"],
+                         [("Turbo.Protocol", "Turbo.Players", "unused-reference")])
+
     def test_windows_reference_paths_and_conditions_are_in_inventory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

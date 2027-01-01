@@ -16,6 +16,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Orleans;
+using Turbo.Achievements;
+using Turbo.Catalog.Vault;
 using Turbo.Commands;
 using Turbo.Contracts.Approvals;
 using Turbo.Contracts.Hotel;
@@ -35,6 +37,8 @@ using Turbo.Plugins;
 using Turbo.Plugins.Approvals;
 using Turbo.Plugins.Compilation;
 using Turbo.Plugins.Configuration;
+using Turbo.Plugins.Grains;
+using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Events;
 using Turbo.Primitives.Networking;
@@ -49,6 +53,7 @@ using Turbo.Primitives.Policies;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Providers;
 using Turbo.Primitives.Texts;
+using Turbo.Primitives.Vault;
 using Turbo.Rooms;
 using Turbo.Rooms.Object.Logic;
 using Turbo.Runtime.AssemblyProcessing;
@@ -83,6 +88,11 @@ public sealed class TestHotel : IAsyncDisposable
     private readonly IConfigurationRoot _configuration;
     private readonly ServiceProvider _host;
     private readonly PluginManager _manager;
+    private readonly PluginCompiler _compiler;
+    private readonly PluginGrainHost _pluginGrains = new();
+    private readonly ConcurrentDictionary<string, TestGrainSilo> _silos = new(
+        StringComparer.OrdinalIgnoreCase
+    );
     private readonly ConcurrentDictionary<string, Assembly> _builds = new(
         StringComparer.OrdinalIgnoreCase
     );
@@ -113,6 +123,13 @@ public sealed class TestHotel : IAsyncDisposable
         Ai = new AiFake(Fake);
         Approvals = new TestApprovals(this);
 
+        Grains = new TestGrainFactory(Host.Of<IGrainFactory>(), type =>
+            _pluginGrains.Of(type.Assembly) is { } plugin
+            && _silos.TryGetValue(plugin.Key, out var silo)
+                ? silo.Grains
+                : null
+        );
+
         AnswerHostCalls();
 
         var packets = new ExtensionPacketRegistry();
@@ -129,11 +146,16 @@ public sealed class TestHotel : IAsyncDisposable
             ))
             .AddSingleton(new PluginWebRoutes())
             .AddSingleton(new PluginAdminRoutes())
-            .AddSingleton<IGrainFactory>(_ => Host.Of<IGrainFactory>())
+            .AddSingleton<IGrainFactory>(_ => Grains)
+            .AddSingleton(_pluginGrains)
             .AddSingleton<ISessionGateway>(_ => Host.Of<ISessionGateway>())
             .AddSingleton<IPermissionRegistryProvider>(_ => Host.Of<IPermissionRegistryProvider>())
             .AddSingleton<IRoomObjectLogicProvider>(_ => Host.Of<IRoomObjectLogicProvider>())
             .AddSingleton<IRoomEventListenerRegistry>(_ => Host.Of<IRoomEventListenerRegistry>())
+            .AddSingleton<IAchievementFactListenerRegistry>(_ =>
+                Host.Of<IAchievementFactListenerRegistry>()
+            )
+            .AddSingleton<IIncomeRewardSourceRegistry>(_ => Host.Of<IIncomeRewardSourceRegistry>())
             .AddSingleton(sp => new GamePolicies(sp.GetRequiredService<ILogger<GamePolicies>>()))
             .AddSingleton<IGamePolicies>(sp => sp.GetRequiredService<GamePolicies>())
             .AddSingleton<ICommandRegistryProvider>(sp => new CommandRegistryProvider(
@@ -240,17 +262,25 @@ public sealed class TestHotel : IAsyncDisposable
             new RoomEventListenerFeatureProcessor(
                 sp.GetRequiredService<IRoomEventListenerRegistry>()
             ),
+            new AchievementFactListenerFeatureProcessor(
+                sp.GetRequiredService<IAchievementFactListenerRegistry>()
+            ),
+            new IncomeRewardSourceFeatureProcessor(
+                sp.GetRequiredService<IIncomeRewardSourceRegistry>()
+            ),
             new ScheduledTaskFeatureProcessor(Schedules),
             new GamePolicyFeatureProcessor(Policies),
         ];
 
+        var logger = sp.GetRequiredService<ILogger<PluginManager>>();
+        var folder = Path.Combine(_folder, "plugins");
+
+        _compiler = new PluginCompiler(folder, logger, COMPILES);
         _manager = new PluginManager(
             sp,
             new AssemblyProcessor(processors),
-            Options.Create(
-                new PluginConfig { PluginFolderPath = Path.Combine(_folder, "plugins") }
-            ),
-            sp.GetRequiredService<ILogger<PluginManager>>()
+            Options.Create(new PluginConfig { PluginFolderPath = folder }),
+            logger
         );
     }
 
@@ -275,6 +305,12 @@ public sealed class TestHotel : IAsyncDisposable
 
     /// <summary>The host services the kit stands in for, what was asked of them, and real ones to give.</summary>
     public StandIns Host { get; } = new();
+
+    /// <summary>
+    /// The hotel's grains as the plugins reach them: a plugin's own, which run in a silo of the
+    /// kit's while it is loaded, and stand-ins (<see cref="Host"/>) for the hotel's.
+    /// </summary>
+    public IGrainFactory Grains { get; }
 
     /// <summary>The hotel's settings, which plugins' settings classes are bound to.</summary>
     public TestSettings Settings { get; }
@@ -351,7 +387,9 @@ public sealed class TestHotel : IAsyncDisposable
     /// <c>Sources</c>), <c>gamedata/</c> and <c>wwwroot/</c> are copied as a hotel installs them,
     /// compiled and held to the policy as the server does, so a plugin the server would refuse or
     /// that does not compile fails here with the server's reasons (<see cref="PluginLoadException"/>).
-    /// It then runs as the test's build of the same sources, so the test shares its types.
+    /// It then runs as the test's build of the same sources, so the test shares its types. A plugin
+    /// with grains (<see cref="PluginManifest.RequiresRestart"/>) gets a silo that starts with them, as a
+    /// server started with the plugin does (<see cref="Grains"/>).
     /// </summary>
     public Task<TestPlugin> LoadAsync<TPlugin>(
         string? folder = null,
@@ -380,13 +418,25 @@ public sealed class TestHotel : IAsyncDisposable
         else
             _builds.TryRemove(manifest.Key, out _);
 
+        TestGrainSilo? replaced = null;
+
         try
         {
+            if (manifest.RequiresRestart)
+                replaced = await StartGrainsAsync(manifest, staged, build, ct)
+                    .ConfigureAwait(false);
+
             await _manager.ReloadAsync(manifest.Key, ct).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             throw new PluginLoadException(manifest.Key, ex);
+        }
+        finally
+        {
+            // Its grains were deactivated as the version they are of stopped.
+            if (replaced is not null)
+                await replaced.DisposeAsync().ConfigureAwait(false);
         }
 
         var plugin = new TestPlugin(
@@ -408,6 +458,42 @@ public sealed class TestHotel : IAsyncDisposable
         Directory.Delete(Path.Combine(_folder, "plugins", key), recursive: true);
         await _manager.ReloadAsync(key, ct).ConfigureAwait(false);
         _plugins.Remove(key);
+
+        if (_silos.TryRemove(key, out var silo))
+            await silo.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Starts a silo with the plugin's grains, unless the one it has started with this very code;
+    /// answers the one it replaces, which goes once the version its grains are of has stopped.
+    /// </summary>
+    private async Task<TestGrainSilo?> StartGrainsAsync(
+        PluginManifest manifest,
+        string folder,
+        Assembly? build,
+        CancellationToken ct
+    )
+    {
+        var current = _silos.GetValueOrDefault(manifest.Key);
+        var hash = await _compiler.CheckAsync(manifest, folder, ct).ConfigureAwait(false);
+
+        if (current is not null && current.Plugin.Code.Hash == hash)
+            return null;
+
+        var code = await _compiler.LoadAsync(manifest, folder, build, ct).ConfigureAwait(false);
+
+        _silos[manifest.Key] = await TestGrainSilo
+            .StartAsync(
+                new PluginGrains(manifest.Key, code),
+                _pluginGrains,
+                Host.Of<IGrainFactory>(),
+                Logs,
+                _host.GetRequiredService<ILogger<PluginManager>>(),
+                ct
+            )
+            .ConfigureAwait(false);
+
+        return current;
     }
 
     /// <summary>
@@ -632,6 +718,9 @@ public sealed class TestHotel : IAsyncDisposable
         }
         finally
         {
+            foreach (var silo in _silos.Values)
+                await silo.DisposeAsync().ConfigureAwait(false);
+
             _lifetime.Dispose();
             await _host.DisposeAsync().ConfigureAwait(false);
             await _db.DisposeAsync().ConfigureAwait(false);

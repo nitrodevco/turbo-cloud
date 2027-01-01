@@ -8,6 +8,7 @@ using Turbo.Gamedata.Api;
 using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.ChatStyles;
 using Turbo.Gamedata.ClientModules;
+using Turbo.Gamedata.ClientReleases;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
@@ -24,6 +25,8 @@ using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
@@ -39,7 +42,7 @@ namespace Turbo.Gamedata;
 /// updates, its furniture taken in without losing the hotel's own changes, every change recorded
 /// and rolled back as a set, and the files the client loads (FurnitureData, its offers stamped
 /// from the catalog; the external variables, its configuration) served by hash from a small web
-/// host of its own. Staff work with it in the
+/// host of its own. The client itself is published from here too. Staff work with it in the
 /// admin panel; the host is off unless <c>Turbo:Gamedata:Enabled</c>.
 /// </summary>
 public sealed class GamedataModule : IHostPluginModule
@@ -61,7 +64,7 @@ public sealed class GamedataModule : IHostPluginModule
             );
             http.DefaultRequestHeaders.UserAgent.ParseAdd(HabboGamedataClient.USER_AGENT);
         });
-        services.AddHttpClient(HabboClientService.HTTP_CLIENT, (sp, http) =>
+        services.AddHttpClient(HabboClientSource.HTTP_CLIENT, (sp, http) =>
         {
             http.Timeout = TimeSpan.FromMinutes(
                 Math.Max(
@@ -72,9 +75,9 @@ public sealed class GamedataModule : IHostPluginModule
             http.DefaultRequestHeaders.UserAgent.ParseAdd(HabboGamedataClient.USER_AGENT);
         });
         services.AddCloudflarePurgeClient();
+        services.AddImageLibraryCopiesClient();
         services.AddSingleton<IGamedataHost, GamedataHost>();
-        services.AddSingleton<HabboGamedataClient>();
-        services.AddSingleton<HabboClientService>();
+        services.AddHabboClients();
         services.AddSingleton<IHabboClientService>(sp =>
             sp.GetRequiredService<HabboClientService>()
         );
@@ -124,7 +127,9 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<IChatStyleService>(sp => sp.GetRequiredService<ChatStyleService>());
         services.AddSingleton<IContentSection, ChatStyleContentSection>();
         services.AddAssetPublishingServices();
+        services.AddClientReleases(builder);
         services.AddHostedService<HabboReleaseWatcher>();
+        services.AddHostedService<NewHotelFill>();
         services.AddHostedService<ClientBuildAfterDownload>();
         services.AddSingleton<ClientModuleRegistry>();
         services.AddSingleton<IClientModuleDirectory>(sp =>

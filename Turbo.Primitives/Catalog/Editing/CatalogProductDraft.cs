@@ -8,7 +8,8 @@ namespace Turbo.Primitives.Catalog.Editing;
 /// of the same type), a badge (<see cref="ExtraParam"/>, its code), an effect (its id), a bot
 /// (its figure, named by the definition when one is given), a pet (its type, or a definition
 /// whose class name carries it), or a membership (<see cref="ProductType.HabboClub"/>, with
-/// <see cref="Subscription"/> and <see cref="SubscriptionDays"/>); and how many.
+/// <see cref="Subscription"/> and its <see cref="SubscriptionDays"/>, or the furni a Builders Club
+/// upgrade adds to the limit, <see cref="FurniLimitIncrease"/>); and how many.
 /// </summary>
 public sealed record CatalogProductDraft(
     ProductType Type,
@@ -16,5 +17,6 @@ public sealed record CatalogProductDraft(
     string? ExtraParam,
     int Quantity,
     SubscriptionType? Subscription = null,
-    int SubscriptionDays = 0
+    int SubscriptionDays = 0,
+    int FurniLimitIncrease = 0
 );

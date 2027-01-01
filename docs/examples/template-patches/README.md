@@ -5,10 +5,10 @@ Plugins that change core windows without shipping a copy of their library (`docs
 (`habbo-toolbar-com/purse_xml`), without knowing about each other, and a skin that uses the rest of
 the framework.
 
-- `purse-theme/`: a theme, and a data plugin (`docs/plugin-data.md`): a manifest with no assembly,
+- `purse-theme/`: a theme, and a data plugin (`docs/plugin-data.md`): a manifest with no C# source,
   `wwwroot/template-patches.json` recolouring the purse's frame and its help button, and
   `theme.json` declaring those two colours as style properties the patches read
-  (`${style:purse.frame}`), which staff change on the panel's Theme tab. No code on either side;
+  (`${style:purse.frame}`), which staff change in the panel's **Theme studio > Theme settings**. No code on either side;
   the server lists the file for clients because it is there.
 - `purse-skills/`: an add-on with a server half and a client module. The module adds a "Skills"
   button to the same purse (`api.templates.patch`), gives it a click (`api.templates.bind`) that
@@ -29,6 +29,6 @@ The purse examples can be installed together, alone, or in either order: the the
 runs it first, and the add-on's elements are named `skills:<name>`, so neither can overwrite the
 other. Turbo.Tests compiles and loads all three (`TemplatePatchExampleTests`).
 
-Copy `purse-theme/` as it is into the server's plugins folder. Build the others with `dotnet build
-docs/examples/template-patches/<name>/<Name>.csproj` and copy `bin/Debug/net11.0/` there, or name
-it in `Turbo:Plugin:DevPluginPaths`.
+Copy an example's folder into the server's plugins folder (a plugin folder holds no assembly, so
+leave out any `bin/` and `obj/`), or name it in `Turbo:Plugin:DevPluginPaths`: the server compiles
+the C# sources its manifest names.

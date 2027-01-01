@@ -32,12 +32,8 @@ public class WiredTriggerBotReachesItem(
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() =>
         [WiredSources.PickedFurni];
 
-    // Which bot: the one named in the box, or a selector's, like Bot Reached Avatar (official
-    // server: a fresh box offers users [[100,200]], default [100], 2026-10-20T17-31-49-Open-wait).
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() =>
-        [
-            [WiredPlayerSourceType.BotByName, WiredPlayerSourceType.SelectorUsers],
-        ];
+        [WiredSources.TriggeringBots];
 
     protected override int GetStringParamMaxLength() => BOT_NAME_MAX_LENGTH;
 

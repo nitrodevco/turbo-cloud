@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Orleans;
@@ -80,7 +81,7 @@ public abstract partial class FurnitureWiredLogic(
     /// The box as it is saved now, for a run that has to keep it through a later save. A save
     /// stores new lists rather than changing the stored ones; the copy takes its own anyway.
     /// </summary>
-    internal IWiredData CaptureConfig()
+    internal WiredHeldConfig CaptureConfig()
     {
         var held = new WiredData
         {
@@ -97,7 +98,11 @@ public abstract partial class FurnitureWiredLogic(
 
         held.AttatchRules(GetIntParamRules(), GetIntParamTailRule());
 
-        return held;
+        return new WiredHeldConfig(
+            held,
+            KeepsFurniSnapshot ? GetFurniSnapshot() : null,
+            KeepsWallSnapshot ? GetWallSnapshot() : null
+        );
     }
 
     /// <summary>
@@ -105,19 +110,20 @@ public abstract partial class FurnitureWiredLogic(
     /// the box's saved configuration back. Nothing the run changes on the held copy is stored.
     /// </summary>
     internal async Task<T> RunWithConfigAsync<T>(
-        IWiredData held,
+        WiredHeldConfig held,
         Func<Task<T>> run,
         CancellationToken ct
     )
     {
         var saved = _wiredData;
 
-        _wiredData = held;
+        _wiredData = held.Data;
         _runsHeldConfig = true;
 
         try
         {
             await FillInternalDataAsync(ct);
+            UseHeldSnapshots(held);
 
             return await run();
         }
@@ -720,14 +726,29 @@ public abstract partial class FurnitureWiredLogic(
         GetStringParam().Contains(WiredPlaceholderText.TriggerTextToken, StringComparison.Ordinal);
 
     /// <summary>
-    /// The text as a positive id (a room, a group), read the invariant way; null when it is
-    /// empty or is not one.
+    /// A group's id as the group boxes store it: the number, written plainly ("007" as "7"), or
+    /// nothing when it is no 64-bit number ("abc", " 5 "), which is the room's own group
+    /// (official client capture 2026-12-23).
     /// </summary>
-    protected int? GetPositiveIdParam() =>
-        int.TryParse(GetStringParam(), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-        && id > 0
-            ? id
-            : null;
+    protected static string StoredGroupIdText(string text) =>
+        TryReadGroupIdText(text, out var id)
+            ? id.ToString(CultureInfo.InvariantCulture)
+            : string.Empty;
+
+    /// <summary>
+    /// The group the text names, or the room's own when it names none; null when there is no such
+    /// group. That a number no group can have is not the room's own is an inference.
+    /// </summary>
+    protected GuildId? GetGroupIdParam()
+    {
+        if (!TryReadGroupIdText(GetStringParam(), out var id))
+            return State.RoomSnapshot?.Guild?.GuildId;
+
+        return id is > 0 and <= int.MaxValue ? GuildId.Parse((int)id) : null;
+    }
+
+    private static bool TryReadGroupIdText(string text, out long id) =>
+        long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out id);
 
     /// <summary>
     /// How every box compares a name it was given with an avatar's or a bot's: ordinal, case
@@ -780,6 +801,13 @@ public abstract partial class FurnitureWiredLogic(
     /// </summary>
     protected virtual int GetRequiredIntParamCount() => GetIntParamRules().Count;
 
+    /// <summary>
+    /// The ints a save is stored with: each checked by its rule, those left out given their
+    /// defaults. A box without a tail rule takes ints past its rules and drops them, as Habbo
+    /// does: Show Message saved with a fourth int opened with three (official client capture
+    /// 2026-12-21, qlab-ctx29 e1), and a room variable took two ints where its editor writes one
+    /// (wlab7/2). More than <see cref="GetMaxIntParams"/> are refused.
+    /// </summary>
     protected virtual bool TryNormalizeIntParams(List<int> proposed, out List<int> normalized)
     {
         normalized = [];
@@ -794,7 +822,7 @@ public abstract partial class FurnitureWiredLogic(
 
         if (tailRule is null)
         {
-            if (proposed.Count > fixedRules.Count || proposed.Count < GetRequiredIntParamCount())
+            if (proposed.Count < GetRequiredIntParamCount())
                 return false;
 
             for (var i = 0; i < fixedRules.Count; i++)
@@ -874,6 +902,25 @@ public abstract partial class FurnitureWiredLogic(
         rule.ErrorKey is { } errorKey ? throw new WiredSaveRefusedException(errorKey) : false;
 
     /// <summary>
+    /// <see cref="TryNormalizeIntParams"/> for what the box has stored: a rule that names its
+    /// refusal for a save has nobody to tell here, and the box starts over from its defaults as
+    /// for any other rule. The refusal left the box half loaded, and saving it again stored nothing.
+    /// </summary>
+    private bool TryNormalizeStoredIntParams(out List<int> normalized)
+    {
+        try
+        {
+            return TryNormalizeIntParams(_wiredData.IntParams, out normalized);
+        }
+        catch (WiredSaveRefusedException)
+        {
+            normalized = [];
+
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Whether this box may pick the furni at all, whatever its source is. Only for a box Habbo
     /// refuses the pick on under every source (Condition Evaluation, official client capture
     /// 2026-12-14) or that has no furni source (Link Speaker); it names the hotel's refusal in
@@ -909,25 +956,6 @@ public abstract partial class FurnitureWiredLogic(
     /// where a slot that takes any furni saves the box without it (Move and Rotate, Walks On Furni).
     /// </summary>
     protected virtual string? RefusePickInSlot(int slot, IRoomItem? item) => null;
-
-    /// <summary>
-    /// Whether the furni is one of the antennas signals go to (<see cref="Configuration.WiredConfig.AntennaLogicNames"/>):
-    /// by its class name, which Habbo's antennas keep whatever logic a hotel gave them, or by its logic.
-    /// </summary>
-    protected bool IsAntenna(IRoomItem? item) =>
-        WiredConfig.AntennaLogicNames is not { Length: > 0 } antennas
-        || item is not null
-            && (
-                antennas.Contains(item.Definition.Name, StringComparer.OrdinalIgnoreCase)
-                || antennas.Contains(item.Definition.LogicName, StringComparer.OrdinalIgnoreCase)
-            );
-
-    /// <summary>
-    /// Whether the furni is one of the configured antennas; unlike <see cref="IsAntenna"/>, an
-    /// empty list names none.
-    /// </summary>
-    protected bool IsListedAntenna(IRoomItem item) =>
-        WiredConfig.AntennaLogicNames is { Length: > 0 } && IsAntenna(item);
 
     private void RefuseUnpickableFurni(
         List<int> proposed,
@@ -1041,7 +1069,7 @@ public abstract partial class FurnitureWiredLogic(
         return ids;
     }
 
-    private static bool IsEmptyVariableSlot(string id) =>
+    protected static bool IsEmptyVariableSlot(string id) =>
         (id == CLIENT_NO_VARIABLE)
         || (WiredVariableId.TryParse(id, out var parsed) && (parsed == NO_VARIABLE));
 
@@ -1153,7 +1181,7 @@ public abstract partial class FurnitureWiredLogic(
             _wiredData.AttatchRules(GetIntParamRules(), GetIntParamTailRule());
         }
 
-        if (TryNormalizeIntParams(_wiredData.IntParams, out var normalizedIntParams))
+        if (TryNormalizeStoredIntParams(out var normalizedIntParams))
         {
             if (!_wiredData.IntParams.SequenceEqual(normalizedIntParams))
             {

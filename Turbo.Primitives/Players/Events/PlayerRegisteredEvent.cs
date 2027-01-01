@@ -4,7 +4,10 @@ using Turbo.Primitives.Players.Accounts;
 
 namespace Turbo.Primitives.Players.Events;
 
-/// <summary>A new player account was made and saved (the site's registration, the panel's).</summary>
+/// <summary>
+/// A new player was made and saved (the site's registration, the panel's, another avatar of a
+/// player's account).
+/// </summary>
 public sealed record PlayerRegisteredEvent : DomainEvent
 {
     public required PlayerId PlayerId { get; init; }

@@ -27,9 +27,6 @@ internal static partial class HotelViewPictures
     /// <summary>A community goal's meter has a picture for each of its levels, 0 to 3.</summary>
     private const int METER_LEVELS = 4;
 
-    /// <summary>The badges' folder of the library, where a promo's reward badge is.</summary>
-    private const string BADGES = "album1584/";
-
     /// <summary>
     /// The badge a <c>concurrentusersinfo</c> element shows when it names none
     /// (<c>HotelViewQuestWidgets.concurrentUsersBadgeAsset</c>).
@@ -96,31 +93,6 @@ internal static partial class HotelViewPictures
             .Concat(ALWAYS);
     }
 
-    /// <summary>
-    /// What writes a value's full addresses of Habbo's image library (<paramref name="habboLibrary"/>,
-    /// whatever their scheme: Habbo writes its backgrounds as
-    /// <c>https://images.habbo.com/c_images/reception/...</c> and its bonus rare's picture as
-    /// <c>//images.habbo.com/c_images/...</c>) as the client's own library's,
-    /// <c>${image.library.url}reception/...</c>: the picture then loads from wherever the hotel's
-    /// library is, its own copy once that is the hotel's, and Habbo's while it is Habbo's.
-    /// </summary>
-    public static Func<string, string> OntoLibrary(string habboLibrary)
-    {
-        var start = habboLibrary.IndexOf("//", StringComparison.Ordinal);
-        var root = start < 0 ? habboLibrary : habboLibrary[(start + 2)..];
-
-        if (root.Length == 0)
-            return value => value;
-
-        var address = new Regex(
-            $"(?:https?:)?//{Regex.Escape(root)}",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
-        );
-
-        // An evaluator, not a replacement text: ${...} in one names a group.
-        return value => address.Replace(value, static _ => ADDRESS);
-    }
-
     // A promo's layout and column hold theirs among other fields, split by ; and ,
     private static IEnumerable<string> Addressed(string value) =>
         value
@@ -140,10 +112,12 @@ internal static partial class HotelViewPictures
                 {
                     ["image", var path, ..] when !path.Contains('$') && !path.Contains("//") =>
                         path.Split('?', '#')[0],
-                    ["rewardbadge", var badge, ..] when badge.Length > 0 => $"{BADGES}{badge}.png",
+                    ["rewardbadge", var badge, ..] when badge.Length > 0 =>
+                        $"{ImageLibraryPaths.BADGES}{badge}.png",
                     ["concurrentusersinfo", _, var badge, ..] when badge.Length > 0 =>
-                        $"{BADGES}{badge}.png",
-                    ["concurrentusersinfo", ..] => $"{BADGES}{CONCURRENT_USERS_BADGE}.png",
+                        $"{ImageLibraryPaths.BADGES}{badge}.png",
+                    ["concurrentusersinfo", ..] =>
+                        $"{ImageLibraryPaths.BADGES}{CONCURRENT_USERS_BADGE}.png",
                     _ => "",
                 }
             )

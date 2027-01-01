@@ -31,7 +31,7 @@ Before editing, read the page for what you touch:
 | Inventory sections, unseen items, badges, trading | `docs/rules/inventory.md` |
 | A new snapshot, enum, DTO, extra data section, entity mapping or constant | `docs/rules/types-and-constants.md` |
 | Logic two or more packet handlers share | `docs/rules/handlers.md` |
-| Hand items, vending, asset discovery or jobs, themes, plugin content (a `content/` section), AI continuations, a panel job, sealed secret or GitHub download, a web route set (`Turbo.WebApi/**`, a project's `Api/*Routes.cs`) or a public API route | `docs/rules/host-features.md` |
+| Hand items, vending, the furniture library (`Turbo.Gamedata/Furniture/**`), asset discovery or jobs, themes, plugin content (a `content/` section), AI continuations, a panel job, sealed secret or GitHub download, a web route set (`Turbo.WebApi/**`, a project's `Api/*Routes.cs`) or a public API route | `docs/rules/host-features.md` |
 | A test (`Turbo.Tests/**`) | `docs/rules/testing.md` |
 | Packet parsers and serializers (`Turbo.Protocol/**`) | the packet addition checklist in `Turbo.Protocol/README.md` |
 | A feature with a page of its own (groups, permissions, Builders Club, settings...) | that page, listed in `docs/documentation.md` |
@@ -49,7 +49,7 @@ reading it whole.
 
 ## Required standards
 - Target framework/tooling: `.NET 11` pinned via `global.json`.
-- Keep C# formatting compatible with repo quality gates (`dotnet csharpier check`, `dotnet format`).
+- Keep C# formatting compatible with the quality gate (`dotnet csharpier check`).
 - Follow `.editorconfig` naming/style preferences.
 - Keep diffs focused and minimal; avoid unrelated refactors.
 - Grain contract changes must pass the Orleans compatibility analyzer. Follow
@@ -228,7 +228,8 @@ taught it, and many more.
   body is a copy.
 - **A composer that mirrors a snapshot carries the snapshot.**
 - **A claim about the client is checked in the client**, and so is a placeholder on the wire: read
-  the Flash client's AS3 source before writing a behaviour or a `0` into code or a comment.
+  the official JavaScript client (`habbo-js`) before writing a behaviour or a `0` into code or a
+  comment.
 - **Ask whose it is before where it fits.** New state, a setting or a method goes to the system
   that owns the concept, not to the one that needed it first.
 - **Remove what a change orphans**: the setting nothing reads, the interface member with no caller,
@@ -239,15 +240,16 @@ taught it, and many more.
 - **A packet handler takes a primary constructor**; a grain takes a classic one.
 - **A cache that answers "no" is invalidated when the answer becomes "yes"**, and every field of a
   cached copy needs an invalidation path.
-- **Two `SaveChangesAsync` calls are two chances to half-finish.** Money that moves before the
-  thing it buys exists is refunded through `IGrainFactory.RefundAsync` when the thing fails.
+- **Two `SaveChangesAsync` calls are two chances to half-finish.** What a player pays for is bought
+  through `IGrainFactory.BuyAsync`, and the transaction that makes it calls `HandOverPaid`
+  (`docs/purchases.md`); never a debit followed by a refund of your own.
 - **Every path to a state checks the same limit and the same permission.** When you find a check in
   one path, list every other way to reach that state.
 - **A count the client sends is read with `PopList` / `PopCount`, never `PopInt`.**
 - **The room tick never waits on a database write**, and room code reads time from the room's
   clock (`NowMs()`), never the machine's.
-- **Zero warnings is the baseline, and an incremental build hides them.** Build to a scratch
-  `-p:OutDir` to see the whole tree's output; unused usings show up only in a real build.
+- **A warning fails the build**, in every project (not in Release, which servers build). Fix it;
+  don't silence it. Unused usings are not reported at all (`docs/rules/drift.md` has the sweep).
 - **A rule has one home**: this file, `CONTEXT.md`, or the `docs/rules/` page for its area. When a
   rule changes, grep all three for the old wording; when two disagree, find which one the code
   follows and delete the other.
@@ -262,7 +264,7 @@ python scripts/run_tests.py
 
 ## Definition of done for AI changes
 - All modified files match nearby patterns and contract rules.
-- The build passes with no new warnings introduced by the change; the quality gate and the whole
+- The build passes, which a warning alone prevents; the quality gate and the whole
   suite pass before a commit or push.
 - Architecture invariants for touched areas are explicitly confirmed in PR.
 - Edge/failure behavior is addressed for logic changes.

@@ -6,8 +6,10 @@ using Turbo.Rooms.Grains;
 namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>
-/// The effect the avatar is wearing, by id. It is not "always available", so an avatar wearing
-/// none does not hold it; it answered 0 and was held by everyone.
+/// The effect the room is shown on the avatar, by id: a wired one while it covers what they wear
+/// (official client capture 2026-12-23: 5 under a wired 5, 29 while swimming with it). It is not
+/// "always available", so an avatar showing none does not hold it; it answered 0 and was held by
+/// everyone.
 /// </summary>
 public sealed class UserEffectVariable(RoomGrain roomGrain) : UserEffectIdVariable(roomGrain)
 {
@@ -23,8 +25,8 @@ public sealed class UserEffectVariable(RoomGrain roomGrain) : UserEffectIdVariab
 
     protected override bool TryGetValueForAvatar(IRoomAvatar avatar, out WiredVariableValue value)
     {
-        value = WiredVariableValue.Parse(avatar.EffectId);
+        value = WiredVariableValue.Parse(avatar.ShownEffectId);
 
-        return avatar.EffectId != 0;
+        return avatar.ShownEffectId != 0;
     }
 }

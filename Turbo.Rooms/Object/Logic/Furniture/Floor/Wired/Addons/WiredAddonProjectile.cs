@@ -33,11 +33,13 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 /// with Move Furni +2,0: the block turned to 2 and the clicker, facing 4 three tiles south of
 /// it, got userDirections body 2 head 2, 1/1).
 ///
+/// The seven internal variables (<c>@projectile.animation.*</c>: tiles travelled, avatar and furni
+/// collisions, the animated position and whether it is still flying) follow each projectile's
+/// flight as the client draws it (<see cref="WiredProjectileFlight"/>).
+///
 /// Not done, because the client explains them nowhere the server can read: scaling the
 /// animation time with distance (how the three differences combine, and what the speed
-/// increase takes off), the bunny hop, and the seven internal
-/// variables (tiles travelled, mid-flight collisions, animated position), which need the flight
-/// simulated tile by tile. Their params are kept and ignored.
+/// increase takes off) and the bunny hop. Their params are kept and ignored.
 /// </summary>
 [RoomObjectLogic("wf_xtra_rotate_to_dir")]
 public class WiredAddonProjectile(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)

@@ -78,7 +78,10 @@ The **key** is the plugin's identity everywhere: its folder, its permission node
 (`skills.command.skills`), its texts (`skills.window.title`), its messages (`skills.state`), its
 web routes (`/api/plugins/skills/...`) and its client module. `Dependencies` lists the keys of
 plugins it needs loaded first. `Sources` (optional) lists which C# files to compile; it defaults to
-`server/**/*.cs`. [Plugin Lifecycle](plugin-loading.md) has every field.
+`server/**/*.cs`. `RequiresRestart` (optional) is `true` for a plugin whose C# loads only as the server
+starts, which one with [grains of its own](grains.md#grains-of-a-plugin) needs; most plugins leave it
+out and reload while the hotel runs. [Plugin Lifecycle](plugin-loading.md#plugins-that-require-a-restart)
+says what it changes.
 
 ### The Server Half
 

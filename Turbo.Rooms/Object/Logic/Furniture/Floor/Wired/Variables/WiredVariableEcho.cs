@@ -34,6 +34,18 @@ public class WiredVariableEcho(IStuffDataFactory stuffDataFactory, IRoomFloorIte
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         AllVariablesContext();
 
+    /// <summary>
+    /// A pointer cannot be echoed: Habbo refused an Echo of one and kept what the box held
+    /// (official client capture 2026-12-21, qlab-ctx29 v3).
+    /// </summary>
+    protected override void RefusePickedVariable(WiredVariableSnapshot picked)
+    {
+        if (picked.Flags.Has(WiredVariableFlags.RequiresExecutionContext))
+            throw new WiredSaveRefusedException(
+                WiredSaveErrors.VARIABLE_REQUIRES_EXECUTION_CONTEXT
+            );
+    }
+
     public override bool TryGetValue(in WiredVariableKey key, out WiredVariableValue value)
     {
         value = WiredVariableValue.Default;
@@ -105,11 +117,17 @@ public class WiredVariableEcho(IStuffDataFactory stuffDataFactory, IRoomFloorIte
             ? id
             : null;
 
+    // The source keeps the values: a store of the echo's own took writes nobody reads, and had an
+    // echo of a shared variable offered to other rooms as a shared variable itself.
+    protected override bool KeepsOwnValues => false;
+
+    // Nor a pointer, which a save refuses (RefusePickedVariable) but a stored or imported box may
+    // still name: one pointing back at this echo would read the other without end.
     private IWiredVariable? GetSource()
     {
         var source = GetVariable(0);
 
-        return source is WiredVariableEcho ? null : source;
+        return source is WiredVariableEcho or WiredVariablePointer ? null : source;
     }
 
     private static WiredVariableKey Forward(IWiredVariable source, WiredVariableKey key) =>

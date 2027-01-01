@@ -53,7 +53,6 @@ public static class PublicApiHost
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton(db);
         services.AddSingleton(grains);
-        services.TryAddSingleton(fakes.Create<IOwnerBootstrap>());
         services.AddSingleton(Options.Create(new OnboardingConfig()));
         services.TryAddSingleton(Options.Create(new PlayerConfig()));
         services.AddSingleton<IPlayerNamePolicy>(

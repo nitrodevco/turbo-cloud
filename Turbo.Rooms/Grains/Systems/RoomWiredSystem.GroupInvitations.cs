@@ -36,7 +36,7 @@ public sealed partial class RoomWiredSystem
 
         if (sent.Count >= MAX_GROUP_INVITATIONS)
         {
-            RecordError(WiredErrorKind.GroupInvitationLimit, now);
+            WiredMonitorSystem.RecordError(WiredErrorKind.GroupInvitationLimit, now);
 
             return false;
         }

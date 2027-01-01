@@ -133,10 +133,10 @@ public abstract class WiredContext(RoomGrain roomGrain)
                 switch (sourceType)
                 {
                     case WiredPlayerSourceType.TriggeredUser:
-                    case WiredPlayerSourceType.ReachedUser:
                         set.SelectedAvatarIds.UnionWith(Selected.SelectedAvatarIds);
                         break;
                     case WiredPlayerSourceType.ClickedUser:
+                    case WiredPlayerSourceType.ReachedUser:
                         set.SelectedAvatarIds.UnionWith(EventTargets.SelectedAvatarIds);
                         break;
                     case WiredPlayerSourceType.SelectorUsers:

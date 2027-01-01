@@ -54,7 +54,7 @@ public sealed class AssetPublishTests : IDisposable
                 "bundled/furniture/table.nitro",
                 "bundled/furniture/lamp.nitro"
             );
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!.Pending.Should().Be(0);
+        (await _hotel.TargetAsync(target.Id, Ct)).Pending.Should().Be(0);
 
         var entry = (await _hotel.Publishing.GetHistoryAsync(target.Id, Ct))!.Single();
 
@@ -84,7 +84,7 @@ public sealed class AssetPublishTests : IDisposable
         (await File.ReadAllTextAsync(_hotel.TargetFileOf("table"), Ct)).Should().Be("left alone");
 
         await _hotel.PutBundleAsync("chair", Bytes("chair-v2", 400), Ct);
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!.Pending.Should().Be(1);
+        (await _hotel.TargetAsync(target.Id, Ct)).Pending.Should().Be(1);
 
         await _hotel.PublishAsync(target.Id, Ct);
 
@@ -176,7 +176,7 @@ public sealed class AssetPublishTests : IDisposable
             );
         Directory.EnumerateFileSystemEntries(_hotel.TargetFolder).Should().BeEmpty();
         (await _hotel.RecordedAsync(target.Id, Ct)).Should().BeEmpty();
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!.Pending.Should().Be(2);
+        (await _hotel.TargetAsync(target.Id, Ct)).Pending.Should().Be(2);
 
         var entry = (await _hotel.Publishing.GetHistoryAsync(target.Id, Ct))!.Single();
 
@@ -208,7 +208,7 @@ public sealed class AssetPublishTests : IDisposable
         (pending.Count, pending.Matched, pending.Bytes, pending.New, pending.Changed)
             .Should()
             .Be((2, 2, 450L, 1, 1));
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!.Pending.Should().Be(pending.Count);
+        (await _hotel.TargetAsync(target.Id, Ct)).Pending.Should().Be(pending.Count);
 
         var searched = (await _hotel.Publishing.GetPendingAsync(target.Id, " SOFA ", 0, Ct))!;
 
@@ -263,9 +263,7 @@ public sealed class AssetPublishTests : IDisposable
 
         entry.Error.Should().Contain(missing);
         entry.FinishedAt.Should().NotBeNull();
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!
-            .LastPublish!.Id.Should()
-            .Be(entry.Id);
+        (await _hotel.TargetAsync(target.Id, Ct)).LastPublish!.Id.Should().Be(entry.Id);
     }
 
     [Fact]
@@ -301,26 +299,26 @@ public sealed class AssetPublishTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", AssetPublishProtocol.Folder, "", "C:/web")]
+    [InlineData("", PublishProtocol.Folder, "", "C:/web")]
     [InlineData(
         "A name far too long for a publish target to have, it keeps going on and on",
-        AssetPublishProtocol.Folder,
+        PublishProtocol.Folder,
         "",
         "C:/web"
     )]
-    [InlineData("Live", AssetPublishProtocol.Ftp, "", "/web")]
-    [InlineData("Live", AssetPublishProtocol.Folder, "", "relative/web")]
-    [InlineData("Live", (AssetPublishProtocol)9, "host", "/web")]
+    [InlineData("Live", PublishProtocol.Ftp, "", "/web")]
+    [InlineData("Live", PublishProtocol.Folder, "", "relative/web")]
+    [InlineData("Live", (PublishProtocol)9, "host", "/web")]
     public async Task A_target_that_could_not_work_is_refused_with_why(
         string name,
-        AssetPublishProtocol protocol,
+        PublishProtocol protocol,
         string host,
         string remotePath
     )
     {
         var create = () =>
             _hotel.Publishing.CreateTargetAsync(
-                new AssetPublishTargetEdit
+                new PublishTargetEdit
                 {
                     Name = name,
                     Protocol = protocol,
@@ -331,6 +329,22 @@ public sealed class AssetPublishTests : IDisposable
             );
 
         (await create.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().NotBeEmpty();
+        (await _hotel.Publishing.ListTargetsAsync(Ct)).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("..")]
+    public async Task The_folder_the_server_keeps_its_own_files_in_is_no_target(string above)
+    {
+        var folder = Path.GetFullPath(Path.Combine(_hotel.Store.Root, above));
+
+        var add = () => _hotel.AddFolderTargetAsync(Ct, folder);
+
+        // The key passwords are sealed with is in there, and players would be served it.
+        (await add.Should().ThrowAsync<ArgumentException>())
+            .Which.Message.Should()
+            .Contain("a folder of its own");
         (await _hotel.Publishing.ListTargetsAsync(Ct)).Should().BeEmpty();
     }
 
@@ -370,11 +384,11 @@ public sealed class AssetPublishTests : IDisposable
         RemotePaths.Ancestry("www/bundled").Should().Equal("www", "www/bundled");
     }
 
-    private static AssetPublishTargetEdit Ftp(string? password) =>
+    private static PublishTargetEdit Ftp(string? password) =>
         new()
         {
             Name = "Live",
-            Protocol = AssetPublishProtocol.Ftp,
+            Protocol = PublishProtocol.Ftp,
             Host = "ftp.example.com",
             User = "assets",
             Password = password,

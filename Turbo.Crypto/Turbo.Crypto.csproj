@@ -8,6 +8,9 @@
     <PackageReference Include="BouncyCastle.Cryptography" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Turbo.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Turbo.Primitives\Turbo.Primitives.csproj" />
   </ItemGroup>
 </Project>

@@ -16,6 +16,7 @@ namespace Turbo.Database.Entities.Players;
 
 [Table("players")]
 [Index(nameof(NameKey), IsUnique = true)]
+[Index(nameof(AccountPlayerEntityId))]
 public class PlayerEntity : TurboEntity
 {
     private string _name = string.Empty;
@@ -117,6 +118,14 @@ public class PlayerEntity : TurboEntity
     [DefaultValue(false)]
     public bool SafetyLocked { get; set; }
 
+    /// <summary>
+    /// The player whose account this is another avatar of: the one who signed up. Null for that
+    /// player themself, so an account is the players whose id or account is the same
+    /// (<c>IPlayerAvatarService</c>).
+    /// </summary>
+    [Column("account_player_id")]
+    public int? AccountPlayerEntityId { get; set; }
+
     [Column("last_login")]
     public DateTime? LastLoginAt { get; set; }
 
@@ -128,6 +137,11 @@ public class PlayerEntity : TurboEntity
     [Column("online_ms")]
     [DefaultValue(0L)]
     public long OnlineMilliseconds { get; set; }
+
+    /// <summary>An avatar left without the player who signed up is an account of its own.</summary>
+    [ForeignKey(nameof(AccountPlayerEntityId))]
+    [DeleteBehavior(DeleteBehavior.SetNull)]
+    public PlayerEntity? AccountPlayerEntity { get; set; }
 
     [InverseProperty("PlayerEntity")]
     public List<PlayerBadgeEntity>? PlayerBadges { get; set; }

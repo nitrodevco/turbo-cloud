@@ -13,6 +13,7 @@ using Turbo.Primitives.Messages.Incoming.Camera;
 using Turbo.Primitives.Messages.Outgoing.Camera;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Wallet;
 
 namespace Turbo.PacketHandlers.Camera;
@@ -73,65 +74,50 @@ public class PurchasePhotoMessageHandler(
             debits.Add(
                 new WalletDebitRequest
                 {
-                    CurrencyKind = CurrencyKind.ActivityPoints(ActivityPointTypeDuckets),
+                    CurrencyKind = CurrencyKind.ActivityPoints((int)ActivityPointType.Duckets),
                     Amount = _config.DucketPrice,
                 }
             );
 
         var cause = MovementCause.New(MovementCauses.CAMERA_PURCHASE, ctx.PlayerId.Value, photo.Id);
 
-        if (debits.Count > 0)
-        {
-            var result = await grainFactory
-                .GetPlayerWalletGrain(ctx.PlayerId)
-                .TryDebitAsync(debits, cause, ct)
-                .ConfigureAwait(false);
+        var purchase = await grainFactory
+            .BuyAsync(
+                ctx.PlayerId,
+                debits,
+                cause,
+                async posterCause =>
+                {
+                    await store
+                        .SaveExtraDataAsync(
+                            photo,
+                            CameraPhotoPoster.ExtraDataOf(photo, ctx.PlayerId.Value, creator.Name),
+                            ct
+                        )
+                        .ConfigureAwait(false);
 
-            if (!result.Succeeded)
-                return;
-        }
+                    var state = CameraPhotoPoster.StateOf(photo, DateTime.UtcNow);
+                    var extraData = JsonSerializer.Serialize(
+                        new Dictionary<string, object>
+                        {
+                            [ExtraDataSectionType.STUFF] = new { Data = state },
+                        }
+                    );
 
-        await store
-            .SaveExtraDataAsync(
-                photo,
-                CameraPhotoPoster.ExtraDataOf(photo, ctx.PlayerId.Value, creator.Name),
+                    return await grainFactory
+                        .GetInventoryGrain(ctx.PlayerId)
+                        .GrantFurnitureAsync(definition.Id, extraData, posterCause, ct)
+                        .ConfigureAwait(false);
+                },
+                logger,
                 ct
             )
             .ConfigureAwait(false);
 
-        var state = CameraPhotoPoster.StateOf(photo, DateTime.UtcNow);
-        var extraData = JsonSerializer.Serialize(
-            new Dictionary<string, object> { [ExtraDataSectionType.STUFF] = new { Data = state } }
-        );
-
-        try
-        {
-            if (
-                await grainFactory
-                    .GetInventoryGrain(ctx.PlayerId)
-                    .GrantFurnitureAsync(
-                        definition.Id,
-                        extraData,
-                        cause.StartingAt(debits.Count),
-                        ct
-                    )
-                    .ConfigureAwait(false)
-                is null
-            )
-                throw new InvalidOperationException("the photo poster was not granted");
-        }
-        catch
-        {
-            await grainFactory
-                .RefundAsync(ctx.PlayerId, debits, cause, logger, $"camera photo {photo.Id}")
-                .ConfigureAwait(false);
-
-            throw;
-        }
+        if (!purchase.IsBought)
+            return;
 
         await ctx.SendComposerAsync(new CameraPurchaseOKMessageComposer(), ct)
             .ConfigureAwait(false);
     }
-
-    private const int ActivityPointTypeDuckets = 0;
 }

@@ -17,6 +17,8 @@ using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Incoming.Recycler;
 using Turbo.Primitives.Messages.Outgoing.Recycler;
+using Turbo.Primitives.Packets;
+using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
@@ -60,6 +62,7 @@ public sealed class RecyclerTests : IDisposable
     private readonly List<(int Box, int Prize, DateTime WrappedAt)> _boxed = [];
     private readonly Queue<int> _rolls = [];
     private int _duckets = 100;
+    private int _charged;
     private int _nextItemId = 900;
     private bool _prizeFails;
 
@@ -108,34 +111,33 @@ public sealed class RecyclerTests : IDisposable
                     .Select(x => Item(x.Value))
                     .ToImmutableArray()
             );
-        _fakes.Handlers["ConsumeAllFurnitureAsync"] = call =>
+        // The furni used up and the prize made, all or none.
+        _fakes.Handlers["RecycleFurnitureAsync"] = call =>
         {
             var ids = ((ImmutableArray<RoomObjectId>)call.Args[0]!).Select(x => x.Value).ToList();
 
-            if (!ids.All(_held.ContainsKey))
-                return Task.FromResult(ImmutableArray<FurnitureItemSnapshot>.Empty);
+            if (_prizeFails)
+                throw new InvalidOperationException("the inventory is down");
 
-            var used = ids.Select(id => Item(id)).ToImmutableArray();
+            if (!ids.All(_held.ContainsKey))
+                return Task.FromResult<FurnitureItemSnapshot?>(null);
 
             ids.ForEach(id => _held.Remove(id));
 
-            return Task.FromResult(used);
-        };
-        _fakes.Handlers["GrantFurnitureAsync"] = call =>
-        {
-            var definitionId = (int)call.Args[0]!;
-
-            if (_prizeFails && definitionId is COMMON or RARE)
-                throw new InvalidOperationException("the inventory is down");
-
             var id = _nextItemId++;
+            var prize = (int)call.Args[1]!;
+            var box = (int?)call.Args[2];
 
-            _held[id] = (true, false);
-            _granted.Add(definitionId);
+            _held[id] = (box is null, false);
 
-            return Task.FromResult<FurnitureItemSnapshot?>(Item(id, definitionId));
+            if (box is { } boxId)
+                _boxed.Add((boxId, prize, (DateTime)call.Args[3]!));
+            else
+                _granted.Add(prize);
+
+            return Task.FromResult<FurnitureItemSnapshot?>(Item(id, box ?? prize));
         };
-        _fakes.Handlers["TryDebitAsync"] = call =>
+        _fakes.Handlers["ChargeAsync"] = call =>
         {
             var amount = ((List<WalletDebitRequest>)call.Args[0]!).Sum(x => x.Amount);
 
@@ -151,14 +153,15 @@ public sealed class RecyclerTests : IDisposable
                 );
 
             _duckets -= amount;
+            _charged = amount;
 
-            return Task.FromResult(WalletDebitResult.Success());
+            return Task.FromResult(WalletDebitResult.Success() with { ChargeOpened = true });
         };
-        _fakes.Handlers["CreditAsync"] = call =>
+        _fakes.Handlers["RefundChargeAsync"] = _ =>
         {
-            _duckets += (int)call.Args[1]!;
+            _duckets += _charged;
 
-            return Task.FromResult(true);
+            return Task.FromResult(ChargeRefundResult.Refunded);
         };
     }
 
@@ -233,12 +236,12 @@ public sealed class RecyclerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_prize_table_is_the_levels_this_hotel_has_furni_for_lowest_first()
+    public async Task The_prize_table_is_the_levels_this_hotel_has_furni_for_highest_first()
     {
         var levels = await (await GrainAsync()).GetPrizesAsync(Ct);
 
-        levels.Select(x => (x.Level, x.Odds)).Should().Equal((1, 1), (2, 40));
-        levels[1].Prizes.Should().ContainSingle().Which.DefinitionId.Should().Be(RARE);
+        levels.Select(x => (x.Level, x.Odds)).Should().Equal((2, 40), (1, 1));
+        levels[0].Prizes.Should().ContainSingle().Which.DefinitionId.Should().Be(RARE);
     }
 
     [Fact]
@@ -269,7 +272,7 @@ public sealed class RecyclerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_box_that_cannot_be_made_gives_the_furni_and_the_cost_back()
+    public async Task A_box_that_cannot_be_made_keeps_the_furni_and_gives_the_cost_back()
     {
         HasThePrizeBox();
         _prizeFails = true;
@@ -277,7 +280,7 @@ public sealed class RecyclerTests : IDisposable
         (await RecycleAsync([1, 2, 3])).Should().Be(RecyclerResultSnapshot.Failed);
 
         _boxed.Should().BeEmpty();
-        _granted.Should().Equal(7001, 7002, 7003);
+        _held.Keys.Should().Equal(1, 2, 3);
         _duckets.Should().Be(100);
     }
 
@@ -321,14 +324,13 @@ public sealed class RecyclerTests : IDisposable
     }
 
     [Fact]
-    public async Task A_prize_that_cannot_be_given_gives_the_furni_and_the_cost_back()
+    public async Task A_prize_that_cannot_be_given_keeps_the_furni_and_gives_the_cost_back()
     {
         _prizeFails = true;
 
-        // The furni come back as new rows of their own definition (7000 + the old id).
         (await RecycleAsync([1, 2, 3])).Should().Be(RecyclerResultSnapshot.Failed);
 
-        _granted.Should().Equal(7001, 7002, 7003);
+        _held.Keys.Should().Equal(1, 2, 3);
         _duckets.Should().Be(100);
     }
 
@@ -427,7 +429,7 @@ public sealed class RecyclerTests : IDisposable
         (await grain.GetPrizesAsync(Ct))
             .Select(x => (x.Level, x.Odds, string.Join(",", x.Prizes.Select(p => p.ProductCode))))
             .Should()
-            .Equal((1, 1, "eco_fruits1"), (2, 5, "eco_table1"));
+            .Equal((2, 5, "eco_table1"), (1, 1, "eco_fruits1"));
 
         Roll(0, 0);
         (await grain.RecycleAsync([1, 2, 3], Ct)).Status.Should().Be(RecyclerFinishedType.Recycled);
@@ -500,18 +502,6 @@ public sealed class RecyclerTests : IDisposable
 
         _fakes.Handlers["TryGetDefinitionByName"] = call =>
             (string)call.Args[0]! == "ecotron_box" ? Definition(BOX, "ecotron_box") : byName(call);
-        _fakes.Handlers["ReceiveEcotronBoxAsync"] = call =>
-        {
-            if (_prizeFails)
-                throw new InvalidOperationException("the inventory is down");
-
-            var id = _nextItemId++;
-
-            _held[id] = (false, false);
-            _boxed.Add(((int)call.Args[0]!, (int)call.Args[1]!, (DateTime)call.Args[2]!));
-
-            return Task.FromResult(Item(id, BOX));
-        };
     }
 
     private void Roll(params int[] rolls)

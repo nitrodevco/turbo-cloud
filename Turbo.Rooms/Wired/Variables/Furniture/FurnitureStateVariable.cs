@@ -26,6 +26,12 @@ public sealed class FurnitureStateVariable(RoomGrain roomGrain)
             ? (int)clock.ClockState
             : item.Logic.StuffData.GetState();
 
+    /// <summary>
+    /// Puts the furni in one of its own states: a number past the last or below 0 puts it at 0, and
+    /// the state it is in changes nothing. An antenna keeps its state, as it does under Toggle Furni
+    /// State (official client capture 2026-12-25, qlab-ctx48: a lamp, an ice star, a colour tile and
+    /// a number tile with 2, 3, 7 and 10 states, twenty numbers from -1000 to 1000).
+    /// </summary>
     public override async Task<bool> SetValueAsync(
         IWiredExecutionContext ctx,
         WiredVariableKey key,
@@ -38,10 +44,18 @@ public sealed class FurnitureStateVariable(RoomGrain roomGrain)
             !snapshot.Flags.Has(WiredVariableFlags.CanWriteValue)
             || !CanBind(key)
             || !TryGetItemForKey(key, out var item)
+            || !item.Logic.CanChangeState()
+            || WiredConfig.IsListedAntenna(item)
         )
             return false;
 
-        await item.Logic.SetStateAsync(value.ClampToInt());
+        var state = value.ClampToInt();
+
+        if (state < 0 || state >= item.Definition.TotalStates)
+            state = 0;
+
+        if (item.Logic.GetState() != state)
+            await item.Logic.SetStateAsync(state);
 
         return true;
     }

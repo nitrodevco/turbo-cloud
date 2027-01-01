@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
@@ -40,6 +41,39 @@ public static class WiredPlaceholderText
     public const string NO_VALUE_TEXT = "null";
 
     private const string DEFAULT_DELIMITER = ", ";
+
+    /// <summary>
+    /// A text placeholder's save (Username, Furni Name, Variable placeholder) as it is stored:
+    /// refused as Habbo refuses its name or delimiter (<see cref="WiredNameRules.PlaceholderError"/>)
+    /// or a name another placeholder on the stack has (<see cref="IsNameTakenOnStack"/>); else the
+    /// name in lower case, and the delimiter only with "show all". Habbo opened a Username
+    /// placeholder saved "ABC" as "abc", and one saved "u", a tab and "x" without "show all" as
+    /// "u" (official client capture 2026-12-21, qlab-ctx29 a1; the other two are its siblings).
+    /// </summary>
+    public static UpdateWiredMessage CheckSave(
+        IWiredTextPlaceholder box,
+        IEnumerable<IRoomFloorItem> stack,
+        UpdateWiredMessage update
+    )
+    {
+        var showsAll = update.IntParams is [1, ..];
+
+        if (WiredNameRules.PlaceholderError(update.StringParam, showsAll) is { } error)
+            throw new WiredSaveRefusedException(error);
+
+        var text = update.StringParam ?? string.Empty;
+        var tab = text.IndexOf('\t');
+        var name = (tab < 0 ? text : text[..tab]).ToLowerInvariant();
+        var stored = showsAll && tab >= 0 ? name + text[tab..] : name;
+
+        if (IsNameTakenOnStack(box, stack, stored))
+            throw new WiredSaveRefusedException(WiredSaveErrors.CAPTURE_DESTINATION_CONFLICT);
+
+        return update with
+        {
+            StringParam = stored,
+        };
+    }
 
     /// <summary>
     /// Whether another placeholder on <paramref name="box"/>'s stack, of any kind, has the name

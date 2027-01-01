@@ -77,6 +77,13 @@ public abstract class RoomGrainComponent(RoomGrain roomGrain)
     protected RoomCommandSystem CommandSystem => _roomGrain.CommandSystem;
     protected RoomTimerSystem TimerSystem => _roomGrain.TimerSystem;
     protected RoomWordQuizSystem WordQuizSystem => _roomGrain.WordQuizSystem;
+    protected RoomWiredSharedVariableSystem WiredSharedVariableSystem =>
+        _roomGrain.WiredSharedVariableSystem;
+    protected RoomWiredVariableAccessSystem WiredVariableAccessSystem =>
+        _roomGrain.WiredVariableAccessSystem;
+    protected RoomWiredMonitorSystem WiredMonitorSystem => _roomGrain.WiredMonitorSystem;
+    protected RoomWiredVisualizationSystem WiredVisualizationSystem =>
+        _roomGrain.WiredVisualizationSystem;
     protected RoomWiredChestSystem WiredChestSystem => _roomGrain.WiredChestSystem;
     protected RoomWiredTransactionSystem WiredTransactionSystem =>
         _roomGrain.WiredTransactionSystem;

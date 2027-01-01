@@ -300,6 +300,23 @@ public sealed class AdminPlayerQueriesTests : IDisposable
             .Be(DateTimeKind.Utc);
     }
 
+    /// <summary>The panel offers locking or lifting by it; the page said nothing of the lock.</summary>
+    [Fact]
+    public async Task APlayer_ShowsWhetherTheirAccountIsSafetyLocked()
+    {
+        (await Queries().GetAsync(ALICE, Ct))!.SafetyLocked.Should().BeFalse();
+
+        await using (var db = await _db.CreateDbContextAsync(Ct))
+            await db
+                .Players.Where(x => x.Id == ALICE)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.SafetyLocked, true), Ct);
+
+        var alice = (await Queries().GetAsync(ALICE, Ct))!;
+
+        alice.SafetyLocked.Should().BeTrue();
+        alice.IsSystemAccount.Should().BeFalse();
+    }
+
     [Fact]
     public async Task APlayer_ShowsWhetherTheyAreASystemAccount()
     {

@@ -114,7 +114,7 @@ public class AdministrationCommandsTests : OperatorCommandsTestBase
             new OnlineCommand(Grains, sessions, Config),
             new MaintenanceCommand(_availability, live),
             new ShutdownCommand(_availability, live),
-            new ReloadCommand(
+            new RefreshCommand(
                 Hotel.Fakes.Create<Turbo.Primitives.Catalog.Providers.ICatalogSnapshotProvider<Turbo.Primitives.Catalog.Tags.NormalCatalog>>(),
                 Hotel.Fakes.Create<Turbo.Primitives.Catalog.Providers.ICatalogSnapshotProvider<Turbo.Primitives.Catalog.Tags.BuildersClubCatalog>>(),
                 texts,
@@ -661,34 +661,34 @@ public class AdministrationCommandsTests : OperatorCommandsTestBase
     [InlineData("roommodels", 1)]
     [InlineData("petbreeds", 1)]
     [InlineData("effects", 1)]
-    public async Task Reload_ReadsTheNamedCacheAgain_AndOnlyThat(string subject, int providers)
+    public async Task Refresh_ReadsTheNamedCacheAgain_AndOnlyThat(string subject, int providers)
     {
         var staff = Staff(PermissionNodes.Command.RELOAD);
 
-        await Hotel.RunAsync("reload", staff, subject.ToUpperInvariant());
+        await Hotel.RunAsync("refresh", staff, subject.ToUpperInvariant());
 
         Hotel.Fakes.Log.Of("ReloadAsync").Should().HaveCount(providers);
-        staff.Replies.Should().Equal($"Reloaded {subject}.");
+        staff.Replies.Should().Equal($"Refreshed {subject}.");
     }
 
     [Fact]
-    public async Task Reload_Texts_ForgetsThoseRead_SoTheNextAskReadsTheDatabase()
+    public async Task Refresh_Texts_ForgetsThoseRead_SoTheNextAskReadsTheDatabase()
     {
         var staff = Staff(PermissionNodes.Command.RELOAD);
 
-        await Hotel.RunAsync("reload", staff, "TEXTS");
+        await Hotel.RunAsync("refresh", staff, "TEXTS");
 
         Hotel.Fakes.Log.Of("Invalidate").Should().ContainSingle();
         Hotel.Fakes.Log.Of("ReloadAsync").Should().BeEmpty();
-        staff.Replies.Should().Equal("Reloaded texts.");
+        staff.Replies.Should().Equal("Refreshed texts.");
     }
 
     [Fact]
-    public async Task Reload_AnUnknownSubject_ListsNothingNew_AndReloadsNothing()
+    public async Task Refresh_AnUnknownSubject_ListsNothingNew_AndReloadsNothing()
     {
         var staff = Staff(PermissionNodes.Command.RELOAD);
 
-        await Hotel.RunAsync("reload", staff, "everything");
+        await Hotel.RunAsync("refresh", staff, "everything");
 
         Hotel.Fakes.Log.Of("ReloadAsync").Should().BeEmpty();
         staff

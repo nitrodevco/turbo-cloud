@@ -11,8 +11,8 @@ public sealed class UserPositionXVariable(RoomGrain roomGrain) : UserPlacementVa
 
     protected override ushort Order => 40;
 
-    protected override (int X, int Y) ApplyTile(IRoomAvatar avatar, int value) => (value, avatar.Y);
+    protected override (int X, int Y) ApplyTile(int x, int y, int value) => (value, y);
 
     protected override WiredVariableValue GetValueForAvatar(IRoomAvatar avatar) =>
-        WiredVariableValue.Parse(avatar.X);
+        WiredVariableValue.Parse(MapModule.TileXYOf(avatar).X);
 }

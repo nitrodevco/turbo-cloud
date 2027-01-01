@@ -37,6 +37,7 @@ public sealed class WiredEnterRoomVariablesTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredEnterRoomVariablesTests()
     {
@@ -84,7 +85,7 @@ public sealed class WiredEnterRoomVariablesTests
         await EnterAsync();
         await TickAsync(1);
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal(logged);
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Equal(logged);
     }
 
     private WiredVariableKey Key(WiredVariableUser mark) =>

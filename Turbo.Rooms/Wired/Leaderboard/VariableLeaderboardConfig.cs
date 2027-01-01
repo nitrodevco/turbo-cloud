@@ -313,6 +313,49 @@ public sealed record VariableLeaderboardConfig
         };
     }
 
+    /// <summary>
+    /// The ints and text of a published leaderboard as Habbo stores them: what a setting that is
+    /// off leaves unused is emptied, and the variable ids are kept (official client capture
+    /// 2026-12-25, qlab-ctx63 and ctx64, a save with the filter off and one with two columns of
+    /// four). That the operand goes when only the comparison is off is inferred.
+    /// </summary>
+    public static (List<int> IntParams, string StringParam) Normalize(
+        IReadOnlyList<int> intParams,
+        string stringParam
+    )
+    {
+        List<int> ints = [.. intParams];
+        var strings = stringParam.Split('\t');
+
+        for (var i = ints[1]; i < MAX_COLUMNS; i++)
+        {
+            ints[2 + i] = -1;
+
+            if (14 + i < ints.Count)
+                ints[14 + i] = 0;
+
+            Clear(2 + i);
+        }
+
+        if (ints[6] == 0)
+            ints[7] = 0;
+
+        if (ints[7] == 0)
+        {
+            ints[8] = OPERAND_LITERAL;
+
+            Clear(6);
+        }
+
+        return (ints, string.Join('\t', strings));
+
+        void Clear(int field)
+        {
+            if (field < strings.Length)
+                strings[field] = string.Empty;
+        }
+    }
+
     public bool HasColumn(int type) => Columns.Any(column => column.Type == type);
 
     /// <summary>The display name saved for a variable, or null.</summary>

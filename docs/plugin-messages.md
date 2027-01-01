@@ -224,10 +224,9 @@ sent the set without them.
 - `Turbo.Messages`: `PluginMessageDirectory` (headers, parsers, the list), `PluginMessageFeatureProcessor`
   (the assembly scan), `PluginMessageBroadcast` (the list to everyone online on a change), and
   `MessageGates`, the sign-in and permission gates both kinds of handler share. The permission gate
-  now asks the host's grain factory: a plugin's container has none, so a plugin packet handler with
-  `[RequiresPermission]` used to fail instead of being checked.
+  asks the host's grain factory: a plugin's container has none.
 - `Turbo.Networking`: `PackageEncoder` frames a `PluginMessageComposer` with its name's header.
-- `Turbo.Protocol`: `TurboPluginMessagesMessageComposer`, header 19910 by default.
+- `Turbo.Protocol`: `TurboPluginMessagesMessageSerializer`, header 19910 by default.
 
 Tests: `Turbo.Tests/Plugins/PluginMessageTests.cs` (codec round trip of every type, the wire
 encoding, the schema, refusals, header assignment, a compiled plugin's handler reached from client

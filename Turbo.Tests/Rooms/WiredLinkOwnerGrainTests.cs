@@ -374,8 +374,12 @@ public sealed class WiredLinkOwnerGrainTests : IDisposable
         new() { SourceRoomId = ROOM_A, Message = text };
 
     private void LoadedRooms(params int[] roomIds) =>
-        _fakes.Handlers[nameof(IRoomDirectoryGrain.GetActiveRoomIdsAsync)] = _ =>
-            Task.FromResult(roomIds.Select(x => (RoomId)x).ToImmutableArray());
+        _fakes.Handlers[nameof(IRoomDirectoryGrain.GetActiveAmongAsync)] = call =>
+            Task.FromResult(
+                ((ImmutableArray<RoomId>)call.Args[0]!)
+                    .Where(x => roomIds.Contains((int)x))
+                    .ToImmutableArray()
+            );
 
     private List<(int Room, int Link)> Delivered() =>
         [

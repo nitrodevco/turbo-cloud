@@ -39,6 +39,52 @@ public sealed class LayoutTemplateMapperTests
         Style(unstyled).Should().Be(("0", true));
     }
 
+    /// <summary>
+    /// A frame's or bubble's children are placed in its window layout's <c>content_area</c>, each edge of it
+    /// under the window's own <c>margin_&lt;edge&gt;</c> variable.
+    /// </summary>
+    [Fact]
+    public void A_frames_content_area_is_its_window_layouts_under_its_own_margins()
+    {
+        var bubble = LayoutTemplateMapper.ContentMargins(
+            LayoutTemplateMapper.Map(
+                """
+                <layout name="bubble" width="21" height="21"><window><container name="skin" width="21" height="21"><children>
+                    <container name="content_area" x="8" y="7" width="5" height="4" />
+                </children></container></window></layout>
+                """
+            )
+        );
+
+        bubble.Should().Equal(8, 7, 8, 10);
+        Margins("").Should().Equal(8, 7, 8, 10);
+        Margins(Margin("top", 12)).Should().Equal(8, 12, 8, 10);
+        Margins(Margin("left", 4) + Margin("top", 4) + Margin("right", 4) + Margin("bottom", 4))
+            .Should()
+            .Equal(4, 4, 4, 4);
+
+        LayoutTemplateMapper.ContentMargins(null).Should().BeNull();
+        LayoutTemplateMapper
+            .ContentMargins(
+                LayoutTemplateMapper.Map(
+                    """<layout name="plain"><window><container name="skin" /></window></layout>"""
+                )
+            )
+            .Should()
+            .BeNull("it has no content area");
+
+        static string Margin(string edge, int value) =>
+            $"""<var key="margin_{edge}" value="{value}" type="int" />""";
+
+        int[] Margins(string variables) =>
+            LayoutTemplateMapper.FrameMargins(
+                LayoutTemplateMapper.Map(
+                    $"""<layout name="menu"><window><bubble width="151" height="100"><variables>{variables}</variables></bubble></window></layout>"""
+                )!["elements"]![0]!.AsObject(),
+                bubble
+            );
+    }
+
     private static (string Style, bool Inherited) Style(JsonObject element) =>
         (element["style"]!.GetValue<string>(), element.ContainsKey("styleInherited"));
 }

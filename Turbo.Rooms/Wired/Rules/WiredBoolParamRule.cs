@@ -13,10 +13,21 @@ public sealed class WiredBoolParamRule(bool defaultValue) : WiredParamRule(defau
     /// </summary>
     public bool Clamps { get; init; }
 
-    public override bool IsValid(int value) => Clamps || value == 0 || value == 1;
+    /// <summary>
+    /// Whether every value but 0 is stored as 1, as Habbo does for some boxes (Remove from Group:
+    /// -1 is stored as 1, official client capture 2026-12-23).
+    /// </summary>
+    public bool NonZeroIsTrue { get; init; }
 
-    public override int Sanitize(int value) =>
-        Clamps ? Math.Clamp(value, 0, 1) : base.Sanitize(value);
+    public override bool IsValid(int value) => Clamps || NonZeroIsTrue || value == 0 || value == 1;
+
+    public override int Sanitize(int value)
+    {
+        if (NonZeroIsTrue)
+            return value != 0 ? 1 : 0;
+
+        return Clamps ? Math.Clamp(value, 0, 1) : base.Sanitize(value);
+    }
 
     public override object FromInt(int value) => value != 0;
 

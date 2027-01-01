@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -66,6 +67,7 @@ public class WiredActionKickUser(IStuffDataFactory stuffDataFactory, IRoomFloorI
             await AvatarModule.SetAvatarEffectAsync(
                 player.ObjectId,
                 WiredConfig.TeleportEffectId,
+                AvatarEffectSource.Teleport,
                 ct
             );
 

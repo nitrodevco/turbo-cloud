@@ -26,7 +26,11 @@ public class WiredActionRemoveFromGroup(
     public override int WiredCode => (int)WiredActionType.REMOVE_FROM_GROUP;
 
     public override List<IWiredParamRule> GetIntParamRules() =>
-        [WiredRules.NonNegative(), new WiredBoolParamRule(false)];
+        [WiredRules.NonNegative(), new WiredBoolParamRule(false) { NonZeroIsTrue = true }];
+
+    // A save of the group alone was taken, the invitation left as it is (official client capture
+    // 2026-12-23).
+    protected override int GetRequiredIntParamCount() => 1;
 
     public override Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {

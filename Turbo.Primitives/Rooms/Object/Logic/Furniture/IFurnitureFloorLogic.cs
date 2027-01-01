@@ -1,5 +1,6 @@
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 
@@ -43,6 +44,12 @@ public interface IFurnitureFloorLogic : IFurnitureLogic
     /// </summary>
     public bool KeepsLying(IRoomAvatar avatar);
 
+    /// <summary>
+    /// The way it turns this avatar, which steps onto it or stands on it, null to leave it facing
+    /// the way it came (a treadmill turns whoever is on it its own way).
+    /// </summary>
+    public Rotation? TurnsAvatarTo(IRoomAvatar avatar);
+
     public Altitude GetPostureOffset();
 
     /// <summary>
@@ -53,4 +60,10 @@ public interface IFurnitureFloorLogic : IFurnitureLogic
     public Task OnInvokeAsync(IRoomAvatar avatar, CancellationToken ct);
     public Task OnWalkOnAsync(IRoomAvatar avatar, CancellationToken ct);
     public Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct);
+
+    /// <summary>
+    /// An avatar steps from one of its tiles onto another of them, which neither leaves nor enters
+    /// it.
+    /// </summary>
+    public Task OnStepAcrossAsync(IRoomAvatar avatar, CancellationToken ct);
 }

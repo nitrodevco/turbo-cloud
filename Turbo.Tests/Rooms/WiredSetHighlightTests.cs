@@ -46,6 +46,8 @@ public sealed class WiredSetHighlightTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredVisualizationSystem Visualization =>
+        _room.Harness.Module<RoomWiredVisualizationSystem>();
 
     [Fact]
     public void The_box_is_action_code_62()
@@ -115,7 +117,7 @@ public sealed class WiredSetHighlightTests
     public async Task The_kept_state_rides_in_the_entry_view_not_the_wired_entry_tail()
     {
         // Official client capture (lab60, 3/3): right after the first Users, before Objects.
-        Wired.KeepFurniHighlight([LAMP], new WiredHighlightSnapshot { Strength = 50 });
+        Visualization.KeepFurniHighlight([LAMP], new WiredHighlightSnapshot { Strength = 50 });
 
         (await _room.Harness.Room.GetEntryViewAsync((PlayerId)999, Ct))
             .WiredVisualization.Should()
@@ -154,7 +156,7 @@ public sealed class WiredSetHighlightTests
     [Fact]
     public async Task Users_as_targets_are_named_by_room_index_and_forgotten_when_they_leave()
     {
-        await ClickStackAsync(everyone: true, type: 4, strength: 38, targetUsers: true);
+        await ClickStackAsync(everyone: true, type: 1, strength: 100, targetUsers: true);
 
         await ClickAsync();
 
@@ -190,8 +192,8 @@ public sealed class WiredSetHighlightTests
     {
         // Official client capture (lab60): a strength-0 fire stays in the entry state as an entry;
         // picking up the target drops its entry.
-        Wired.KeepFurniHighlight([LAMP, 21], new WiredHighlightSnapshot { Strength = 50 });
-        Wired.KeepFurniHighlight([21], new WiredHighlightSnapshot { Strength = 0 });
+        Visualization.KeepFurniHighlight([LAMP, 21], new WiredHighlightSnapshot { Strength = 50 });
+        Visualization.KeepFurniHighlight([21], new WiredHighlightSnapshot { Strength = 0 });
 
         await Wired.OnRoomEventAsync(
             new RoomItemDetachedEvent
@@ -239,6 +241,74 @@ public sealed class WiredSetHighlightTests
 
         if (!saved)
             result.ErrorKey.Should().Be(WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH);
+    }
+
+    /// <summary>
+    /// qlab-ctx29 e3 (official client capture 2026-12-21): type 9, strength 250 and colour
+    /// 0x1FFFFFF were each refused with their own key. Ours refused them with no text.
+    /// </summary>
+    [Theory]
+    [InlineData(9, 100, 16771584, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_TYPE)]
+    [InlineData(0, 250, 16771584, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(0, 100, 0x1FFFFFF, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_COLOR)]
+    public async Task A_value_out_of_range_is_refused_with_Habbos_key(
+        int type,
+        int strength,
+        int color,
+        string key
+    )
+    {
+        _room.AddFloorItem(LAMP, 5, 5);
+        _room.AddBox<WiredActionSetHighlight>(EFFECT, 0, 0, "wf_act_set_highlight");
+
+        var result = await _room.SaveWithResultAsync<UpdateActionMessage>(
+            EFFECT,
+            intParams: [0, type, strength, color, 1, 4, 0],
+            stuffIds: [LAMP],
+            furniSources:
+            [
+                [WiredFurniSourceType.SelectedItems],
+            ],
+            definitionSpecifics: [0]
+        );
+
+        result.ErrorKey.Should().Be(key);
+    }
+
+    /// <summary>
+    /// Brighten is off or on (0 or 38, what the editor's two choices write) and only pulsates
+    /// (official client capture 2026-12-25, qlab-ctx64 to ctx66). Ours saved any strength, and a
+    /// steady one.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 1, null)]
+    [InlineData(38, 1, null)]
+    [InlineData(37, 1, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(39, 1, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(100, 1, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(100, 0, WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH)]
+    [InlineData(0, 0, WiredSaveErrors.SET_FURNI_HIGHLIGHT_PULSE_ONLY)]
+    [InlineData(38, 0, WiredSaveErrors.SET_FURNI_HIGHLIGHT_PULSE_ONLY)]
+    public async Task Brighten_is_off_or_on_and_pulsates(int strength, int animation, string? key)
+    {
+        _room.AddFloorItem(LAMP, 5, 5);
+        _room.AddBox<WiredActionSetHighlight>(EFFECT, 0, 0, "wf_act_set_highlight");
+
+        var result = await _room.SaveWithResultAsync<UpdateActionMessage>(
+            EFFECT,
+            intParams: [1, 4, strength, 0, animation, 0, 0],
+            stuffIds: [LAMP],
+            furniSources:
+            [
+                [WiredFurniSourceType.SelectedItems],
+            ],
+            definitionSpecifics: [0]
+        );
+
+        result.IsSaved.Should().Be(key is null);
+
+        if (key is not null)
+            result.ErrorKey.Should().Be(key);
     }
 
     [Fact]
@@ -385,5 +455,5 @@ public sealed class WiredSetHighlightTests
     }
 
     /// <summary>What a player walking in is sent of the kept effects, right after Users (RoomService).</summary>
-    private List<IComposer> EntryView() => [.. Wired.GetVisualizationEntryState()];
+    private List<IComposer> EntryView() => [.. Visualization.GetVisualizationEntryState()];
 }

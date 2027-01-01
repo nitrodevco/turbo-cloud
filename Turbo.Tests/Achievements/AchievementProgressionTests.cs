@@ -42,6 +42,10 @@ public sealed class AchievementProgressionTests : IDisposable
     private readonly Fakes _fakes = new();
     private readonly TestCatalog _catalog = new();
     private readonly ManualTimeProvider _clock = new();
+
+    // The vault sends its status a moment after an earning, from a read of its own: fired by itself,
+    // that met a test's read on the database's one connection ("database is locked").
+    private readonly HeldTimers _vaultTimers = new();
     private readonly AchievementObserverRegistry _observers = new(
         NullLogger<AchievementObserverRegistry>.Instance
     );
@@ -77,10 +81,10 @@ public sealed class AchievementProgressionTests : IDisposable
         GrainHarness.Replace<IIncomeRewardService>(
             grain,
             new IncomeRewardService(
-                [],
+                new IncomeRewardSourceRegistry(),
                 _database,
                 _fakes.Create<IGrainFactory>(),
-                _clock,
+                _vaultTimers,
                 Options.Create(new CatalogConfig()),
                 NullLogger<IncomeRewardService>.Instance
             )
@@ -205,10 +209,10 @@ public sealed class AchievementProgressionTests : IDisposable
                 .OfType<IncomeRewardNotificationMessageComposer>()
         );
         var vault = new IncomeRewardService(
-            [],
+            new IncomeRewardSourceRegistry(),
             _database,
             _fakes.Create<IGrainFactory>(),
-            _clock,
+            _vaultTimers,
             Options.Create(new CatalogConfig()),
             NullLogger<IncomeRewardService>.Instance
         );

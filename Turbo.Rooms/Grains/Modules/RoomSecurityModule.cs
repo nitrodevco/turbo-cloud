@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Room;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Guilds.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Roomsettings;
@@ -258,6 +259,14 @@ public sealed class RoomSecurityModule(
 
         return rank;
     }
+
+    /// <summary>
+    /// Whether a player runs the group whose homeroom this is, by the rank the room last heard; no
+    /// for one it has not asked about, which it does as each player comes in.
+    /// </summary>
+    internal bool IsGroupAdmin(PlayerId playerId) =>
+        State.GroupRankByPlayerId.TryGetValue(playerId, out var rank)
+        && GuildMemberRanks.CanManage(rank);
 
     /// <summary>One player's standing in the group changed, or they left the room.</summary>
     internal void ForgetGroupRank(PlayerId playerId) => State.GroupRankByPlayerId.Remove(playerId);

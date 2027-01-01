@@ -2,11 +2,9 @@ using System.Collections.Immutable;
 using System.Net;
 using System.Net.Http;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Turbo.Database.Migrations;
 using Turbo.Gamedata.Api;
 using Turbo.Gamedata.Configuration;
 using Turbo.Primitives.Gamedata;
@@ -98,62 +96,6 @@ public sealed class StarterRoomPictureServingTests : IAsyncDisposable
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
-
-    [Fact]
-    public void TheMigration_MovesTheClientsPictureAddress_UnderGamedata_Once()
-    {
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        DataMigrations.Exec(
-            connection,
-            "CREATE TABLE gamedata_variables (variable_key TEXT, value TEXT);"
-                + "INSERT INTO gamedata_variables VALUES "
-                + "('new.user.flow.room.image.url', '\"https://hotel.example/starter-rooms/%type%.png\"'), "
-                + "('other.url', '\"https://hotel.example/starter-rooms/x.png\"');"
-        );
-
-        DataMigrations.Run(connection, new MoveStarterRoomPictureAddress(), up: true);
-        DataMigrations.Run(connection, new MoveStarterRoomPictureAddress(), up: true);
-
-        Values(connection)
-            .Should()
-            .Equal(
-                "\"https://hotel.example/gamedata/starter-rooms/%type%.png\"",
-                "\"https://hotel.example/starter-rooms/x.png\""
-            );
-
-        DataMigrations.Run(connection, new MoveStarterRoomPictureAddress(), up: false);
-
-        Values(connection)
-            .Should()
-            .Equal(
-                "\"https://hotel.example/starter-rooms/%type%.png\"",
-                "\"https://hotel.example/starter-rooms/x.png\""
-            );
-    }
-
-    [Fact]
-    public void TheMigration_LeavesHabbosOwnPicture()
-    {
-        const string habbo = "\"https://images.habbo.com/c_images/nux/nux_room_%type%_round.png\"";
-        using var connection = new SqliteConnection("Data Source=:memory:");
-        connection.Open();
-        DataMigrations.Exec(
-            connection,
-            "CREATE TABLE gamedata_variables (variable_key TEXT, value TEXT);"
-                + $"INSERT INTO gamedata_variables VALUES ('new.user.flow.room.image.url', '{habbo}');"
-        );
-
-        DataMigrations.Run(connection, new MoveStarterRoomPictureAddress(), up: true);
-
-        Values(connection).Should().Equal(habbo);
-    }
-
-    private static List<string> Values(SqliteConnection connection) =>
-        DataMigrations.Column(
-            connection,
-            "SELECT value FROM gamedata_variables ORDER BY variable_key;"
-        );
 
     /// <summary>One starter room with its picture taken; nothing else is asked for here.</summary>
     private sealed class OnePicture(RoomId room, string file) : IStarterRoomDirectory

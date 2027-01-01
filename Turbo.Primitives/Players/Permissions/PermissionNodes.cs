@@ -189,6 +189,13 @@ public static class PermissionNodes
         /// the holder's chat nor drops their commands.
         /// </summary>
         public const string FLOOD_BYPASS = "chat.flood.bypass";
+
+        /// <summary>
+        /// See every line in one's room that only some are sent: whispers between others, with who
+        /// each was to, lines a "hide" Says Keyword box hides, and lines a Set Speech Visibility box
+        /// lets only some see. Whoever speaks is not told.
+        /// </summary>
+        public const string WHISPER_VIEW_ANY = "chat.whisper.view_any";
     }
 
     /// <summary>
@@ -339,10 +346,10 @@ public static class PermissionNodes
         public const string ROOMS_TRANSFER = "admin.rooms.transfer";
 
         /// <summary>
-        /// Install a plugin whose content has rooms (<c>docs/packs.md</c>): each is built from a
-        /// room copy, of this hotel or another, for the hotel's owner or the player the install
-        /// names. The furni, bots and pets in it are made out of nothing, so it is worth as much
-        /// as giving furni out.
+        /// Build rooms in the panel: one from a room file, for any player (needs
+        /// <see cref="ROOMS_VIEW"/> as well), or those of a plugin's content (<c>docs/packs.md</c>),
+        /// for the hotel's owner or the player the install names. The furni, bots and pets in them
+        /// are made out of nothing, so it is worth as much as giving furni out.
         /// </summary>
         public const string ROOMS_IMPORT = "admin.rooms.import";
 
@@ -396,8 +403,15 @@ public static class PermissionNodes
         public const string CATALOG_VIEW = "admin.catalog.view";
 
         /// <summary>
+        /// Take Habbo's catalogues in from a capture in the panel: see what it would
+        /// add and change, and make it. Needs <see cref="CATALOG_VIEW"/> and
+        /// <see cref="Catalog.MANAGE"/> as well.
+        /// </summary>
+        public const string CATALOG_IMPORT = "admin.catalog.import";
+
+        /// <summary>
         /// Manage the reward tracks in the panel: change, add and remove tracks, their tasks and
-        /// prizes, and read them again. Every change is logged.
+        /// prizes, take Habbo's in from a capture and read them again. Every change is logged.
         /// </summary>
         public const string REWARD_TRACKS_MANAGE = "admin.rewardtracks.manage";
 
@@ -496,6 +510,14 @@ public static class PermissionNodes
         /// wildcard grants it. Needs <see cref="PLUGINS_MANAGE"/> as well.
         /// </summary>
         public const string PLUGINS_UNINSTALL = "admin.plugins.uninstall";
+
+        /// <summary>
+        /// Set or forget the git repository the server builds the client from, and read its
+        /// branches. Building it runs that repository's code on the server, so the node is explicit
+        /// only: no wildcard grants it. Needs <see cref="Settings.MANAGE"/> as well, which alone is
+        /// enough to have the repository that is set built and deployed.
+        /// </summary>
+        public const string CLIENT_REPOSITORY = "admin.client.repository";
     }
 
     /// <summary>

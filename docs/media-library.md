@@ -30,7 +30,7 @@ field names one. The furniture's own pages show them.
 | Source | Where it is | Id |
 | --- | --- | --- |
 | Image library (`library`) | the asset folder's `c_images/`, the folder `image.library.url` names: hotel view, notice and front page promo pictures (`web_promo/`, `web_promo_small/`, `reception/`, ...) | `library:web_promo/summer.png` |
-| Asset folder (`assets`, or `habbo` / `upload` by its record) | catalog pictures (`images/catalog`) and catalog icons ([asset bundles](asset-bundles.md)) | `catalog:<file>`, `catalog-icon:icon_<n>.png` |
+| Asset folder (`assets`, or `habbo` / `upload` by its record) | catalog pictures and catalog icons (both in `c_images/catalogue`) ([asset bundles](asset-bundles.md)) | `catalog:<file>`, `catalog-icon:icon_<n>.png` |
 | Client (`client`) | the PNGs of the `habbo-window-manager-com` template bundle, which a notice names without a `/` | `client:<name>` |
 | Plugin (`plugin`) | each plugin's `wwwroot/src/styles/` images, the hotel's own data plugin's among them ([plugin data](plugin-data.md)) | `plugin:<key>/styles/<file>` |
 
@@ -55,7 +55,8 @@ Each image gives the values the kinds of fields store for it, under `values`:
 
 An image's `usedOn` lists what shows it: notices (`notifications.new_feature.image.<key>`), other
 external variables, hotel view articles, catalog pages (pictures and icon), catalog front page
-items, campaign calendars and their gift images, and theme values. A value matches an image by its
+items, campaign calendars and their gift images, room backgrounds and billboards (`ads_background`,
+`ads_mpu_*`, in a room or in someone's inventory), and theme values. A value matches an image by its
 path where it is kept, so a relative path, `${image.library.url}...` and a full address on any host
 ending in the image's path all count.
 

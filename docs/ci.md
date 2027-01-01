@@ -10,9 +10,9 @@ that PR; every `main` push keeps its own run.
 
 | Job | PRs and merge groups | `main`, nightly, manual |
 | --- | --- | --- |
-| `build-ubuntu-latest`: CI script tests, workflow lint, build of `Turbo.Tests` (every project) with analyzers and code style | yes | yes |
+| `build-ubuntu-latest`: CI script tests, architecture boundaries (`scripts/architecture.py`), workflow lint, build of `Turbo.Tests` (every project) with analyzers and code style, where a warning is an error | yes | yes |
 | `test-ubuntu-latest (n/4)`: the test suite in four shards | yes | yes |
-| `lint`: CSharpier, governance, style and analyzer fixes | yes | yes |
+| `lint`: CSharpier and governance | yes | yes |
 | `quality-windows-latest`, `quality-macos-latest`: build without analyzers and the whole suite | no | yes (manual: `platforms` input) |
 
 A PR waits for the slowest Linux shard instead of the slowest platform. Windows and
@@ -31,8 +31,8 @@ shards when one shard's `Test` step runs well over the others.
 NuGet package caches are separated by OS and architecture; restore still runs on
 cache hits.
 
-PRs containing only added or modified Markdown under `docs/` or the document
-allowlist in `scripts/ci_scope.py` take the lightweight path. Required governance
+PRs containing only added or modified Markdown under `docs/` or `.claude/rules/`, or
+the root documents `scripts/ci_scope.py` lists, take the lightweight path. Required governance
 files and changed document contents are checked, and every PR job reports success
 without installing .NET. Deletions, renames, code/configuration changes, and
 uncertain diffs keep the full checks. Main, merge group and manual runs always use

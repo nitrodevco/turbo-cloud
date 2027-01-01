@@ -9,6 +9,7 @@ using Turbo.Database.Entities.Badges;
 using Turbo.Database.Entities.Bots;
 using Turbo.Database.Entities.Campaigns;
 using Turbo.Database.Entities.Catalog;
+using Turbo.Database.Entities.ClientReleases;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Games;
@@ -54,6 +55,7 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<AchievementAuditEntity> AchievementAudit { get; init; }
     public DbSet<AchievementWalletReceiptEntity> AchievementWalletReceipts { get; init; }
     public DbSet<WalletCreditReceiptEntity> WalletCreditReceipts { get; init; }
+    public DbSet<OpenChargeEntity> OpenCharges { get; init; }
     public DbSet<HumanRespectOperationEntity> HumanRespectOperations { get; init; }
     public DbSet<HumanRespectParticipantReceiptEntity> HumanRespectParticipantReceipts { get; init; }
     public DbSet<PetNutritionOperationEntity> PetNutritionOperations { get; init; }
@@ -249,6 +251,11 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<HotelSettingEntity> HotelSettings { get; init; }
     public DbSet<PacketManifestEntity> PacketManifests { get; init; }
 
+    public DbSet<ClientReleaseEntity> ClientReleases { get; init; }
+    public DbSet<ClientPublishTargetEntity> ClientPublishTargets { get; init; }
+    public DbSet<ClientPublishedFileEntity> ClientPublishedFiles { get; init; }
+    public DbSet<ClientRepositoryEntity> ClientRepositories { get; init; }
+
     public DbSet<PromoArticleEntity> PromoArticles { get; init; }
 
     public DbSet<CommunityGoalEntity> CommunityGoals { get; init; }
@@ -256,6 +263,7 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<CommunityGoalContributionEntity> CommunityGoalContributions { get; init; }
     public DbSet<AdminPasskeyEntity> AdminPasskeys { get; init; }
     public DbSet<AdminSessionEntity> AdminSessions { get; init; }
+    public DbSet<AdminSetupLinkEntity> AdminSetupLinks { get; init; }
 
     public DbSet<NavigatorTopLevelContextEntity> NavigatorTopLevelContexts { get; init; }
 

@@ -83,6 +83,12 @@ public class WiredChestConfig
     public bool NotificationsEnabled { get; init; } = true;
 
     /// <summary>
+    /// Notifications to chest owners a room keeps while the ones before them go out; past it the
+    /// oldest goes first. Reached only when the database or the owners' sessions answer slowly.
+    /// </summary>
+    public int MaxPendingNotices { get; init; } = 100;
+
+    /// <summary>
     /// The link a chest notification carries, <c>{0}</c> the chest's room id: clicking the bubble
     /// asks whether to go to the chest's room (<c>wiredchests.notification_settings.notification_info.desc</c>).
     /// Habbo sends <c>navigator/ask_forward/&lt;room id&gt;</c>, no <c>event:</c> (official client
@@ -121,9 +127,10 @@ public class WiredChestConfig
 
     /// <summary>
     /// How long a trade wired cancelled stays open in case the same stack opens a new one, which
-    /// then replaces it without the window closing.
+    /// then replaces it without the window closing. Habbo closed the window as the stack ran, so
+    /// this is only as long as the stack needs to open the new one.
     /// </summary>
-    public int CancelGraceMs { get; init; } = 500;
+    public int CancelGraceMs { get; init; } = 100;
 
     /// <summary>
     /// How long an open trade with wired keeps the player's trade grain loaded past its last

@@ -35,7 +35,7 @@ public sealed record AssetPublishTargetResponse(
         new(
             target.Id,
             target.Name,
-            AssetPublishProtocols.NameOf(target.Protocol),
+            PublishProtocols.NameOf(target.Protocol),
             target.Host,
             target.Port,
             target.User,
@@ -102,28 +102,6 @@ public sealed record AssetPublishPendingResponse(
 
 /// <summary>The publish targets.</summary>
 public sealed record AssetPublishTargetsResponse(AssetPublishTargetResponse[] Items);
-
-/// <summary>
-/// A publish target as staff enter it (<c>AssetTargetInput</c>). <c>password</c> null keeps the
-/// saved one, and empty removes it; <c>cloudflareToken</c> likewise. An empty
-/// <c>cloudflareZoneId</c> purges nothing after a publish.
-/// </summary>
-public sealed record AssetPublishTargetInput(
-    string? Name,
-    string? Protocol,
-    string? Host,
-    int Port,
-    string? User,
-    string? Password,
-    string? RemotePath,
-    string? PublicUrl,
-    bool AllowSelfSigned,
-    string? CloudflareZoneId = null,
-    string? CloudflareToken = null
-);
-
-/// <summary>Whether a target could be reached and its folder listed, and what happened.</summary>
-public sealed record AssetPublishTestResponse(bool Ok, string Message);
 
 /// <summary>A publish to start: a dry run only counts and names what it would send; <c>deleteRemoved</c> also deletes what the hotel no longer has.</summary>
 public sealed record AssetPublishRequest(bool DryRun, bool DeleteRemoved);
@@ -219,29 +197,4 @@ public static class AssetPublishChanges
             AssetPublishChange.Gone => "gone",
             _ => throw new ArgumentOutOfRangeException(nameof(change), change, null),
         };
-}
-
-/// <summary>Protocols by the names the panel uses: <c>folder</c>, <c>ftp</c>, <c>ftps</c>, <c>sftp</c>.</summary>
-public static class AssetPublishProtocols
-{
-    public static string NameOf(AssetPublishProtocol protocol) =>
-        protocol.ToString().ToLowerInvariant();
-
-    /// <summary>The protocol by its name; false for a name that isn't one (a number included).</summary>
-    public static bool TryParse(string? name, out AssetPublishProtocol protocol)
-    {
-        foreach (var known in Enum.GetValues<AssetPublishProtocol>())
-        {
-            if (string.Equals(NameOf(known), name?.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                protocol = known;
-
-                return true;
-            }
-        }
-
-        protocol = default;
-
-        return false;
-    }
 }

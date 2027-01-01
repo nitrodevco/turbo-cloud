@@ -46,7 +46,6 @@ public sealed class PublicSiteTests : IAsyncDisposable
         .Policies
         .GamePolicies
         .None;
-    private readonly RecordingOwner _owner = new();
     private readonly FakeDiscord _discord = new();
     private readonly int _port;
     private readonly IHostedService _server;
@@ -54,6 +53,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
     private readonly AuthenticationService _gameLogin;
     private readonly CookieContainer _cookies = new();
     private readonly SiteOptions _options;
+    private readonly Turbo.Players.Configuration.OnboardingConfig _onboarding;
     private PlayerSanctionSnapshot? _ban;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -61,9 +61,14 @@ public sealed class PublicSiteTests : IAsyncDisposable
     public PublicSiteTests()
         : this(registrationOpen: true) { }
 
-    private PublicSiteTests(bool registrationOpen, bool showVersion = true)
+    private PublicSiteTests(
+        bool registrationOpen,
+        bool showVersion = true,
+        bool newUserFlow = false
+    )
     {
         _port = TestPorts.Free();
+        _onboarding = new Turbo.Players.Configuration.OnboardingConfig { Enabled = newUserFlow };
 
         _fakes.Handlers["GetActiveBanAsync"] = _ => Task.FromResult(_ban);
         _options = new SiteOptions(open => new WebConfig
@@ -103,8 +108,7 @@ public sealed class PublicSiteTests : IAsyncDisposable
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<IDbContextFactory<TurboDbContext>>(_db);
-        services.AddSingleton<IOwnerBootstrap>(_owner);
-        services.AddSingleton(Options.Create(new Turbo.Players.Configuration.OnboardingConfig()));
+        services.AddSingleton(Options.Create(_onboarding));
         services.AddSingleton(Options.Create(new Turbo.Players.Configuration.PlayerConfig()));
         services.AddSingleton<IPlayerNamePolicy>(
             new PlayerNamePolicy(Options.Create(new Turbo.Players.Configuration.PlayerConfig()))
@@ -188,9 +192,6 @@ public sealed class PublicSiteTests : IAsyncDisposable
         var player = (await MeAsync()).GetProperty("player");
         var id = player.GetProperty("id").GetInt32();
 
-        _owner.Created.Should().Equal("cool.user_");
-        _owner.DiscordLinks.Should().ContainSingle();
-
         player.GetProperty("name").GetString().Should().Be("cool.user_");
 
         var play = await _browser.PostAsync("/api/public/play", null, Ct);
@@ -205,6 +206,34 @@ public sealed class PublicSiteTests : IAsyncDisposable
         (await _gameLogin.GetPlayerIdFromTicketAsync(ticket, Ct))
             .Should()
             .Be(0, "one login per Play");
+    }
+
+    /// <summary>
+    /// The client opens the new user flow's look and name step for login action 0, which asks for a
+    /// name again; with the starter room's alone it goes straight to the room picker.
+    /// </summary>
+    [Fact]
+    public async Task APlayerWhoNamedThemselvesOnTheSite_IsNotAskedForANameAgainInTheClient()
+    {
+        await using var hotel = new PublicSiteTests(registrationOpen: true, newUserFlow: true);
+
+        await hotel.SignInWithDiscordAsync("cool");
+        (await hotel.SignUpAsync("cool.user_")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var id = (await hotel.MeAsync()).GetProperty("player").GetProperty("id").GetInt32();
+        var onboarding = new Turbo.Players.Onboarding.PlayerOnboardingService(
+            hotel._db,
+            hotel._fakes.Create<Orleans.IGrainFactory>(),
+            new PassThroughWordFilter(),
+            Options.Create(hotel._onboarding),
+            new PlayerNamePolicy(Options.Create(new Turbo.Players.Configuration.PlayerConfig())),
+            hotel._fakes.Create<Turbo.Primitives.Players.NameChange.IPlayerNameChangeService>(),
+            hotel._fakes.Create<Turbo.Primitives.Players.Avatars.IPlayerAvatarService>()
+        );
+
+        (await onboarding.GetLoginActionsAsync(id, Ct))
+            .Should()
+            .Equal(Turbo.Primitives.Players.Onboarding.IPlayerOnboardingService.PICK_ROOM);
     }
 
     [Fact]
@@ -534,34 +563,5 @@ public sealed class PublicSiteTests : IAsyncDisposable
 
         private static HttpResponseMessage Json(object body) =>
             new(HttpStatusCode.OK) { Content = JsonContent.Create(body) };
-    }
-
-    /// <summary>What the site reports to the owner bootstrap; it makes nobody the owner.</summary>
-    private sealed class RecordingOwner : IOwnerBootstrap
-    {
-        public List<string> Created { get; } = [];
-
-        public List<string> DiscordLinks { get; } = [];
-
-        public Task<PlayerId?> FindOwnerAsync(CancellationToken ct) =>
-            Task.FromResult<PlayerId?>(null);
-
-        public Task<bool> PlayerCreatedAsync(PlayerId player, string name, CancellationToken ct)
-        {
-            Created.Add(name);
-
-            return Task.FromResult(false);
-        }
-
-        public Task<bool> DiscordLinkedAsync(
-            PlayerId player,
-            string discordId,
-            CancellationToken ct
-        )
-        {
-            DiscordLinks.Add(discordId);
-
-            return Task.FromResult(false);
-        }
     }
 }

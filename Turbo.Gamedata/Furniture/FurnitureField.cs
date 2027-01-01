@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities.Furniture;
 
@@ -15,8 +16,10 @@ namespace Turbo.Gamedata.Furniture;
 internal sealed class FurnitureField
 {
     private readonly Func<FurnitureDefinitionEntity, JsonNode?> _read;
+    private readonly Action<Utf8JsonWriter, FurnitureDefinitionEntity> _writeTo;
     private readonly Action<FurnitureDefinitionEntity, JsonNode?> _write;
     private readonly Func<JsonNode?, JsonNode?> _normalize;
+    private readonly Func<FurnitureDefinitionEntity, JsonNode?, bool> _holds;
     private readonly Func<JsonNode?, string?>? _check;
 
     private FurnitureField(
@@ -26,8 +29,10 @@ internal sealed class FurnitureField
         int? maxLength,
         bool fromFile,
         Func<FurnitureDefinitionEntity, JsonNode?> read,
+        Action<Utf8JsonWriter, FurnitureDefinitionEntity> writeTo,
         Action<FurnitureDefinitionEntity, JsonNode?> write,
         Func<JsonNode?, JsonNode?> normalize,
+        Func<FurnitureDefinitionEntity, JsonNode?, bool> holds,
         bool serverOnly = false,
         Func<JsonNode?, string?>? check = null
     )
@@ -39,8 +44,10 @@ internal sealed class FurnitureField
         FromFile = fromFile;
         ServerOnly = serverOnly;
         _read = read;
+        _writeTo = writeTo;
         _write = write;
         _normalize = normalize;
+        _holds = holds;
         _check = check;
     }
 
@@ -81,11 +88,25 @@ internal sealed class FurnitureField
 
     public JsonNode? Read(FurnitureDefinitionEntity definition) => _read(definition);
 
+    /// <summary>
+    /// Writes the definition's value as <see cref="Read"/> gives it, without making a node of it:
+    /// the furniture data writes every field of every definition.
+    /// </summary>
+    public void WriteTo(Utf8JsonWriter writer, FurnitureDefinitionEntity definition) =>
+        _writeTo(writer, definition);
+
     public void Write(FurnitureDefinitionEntity definition, JsonNode? value) =>
         _write(definition, value);
 
     /// <summary>The value as the column would hold it, read back.</summary>
     public JsonNode? Normalize(JsonNode? value) => _normalize(value);
+
+    /// <summary>
+    /// Whether the definition already has this value, as the column would hold it. It writes
+    /// neither out as JSON, so every definition can be asked of every field.
+    /// </summary>
+    public bool Holds(FurnitureDefinitionEntity definition, JsonNode? value) =>
+        _holds(definition, value);
 
     public bool AppliesTo(bool isWall) => !(isWall && FloorOnly);
 
@@ -110,8 +131,10 @@ internal sealed class FurnitureField
             null,
             fromFile,
             e => JsonValue.Create(get(e)),
+            (writer, e) => writer.WriteNumberValue(get(e)),
             (e, v) => set(e, FurnitureValues.ToInt(v, key)),
             v => JsonValue.Create(FurnitureValues.ToInt(v, key)),
+            (e, v) => get(e) == FurnitureValues.ToInt(v, key),
             serverOnly,
             check
         );
@@ -131,8 +154,10 @@ internal sealed class FurnitureField
             null,
             false,
             e => JsonValue.Create(get(e)),
+            (writer, e) => writer.WriteBooleanValue(get(e)),
             (e, v) => set(e, FurnitureValues.ToBool(v, key)),
             v => JsonValue.Create(FurnitureValues.ToBool(v, key)),
+            (e, v) => get(e) == FurnitureValues.ToBool(v, key),
             serverOnly
         );
 
@@ -151,8 +176,12 @@ internal sealed class FurnitureField
             null,
             false,
             e => JsonValue.Create(Math.Round(get(e), decimals)),
+            (writer, e) => writer.WriteNumberValue(Math.Round(get(e), decimals)),
             (e, v) => set(e, Math.Round(FurnitureValues.ToDouble(v, key), decimals)),
-            v => JsonValue.Create(Math.Round(FurnitureValues.ToDouble(v, key), decimals))
+            v => JsonValue.Create(Math.Round(FurnitureValues.ToDouble(v, key), decimals)),
+            (e, v) =>
+                Math.Round(get(e), decimals)
+                    .Equals(Math.Round(FurnitureValues.ToDouble(v, key), decimals))
         );
 
     public static FurnitureField Text(
@@ -171,8 +200,10 @@ internal sealed class FurnitureField
             maxLength,
             false,
             e => get(e) is { } text ? JsonValue.Create(text) : null,
+            (writer, e) => writer.WriteStringValue(get(e)),
             (e, v) => set(e, FurnitureValues.ToText(v, key)),
             v => FurnitureValues.ToText(v, key) is { } text ? JsonValue.Create(text) : null,
+            (e, v) => get(e) == FurnitureValues.ToText(v, key),
             serverOnly,
             check
         );
@@ -193,8 +224,10 @@ internal sealed class FurnitureField
             null,
             true,
             e => FurnitureValues.FromDirections(get(e)),
+            (writer, e) => WriteNode(writer, FurnitureValues.FromDirections(get(e))),
             (e, v) => set(e, FurnitureValues.ToDirections(v, key)),
             v => FurnitureValues.FromDirections(FurnitureValues.ToDirections(v, key)),
+            (e, v) => SameList(get(e), FurnitureValues.ToDirections(v, key)),
             check: v =>
                 v is JsonArray list && list.Any(x => x!.GetValue<int>() is < 0 or > 7)
                     ? $"{key} are room directions, 0 to 7."
@@ -213,7 +246,21 @@ internal sealed class FurnitureField
             null,
             false,
             e => FurnitureValues.FromColors(get(e)),
+            (writer, e) => WriteNode(writer, FurnitureValues.FromColors(get(e))),
             (e, v) => set(e, FurnitureValues.ToColors(v, key)),
-            v => FurnitureValues.FromColors(FurnitureValues.ToColors(v, key))
+            v => FurnitureValues.FromColors(FurnitureValues.ToColors(v, key)),
+            (e, v) => SameList(get(e), FurnitureValues.ToColors(v, key))
         );
+
+    private static void WriteNode(Utf8JsonWriter writer, JsonNode? value)
+    {
+        if (value is null)
+            writer.WriteNullValue();
+        else
+            value.WriteTo(writer);
+    }
+
+    // A list with nothing in it is the same as none, as neither is written.
+    private static bool SameList<T>(List<T>? a, List<T>? b) =>
+        a is null or { Count: 0 } ? b is null or { Count: 0 } : b is not null && a.SequenceEqual(b);
 }

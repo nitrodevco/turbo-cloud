@@ -16,8 +16,8 @@ public sealed record GiveChatStyleArguments(
 
 /// <summary>
 /// <c>:givechatstyle name id</c>. Gives a chat style that has to be owned to be used: a
-/// purchasable one (the client's ids 10000 to 99999) or one in its NFT range. The player's
-/// client is told at once. <c>@room</c> and <c>@online</c> need <c>command.give.mass</c> and are
+/// style for owners only, or one in the client's NFT range. The player's client is told at
+/// once. <c>@room</c> and <c>@online</c> need <c>command.give.mass</c> and are
 /// always logged.
 /// </summary>
 [Command(

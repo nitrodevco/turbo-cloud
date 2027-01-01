@@ -73,10 +73,12 @@ internal sealed class RoomCopyWiring
         WiredSelectorEntitiesInGroup.LOGIC_NAME
     );
 
-    /// <summary>The boxes only staff may save (<c>MinimumControllerLevelToSave</c>): they give out badges, furni and achievements.</summary>
+    /// <summary>The boxes only staff may save (<c>MinimumControllerLevelToSave</c>): they give out badges, furni, achievements and reward track prizes.</summary>
     internal static readonly FrozenSet<string> STAFF_BOXES = FrozenSet.Create(
         StringComparer.Ordinal,
         WiredActionGiveReward.LOGIC_NAME,
+        WiredActionProgressRewardTrack.LOGIC_NAME,
+        WiredActionResetRewardTrack.LOGIC_NAME,
         WiredAddonAchievementEnabler.LOGIC_NAME
     );
 

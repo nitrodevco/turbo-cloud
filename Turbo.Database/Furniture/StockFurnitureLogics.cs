@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.IO.Enumeration;
 using System.Linq;
 using System.Text;
-using System.Text.RegularExpressions;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Sound;
@@ -106,13 +107,43 @@ public static class StockFurnitureLogics
             []
         ),
         (
+            "effect_area_directional",
+            ["olympics\\_c16\\_crosstrainer", "olympics\\_c16\\_treadmill"],
+            []
+        ),
+        // The clown car is an effect tile in Habbo's furni data but gives a time to hold in its
+        // custom params, as only the traps do, and works as one (official client capture
+        // 2026-12-23).
+        (
+            "effect_trap",
+            [
+                "attic15\\_mousetrap",
+                "circus\\_c24\\_clowncar",
+                "cland\\_c15\\_goofloor",
+                "hween13\\_gutsfloor",
+                "hween14\\_rare2",
+                "hween\\_c17\\_handstrap",
+                "hween\\_c17\\_spiketrap",
+                "hween\\_c20\\_floortrap",
+                "hween\\_c21\\_stonetrap",
+                "hween\\_c22\\_pitofsouls",
+                "hween\\_c23\\_floorspiketrap",
+                "hween\\_c23\\_groundspiketrap",
+                "jungle\\_c16\\_watertrap",
+                "lt\\_c26\\_junglehole",
+                "pirate\\_sandtrap",
+                "xmas\\_c24\\_brokenbaubles",
+                "xmas\\_c24\\_snowtrap",
+            ],
+            []
+        ),
+        (
             "effect_tile",
             [
                 "ads\\_clearasil\\_tile1",
                 "ads\\_nick\\_faketile",
                 "bazaar\\_c17\\_flycarpet",
                 "celestial\\_c19\\_starshower",
-                "circus\\_c24\\_clowncar",
                 "circus\\_r24\\_clownmirror",
                 "coralking\\_r18\\_turtleride",
                 "easter14\\_effectgiver",
@@ -573,6 +604,7 @@ public static class StockFurnitureLogics
         ("roller_speed_control", ["conf\\_queue\\_speed"], []),
         ("wired_disable", ["conf\\_wired\\_disable"], []),
         ("pet_movement_disable", ["conf\\_pet\\_movement\\_disable"], []),
+        ("camera_disable", ["conf\\_camera\\_disable"], []),
         // The room branding furni (furniture_bg and furniture_bb to the client) and the room
         // background toners (furniture_background_color).
         (
@@ -631,11 +663,34 @@ public static class StockFurnitureLogics
         ("bb_puck", BANZAI_PUCK),
     ];
 
-    private static readonly (string Logic, Regex[] Like, Regex[] NotLike)[] PATTERNS =
+    // The library asks for every definition the hotel has, so a name is looked up, and only the
+    // patterns with a wildcard (one in five) are tried one by one.
+    private static readonly FrozenDictionary<string, ImmutableArray<int>> ROWS_BY_NAME = NAMED
+        .SelectMany(
+            (x, row) => x.Like.Where(like => !HasWildcard(like)).Select(like => (like, row))
+        )
+        .GroupBy(
+            x => x.like.Replace("\\", string.Empty),
+            x => x.row,
+            StringComparer.OrdinalIgnoreCase
+        )
+        .ToFrozenDictionary(
+            g => g.Key,
+            g => g.Order().ToImmutableArray(),
+            StringComparer.OrdinalIgnoreCase
+        );
+
+    /// <summary>The patterns with a wildcard and the row of each, in the table's order.</summary>
+    private static readonly ImmutableArray<(int Row, string Pattern)> ROWS_BY_PATTERN =
     [
-        .. NAMED.Select(x =>
-            (x.Logic, x.Like.Select(LikeOf).ToArray(), x.NotLike.Select(LikeOf).ToArray())
+        .. NAMED.SelectMany(
+            (x, row) => x.Like.Where(HasWildcard).Select(like => (row, PatternOf(like)))
         ),
+    ];
+
+    private static readonly ImmutableArray<ImmutableArray<string>> NOT_LIKE =
+    [
+        .. NAMED.Select(x => x.NotLike.Select(PatternOf).ToImmutableArray()),
     ];
 
     private static readonly FrozenDictionary<string, string> EXTRA_DATA_BY_NAME =
@@ -674,46 +729,80 @@ public static class StockFurnitureLogics
     /// table that matches it, or the name before its colour variant mark.
     /// </summary>
     public static string? LogicOf(string className) =>
-        Match(className) ?? Match(FurnitureBehaviours.BaseName(className));
+        Match(className)
+        ?? (
+            FurnitureBehaviours.BaseName(className) is var name && name != className
+                ? Match(name)
+                : null
+        );
 
     /// <summary>The extra data a definition of this classname starts with when it has none, or null.</summary>
     public static string? ExtraDataOf(string className) =>
         EXTRA_DATA_BY_NAME.GetValueOrDefault(className)
         ?? EXTRA_DATA_BY_NAME.GetValueOrDefault(FurnitureBehaviours.BaseName(className));
 
+    /// <summary>The logic of the first row a name matches.</summary>
     private static string? Match(string name)
     {
-        foreach (var (logic, like, notLike) in PATTERNS)
+        var first = ROWS_BY_NAME.TryGetValue(name, out var rows)
+            ? rows.FirstOrDefault(row => !IsExcluded(row, name), NAMED.Length)
+            : NAMED.Length;
+
+        foreach (var (row, pattern) in ROWS_BY_PATTERN)
         {
-            if (like.Any(x => x.IsMatch(name)) && !notLike.Any(x => x.IsMatch(name)))
-                return logic;
+            if (row >= first)
+                break;
+
+            if (IsLike(name, pattern) && !IsExcluded(row, name))
+                return NAMED[row].Logic;
         }
 
-        return null;
+        return first < NAMED.Length ? NAMED[first].Logic : null;
     }
 
-    /// <summary>A SQL <c>LIKE</c> pattern as a whole-name match, case aside as MySQL's collation compares.</summary>
-    private static Regex LikeOf(string pattern)
+    private static bool IsExcluded(int row, string name)
     {
-        var text = new StringBuilder("^");
+        foreach (var pattern in NOT_LIKE[row])
+            if (IsLike(name, pattern))
+                return true;
 
-        for (var i = 0; i < pattern.Length; i++)
+        return false;
+    }
+
+    /// <summary>Whether a whole name matches, case aside as MySQL's collation compares.</summary>
+    private static bool IsLike(string name, string pattern) =>
+        FileSystemName.MatchesSimpleExpression(pattern, name, ignoreCase: true);
+
+    /// <summary>Whether a SQL <c>LIKE</c> pattern has a <c>%</c> or a <c>_</c> that is not an underscore's own.</summary>
+    private static bool HasWildcard(string like) =>
+        like.Contains('%', StringComparison.Ordinal)
+        || like.Replace("\\_", string.Empty, StringComparison.Ordinal)
+            .Contains('_', StringComparison.Ordinal);
+
+    /// <summary>A SQL <c>LIKE</c> pattern as .NET's own: <c>*</c> any run, <c>?</c> any one character.</summary>
+    private static string PatternOf(string like)
+    {
+        var text = new StringBuilder(like.Length);
+
+        for (var i = 0; i < like.Length; i++)
         {
-            var c = pattern[i];
+            var c = like[i];
 
-            if (c == '\\' && i + 1 < pattern.Length)
-                text.Append(Regex.Escape(pattern[++i].ToString()));
-            else if (c == '%')
-                text.Append(".*");
-            else if (c == '_')
-                text.Append('.');
-            else
-                text.Append(Regex.Escape(c.ToString()));
+            if (c == '\\' && i + 1 < like.Length)
+                c = like[++i];
+            else if (c is '%' or '_')
+            {
+                text.Append(c == '%' ? '*' : '?');
+
+                continue;
+            }
+
+            if (c is '*' or '?' or '\\')
+                text.Append('\\');
+
+            text.Append(c);
         }
 
-        return new Regex(
-            text.Append('$').ToString(),
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline
-        );
+        return text.ToString();
     }
 }

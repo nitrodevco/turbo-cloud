@@ -1,6 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Orleans;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Rooms.Enums;
@@ -34,9 +35,14 @@ public interface IPlayerGrain : IGrainWithIntegerKey
     /// rules (<c>Turbo:Players:NameChange</c>: the wait between changes, the reserved names a
     /// player keeps) and who holds the name are checked in the same transaction as the write; the
     /// name's spelling, the price and the player's standing are the caller's
-    /// (<c>IPlayerNameChangeService</c>). Whatever keeps the name is told on success.
+    /// (<c>IPlayerNameChangeService</c>), whose charge (<paramref name="cause"/>) that transaction
+    /// closes. Whatever keeps the name is told on success.
     /// </summary>
-    public Task<PaidNameChangeResultType> ChangeNameAsync(string name, CancellationToken ct);
+    public Task<PaidNameChangeResultType> ChangeNameAsync(
+        string name,
+        MovementCause cause,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// Frees one of the player's reserved names for anyone to take. False when they keep no

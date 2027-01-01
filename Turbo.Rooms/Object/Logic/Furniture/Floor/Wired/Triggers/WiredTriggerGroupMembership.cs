@@ -28,10 +28,19 @@ public class WiredTriggerGroupMembership(
     public override List<Type> SupportedEventTypes { get; } =
     [typeof(PlayerGuildMembershipChangedEvent)];
 
-    public override List<IWiredParamRule> GetIntParamRules() => [new WiredBoolParamRule(false)];
+    public override List<IWiredParamRule> GetIntParamRules() =>
+        [new WiredBoolParamRule(false) { Clamps = true }];
 
-    // A group's id or nothing: an int's digits at most.
-    protected override int GetStringParamMaxLength() => 10;
+    // A save without the side was taken as joining (official client capture 2026-12-23).
+    protected override int GetRequiredIntParamCount() => 0;
+
+    // A group's id or nothing. Cut only once it is read as one.
+    protected override int GetStringParamMaxLength() => WiredConfig.StringParamMaxLength;
+
+    protected override Task<string> StoredStringParamAsync(
+        string stringParam,
+        CancellationToken ct
+    ) => Task.FromResult(StoredGroupIdText(stringParam));
 
     public override async Task<bool> MatchesEventAsync(RoomEvent evt, CancellationToken ct) =>
         await base.MatchesEventAsync(evt, ct) && IsWanted(evt);
@@ -41,11 +50,10 @@ public class WiredTriggerGroupMembership(
 
     private bool IsWanted(RoomEvent? evt)
     {
-        var groupId = GetPositiveIdParam() ?? State.RoomSnapshot?.Guild?.GuildId.Value;
         var onLeaving = GetIntParamOrDefault(0, false);
 
         return evt is PlayerGuildMembershipChangedEvent changed
             && changed.Joined != onLeaving
-            && changed.GuildId.Value == groupId;
+            && changed.GuildId == GetGroupIdParam();
     }
 }

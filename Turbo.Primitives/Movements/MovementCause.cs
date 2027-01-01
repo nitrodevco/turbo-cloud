@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Orleans;
+using Turbo.Primitives.Players.Wallet;
 
 namespace Turbo.Primitives.Movements;
 
@@ -22,6 +23,16 @@ public sealed record MovementCause(
     /// <summary>The seq of the first movement written under this cause; the next ones count up from it.</summary>
     [Id(4)]
     public short FirstSeq { get; init; }
+
+    /// <summary>
+    /// Which part of an open charge this call hands over; null when the action charged nothing.
+    /// The transaction that makes the part counts it on the charge (docs/purchases.md).
+    /// </summary>
+    [Id(5)]
+    public ChargePart? Charge { get; init; }
+
+    /// <summary>The same action, handing over <paramref name="part"/> of what it was charged for.</summary>
+    public MovementCause HandingOver(ChargePart part) => this with { Charge = part };
 
     /// <summary>The same action, its movements numbered from <paramref name="firstSeq"/>.</summary>
     public MovementCause StartingAt(int firstSeq) =>

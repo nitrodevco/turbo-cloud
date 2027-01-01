@@ -15,12 +15,9 @@ public static class ServiceCollectionExtensions
         HostApplicationBuilder builder
     )
     {
-        services.Configure<TurboConsoleFormatterOptions>(
-            builder.Configuration.GetSection(TurboConsoleFormatterOptions.SECTION_NAME)
-        );
-
+        // The host's builder has applied the Logging section's levels already; clearing its
+        // providers leaves them in place.
         builder.Logging.ClearProviders();
-        builder.Logging.AddConfiguration(builder.Configuration.GetSection("Logging"));
         builder.Logging.AddTurboConsoleLogger();
 
         // What the console is given, kept in memory for a developer's tools (IServerLog).

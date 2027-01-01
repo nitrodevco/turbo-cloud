@@ -28,7 +28,7 @@ namespace Turbo.Gamedata.Assets.Publishing;
 internal sealed class AssetPublishRun(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IAssetBundleStore store,
-    PublishConnections connections,
+    PublishTargetAccess access,
     TimeProvider time,
     ILogger logger,
     AssetPublishTargetEntity target,
@@ -132,13 +132,10 @@ internal sealed class AssetPublishRun(
 
         try
         {
-            var first = await connections.ConnectAsync(target, password, ct).ConfigureAwait(false);
+            var first = await access.ConnectAsync(target, password, ct).ConfigureAwait(false);
 
             await using (first.ConfigureAwait(false))
             {
-                await TrustHostKeyAsync(dbCtxFactory, logger, target, first.HostKey, ct)
-                    .ConfigureAwait(false);
-
                 progress.Step("Checking the target", 0);
 
                 var gone = await GoneAsync(
@@ -347,34 +344,6 @@ internal sealed class AssetPublishRun(
             .ConfigureAwait(false);
     }
 
-    /// <summary>The SFTP host key a target is shown the first time is the one it trusts from then on.</summary>
-    public static async Task TrustHostKeyAsync(
-        IDbContextFactory<TurboDbContext> dbCtxFactory,
-        ILogger logger,
-        AssetPublishTargetEntity target,
-        string? seen,
-        CancellationToken ct
-    )
-    {
-        if (target.HostKey is not null || seen is null)
-            return;
-
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        await dbCtx
-            .AssetPublishTargets.Where(x => x.Id == target.Id && x.HostKey == null)
-            .ExecuteUpdateAsync(x => x.SetProperty(t => t.HostKey, seen), ct)
-            .ConfigureAwait(false);
-
-        target.HostKey = seen;
-        logger.LogInformation(
-            "Publish target {TargetId} now trusts the host key {HostKey}",
-            target.Id,
-            seen
-        );
-    }
-
     private async Task UploadAsync(
         IPublishConnection first,
         IReadOnlyList<AssetBundleFile> send,
@@ -427,9 +396,7 @@ internal sealed class AssetPublishRun(
         {
             try
             {
-                connection = await connections
-                    .ConnectAsync(target, password, ct)
-                    .ConfigureAwait(false);
+                connection = await access.ConnectAsync(target, password, ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

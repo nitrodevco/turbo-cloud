@@ -11,6 +11,7 @@ using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
 using Turbo.Plugins;
 using Turbo.Plugins.Configuration;
 using Turbo.Primitives.ClientModules;
@@ -53,7 +54,7 @@ public sealed class TemplatePatchExampleTests : IDisposable
     public async Task The_theme_and_the_add_on_load_together_and_clients_are_told_of_both()
     {
         // The add-on's packet handlers are host types of Turbo.Messages and Turbo.Pipeline (implementation
-        // projects, not contracts: docs/extensions.md §2.3): loaded, so the plugin compiles against them.
+        // projects, not contracts: docs/extensions.md §3): loaded, so the plugin compiles against them.
         _ = typeof(Turbo.Messages.Registry.MessageContext).Assembly;
         _ = typeof(Turbo.Pipeline.Registry.IHandler<,>).Assembly;
 

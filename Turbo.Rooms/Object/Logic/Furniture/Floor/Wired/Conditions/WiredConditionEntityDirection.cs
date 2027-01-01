@@ -19,8 +19,10 @@ public class WiredConditionEntityDirection(
 {
     public override int WiredCode => (int)WiredConditionType.USER_DIRECTION;
 
+    // Eight checkboxes; Habbo stored 256 and 511 as 255, and 0 never held (official client capture
+    // 2026-12-21, qlab-ctx29 r2). Inference: a number below 0, not tried, is pulled up the same way.
     public override List<IWiredParamRule> GetIntParamRules() =>
-        [new WiredRangeParamRule(0, 255, 0)];
+        [new WiredClampParamRule(0, 255, 0)];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 

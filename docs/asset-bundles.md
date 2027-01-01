@@ -80,14 +80,24 @@ serves it, so it can itself be served, or published as it is:
 | Template | `bundled/templates/<library>.nitro` | the client library (`habbo-free-flow-chat-com`) | `asset.bundles.templates` |
 | Room | `bundled/room/<Name>.nitro` | the room's own library (`HabboRoomContent`, `TileCursor`, `SelectionArrow`, `PlaceHolderFurniture`, `PlaceHolderWallItem`, `PlaceHolderPet`) | `asset.bundles.room` |
 | Furniture icon | `images/furni-icons/<asset>_icon.png`, `<asset>_<N>_icon.png` | the furniture's bundle, and its colour `*N` | `asset.urls.icons.furni` (`%libname%%param%_icon.png`) |
-| Catalog icon | `images/catalog-icons/icon_<n>.png` | the icon's number | `catalog.icons.url` |
-| Badge | `images/badges/<code>.gif` | the badge code | `badge.asset.url` |
-| Catalog picture | `images/catalog/<name>.gif` | a page's `image_data` name | `asset.urls.catalog` |
-| Image library picture | `c_images/<folder>/<name>.png` (`.gif`, `.jpg`, `.webp`) | its path under the library, folders kept (`web_promo/summer.png`); uploaded on the [media library](media-library.md), taken by a sync while the client shows it (the [hotel view](gamedata.md#hotel-view)'s among them), or copied with a pull of Habbo's | `image.library.url` |
+| Catalog icon | `c_images/catalogue/icon_<n>.png` | the icon's number | `catalog.icons.url` |
+| Badge | `c_images/album1584/<code>.gif` | the badge code | `badge.asset.url` |
+| Catalog picture | `c_images/catalogue/<name>.gif` (`.png`) | a page's `image_data` name, or what else of that folder the client shows: a featured item's, a wallpaper's for sale | `asset.urls.catalog` |
+| Image library picture | `c_images/<folder>/<name>.png` (`.gif`, `.jpg`, `.webp`) | its path under the library, folders kept (`web_promo/summer.png`); uploaded on the [media library](media-library.md), copied from an imported room's background and billboards (`ads_bg/`, [Importing and exporting rooms](admin-panel.md#importing-and-exporting-rooms)), taken by a sync while the client shows it (the [hotel view](gamedata.md#hotel-view)'s among them), or copied with a pull of Habbo's | `image.library.url` |
 | Trax sample | `sounds/sound_machine_sample_<n>.mp3` | the sample's number | `flash.dynamic.download.url` (the folder's root) and `flash.dynamic.download.samples.template` (`sounds/sound_machine_sample_%typeid%.mp3`) |
 
-This is the layout nitro-studio publishes a hotel's assets in, so a folder published from either is the
-same: each client variable above is the target's public address with the path after it. A publish
+The catalog's pictures and icons and the badges are in the client's image library, as Habbo has them,
+and are kinds of their own. Each path under `c_images/` belongs to one kind
+(`ImageLibraryPaths.OwnerOf`), so a file has one record: `catalogue/icon_80.png` is the catalog icon and
+`album1584/ADM.gif` the badge, whatever names them, and `album1584/NO2.png`, a notice's, is the
+library's. Before, they were in `images/catalog`, `images/catalog-icons` and `images/badges`, as
+nitro-studio lays them out. A server that starts with files there moves them (`ImageLibraryMove`), once,
+and logs how many; of two different pictures of one name an upload is kept, and with two uploads the
+second stays where it was, named in the log. The next publish sends them to their new places and points
+the client there. The old copies stay on the target until staff tick them for removal, so clients with
+the old addresses keep their pictures until they reload.
+
+Each client variable above is the target's public address with the path after it. A publish
 points the picture addresses there itself ([Where players load them from](#where-players-load-them-from)). The two
 old wall items the client loads under another item's name (`RoomContentLoader`: `post.it` as
 `post_it`, `post.it.vd` as `post_it_vd`) draw from that item's bundle, which is taken at the highest
@@ -158,7 +168,7 @@ A sync (`Turbo.Gamedata/Assets`):
      on the first), and stops where Habbo stops answering, going on from there next time. The preview
      asks for none and lists what the last sync found.
    - **Catalog pictures** (`CatalogFileUrl`): each name the hotel's catalog pages give in their
-     `image_data`, as `<name>.gif`.
+     `image_data`, as `<name>.gif`, and each of the library's `catalogue/` that anything below names.
    - **Image library pictures** (`LibraryFileUrl`), as the catalog's: each picture the client is
      shown from Habbo's image library, by its path under it, so a hotel that hosts its library
      ([Where players load them from](#where-players-load-them-from)) has every one; the client has
@@ -179,6 +189,16 @@ A sync (`Turbo.Gamedata/Assets`):
        layouts, `${image.library.url}catalogue/bc_top.png`); and each featured catalog item's and
        calendar gift's picture. A targeted offer's or a new player's gift's picture named in the
        server's settings is not listed.
+     - **those named after what the hotel has** (`ClientGamePictures.ShownAsync`): its achievements'
+       categories, quests and quest campaigns (`Quests/`), its daily tasks (`dailytasks/`), the group
+       badge parts and their masks its `guild_badge_parts` rows name (`Badgeparts/badgepart_<file>.png`),
+       the wallpapers, floors and landscapes its catalog sells (`catalogue/th_wall_<pattern>.png`), the
+       built-in starter rooms (`nux/`), and the sheets of the Habbicons, which Habbo keeps beside its
+       library (`HabbiconFileUrl`) and the hotel in it (`habbicons/<hash>/`): of the release its own
+       `habbicons.hash` names and of the one Habbo's does now.
+
+     A variable that names a picture by its full address at Habbo counts as one that names it under
+     `${image.library.url}`.
 
    Pictures and sounds are kept as Habbo serves them, and have no revision: once had, one is not
    taken again.
@@ -193,7 +213,7 @@ A sync (`Turbo.Gamedata/Assets`):
    (`figuremap.xml`, `effectmap.xml`) that are missing or unreadable leave that kind out of the
    sync, logged, rather than failing it.
 
-A Habbo check (the timer, or **Check now** on the Gamedata page) starts a sync when
+A Habbo check (the timer, or **Check Habbo** on Sync & publish) starts a sync when
 `Turbo:Assets:SyncAfterCheck` is on and none is running. The first sync on an empty folder takes the
 whole hotel: about 14,000 furniture and 2,000 clothing libraries, which takes a while and several
 GB.
@@ -203,7 +223,7 @@ GB.
 Habbo's own client (the Electron one) carries the libraries the UI is drawn from as `.hab` files:
 the window manager's skins and every window's layouts, the chat bubbles, the avatar and room
 renderers' extras, the room content. The hotel takes it as nitro-studio does
-(`Turbo.Gamedata/Habbo/Client/HabboClientService.cs`):
+(`Turbo.Habbo/Client/HabboClientSource.cs`, and `HabboClientService.cs`, which keeps the releases):
 
 1. Each environment - `production` (`www.habbo.com`), then `sandbox` (`sandbox.habbo.com`, which
    gets releases first) - is asked `/gamedata/clienturls`: `html-windows-version` is the release,
@@ -255,6 +275,9 @@ What the hotel takes from the followed release:
 - **Texts.** `habbo-localization-com`: the client's embedded texts, `default_localizations` with
   each language's `default_localizations_<lang>` over it, as `DefaultLocalizations_<lang>.json`
   (13 languages in a current release).
+- **Sounds.** `habbo-sound-manager-flash10-com`: the client's own sounds (the UI's, the games' and
+  the cuckoo clock's), each as the library has it, `<asset>.mp3` (21 in a current release). The
+  client has no copy of its own, so a hotel that has not published this bundle plays none of them.
 - **The renderers' own libraries**, built as nitro-studio builds them
   (`Turbo.Gamedata/Habbo/Client/ClientBundleBuilder.cs`) at the end of every asset sync and kept as
   templates with the source *built*:
@@ -265,16 +288,24 @@ What the hotel takes from the followed release:
     library's XML - with `actions.json` from Habbo's `HabboAvatarActions.xml` in the gordon folder.
     Without the actions an avatar only stands, so when they can't be read a bundle built with them
     is kept.
-  - `habbo-room-object-visualization-lib`: the Variable FX bitmaps on one sheet, and
-    `variable-fx-tables.json` - each icon's offset and the renderer each id draws with.
+  - `habbo-room-object-visualization-lib`: its bitmaps on one sheet - the Variable FX's under their
+    own names, the others (the snowballs, the pet's experience bubble) as `<library>-<asset>` - and
+    `variable-fx-tables.json`, each icon's offset and the renderer each id draws with.
 
   A bundle is stamped with its library's hash (and the actions'), so a sync builds it again only
-  when they change; one uploaded on the Assets tab is left alone.
-- **The window templates** (`ClientTemplates.cs`, nitro-studio's `packTemplateBundles`): a bundle
-  for each library with a `<layout>`, and the window manager's, which every one draws from. Each has
+  when they change; an uploaded one is left alone.
+- **The window templates and the client's art** (`ClientTemplates.cs`, nitro-studio's
+  `packTemplateBundles`): a bundle for every other library of the client's own (`generated/`) with a
+  `<layout>` or a bitmap, so one Habbo adds needs no change here. Some have art and no layout, their
+  `templates` empty: `habbo-air` (the loading screen), `habbo-loader-ui` (the login screens and the new
+  user flow) and `habbo-room-content`, which nothing asks for: it is the same files as
+  `HabboRoomContent`, the room bundle rooms are drawn from here and in Habbo's client. The client ships
+  no copy of any, so what a hotel has not published is not drawn. A library with neither
+  (`habbo-configuration-com`) gets no bundle, and a library's fonts are left out: they would make the
+  window manager's bundle, which every boot loads, nearly four times as large. Each has
   `templates.json` - every layout converted as nitro-theme's `layoutToTemplate` converts it, keyed
   `<library>/<asset>`, each window with its style (its own, 0 included, else its parent's, as
-  Flash's `WindowParser` gives it), a frame's content area from its window layout and a composite
+  the official client's `WindowParser` gives it), a frame's content area from its window layout and a composite
   window's window layouts (`skins`) from the window manager's element description - the asset data, and
   every bitmap the library has as `<library>-<asset>.png` (a layout's bitmap is found in its own
   library, else the window manager's). A layout the client would refuse and a bitmap no library has
@@ -282,7 +313,7 @@ What the hotel takes from the followed release:
   libraries and built together; the bundle of a library the release no longer has is taken away,
   and an uploaded one is left alone.
   **Only the first build takes the templates by itself.** Once the hotel has them, a release that
-  would change them (a library with a bundle whose hash changed, a library with a layout and no
+  would change them (a library with a bundle whose hash changed, one packed here with no
   bundle yet, a bundle whose library is gone) is not built from: the sync, the build after a
   download and Build now all leave the templates as they are and say so, because a published
   template is what players and the theme studio see. **Sync & publish** > **From Habbo** >
@@ -298,7 +329,7 @@ What the hotel takes from the followed release:
   the HTML client lacked - the window manager's `cursed_dragon_adoption_*` bitmaps, and the
   Progression menu's list named `menu_items` (`habbo-toolbar-com/prog_menu_view_xml`) - is in the
   HTML client's own libraries by release 116.
-- **The UI theme** (`Habbo/Client/Theme/`): built from the window manager library's element
+- **The UI theme** (`Turbo.Habbo/Client/Theme/`): built from the window manager library's element
   description, window layouts and skins, and put into `habbo-window-manager-com.nitro` beside its
   templates - `theme.png` (every sprite on one sheet, each edge extruded into a 1-pixel gutter),
   `theme_spritesheet.json` and `theme-variants.json` - with its `theme-*` sprites named in the asset
@@ -308,23 +339,24 @@ What the hotel takes from the followed release:
   frame's layout places it (a header's margins, a scaler's corner, a frame's content area). A frame
   cascades only the parts nitro-theme's `Frame` draws from it: the windows of its content carry
   their template's styles. Nothing hand-written corrects the library: where nitro-theme draws a
-  component otherwise than Flash, it does so in its own code. A row whose window layout draws a
-  part with a skin no component draws (build 140's dialog frame 8, whose title bar is a container)
-  is left out, and the build says so in `.habbo-client/build.json`.
+  component otherwise than the official client, it does so in its own code. A row whose window
+  layout draws a part with a skin no component draws (build 140's dialog frame 8, whose title bar
+  is a container) is left out, and the build says so in `.habbo-client/build.json`.
   Which layer a group of skin entities becomes (sprite, nine-slice, composite, tile) and where each
   entity sits in it is nitro-theme's rule, `utils/skinLayers.ts`: `SkinArt`'s `GroupLayer` /
   `SlotLayer` follow it, and a change there is made here too.
 
 ## Publishing
 
-A publish target is kept in `asset_publish_targets`, edited on the **Publish** tab of Sync & publish:
+A publish target is kept in `asset_publish_targets`, edited on the **Publish** tab of Sync & publish. The
+[install script](linux-server.md#the-asset-host) makes the first one, when you give it an asset host:
 
 | Field | |
 | --- | --- |
 | Name | What staff call it. |
 | Protocol | `folder` (a path on this server), `ftp`, `ftps` (explicit TLS) or `sftp`. |
 | Host, Port, User, Password | For FTP, FTPS and SFTP. Port 0 is the protocol's own. |
-| Remote path | The folder the asset host serves from; `bundled/...` goes under it. A path on this server for `folder`. |
+| Remote path | The folder the asset host serves from; `bundled/...` goes under it. A path on this server for `folder`, and never `Turbo:Assets:Directory` or a folder it is in: the key below is kept there. |
 | Public URL | Where the client reaches it (`https://...`): the addresses the panel shows, and the client's picture addresses a publish points at it ([Where players load them from](#where-players-load-them-from)). |
 | Allow self-signed | FTPS only. |
 | Cloudflare zone, token | Optional: the zone the public URL is served through, and an API token allowed to purge its cache. |
@@ -378,10 +410,10 @@ client's placeholders after it, as nitro-studio's `buildConfigUrls` writes them:
 | Variable | Pointed at |
 | --- | --- |
 | `image.library.url` | `<public URL>/c_images/` |
-| `asset.urls.catalog` | `<public URL>/images/catalog/%name%.gif` |
-| `catalog.icons.url` | `<public URL>/images/catalog-icons/icon_%name%.png` |
+| `asset.urls.catalog` | `<public URL>/c_images/catalogue/%name%.gif` |
+| `catalog.icons.url` | `<public URL>/c_images/catalogue/icon_%name%.png` |
 | `asset.urls.icons.furni` | `<public URL>/images/furni-icons/%libname%%param%_icon.png` |
-| `badge.asset.url` | `<public URL>/images/badges/%badgename%.gif` |
+| `badge.asset.url` | `<public URL>/c_images/album1584/%badgename%.gif` |
 
 The client has no other host to fall back on, so an address moves only to a target that holds that
 kind of picture:
@@ -396,9 +428,49 @@ kind of picture:
 The addresses change as one change set by the staff member who published, in the gamedata history,
 and only when one differs. A hotel that publishes to two targets has its clients pointed at the one it
 published to last, so give the public URL only to the target players load from. A client config
-imported afterwards may point them elsewhere again until the next publish. The bundles' own addresses
-(`asset.bundles.*`) are not moved: a hotel's template and room libraries may be only some of the
-client's.
+imported afterwards may point them elsewhere again until the next publish.
+
+The library's folders with a variable of their own are pointed by the same publish, in a change set of
+their own:
+
+| Variable | Points at |
+| --- | --- |
+| `image.library.catalogue.url` | `<public URL>/c_images/catalogue/` |
+| `catalog.asset.url` (wallpapers, floors and landscapes for sale) | `<public URL>/c_images/catalogue` |
+| `image.library.questing.url` | `<public URL>/c_images/Quests/` |
+| `image.library.dailytasks.url` | `<public URL>/c_images/dailytasks/` |
+| `image.library.badgepart.url` (the group badge editor) | `<public URL>/c_images/Badgeparts/` |
+| `habbicons.url` | `<public URL>/c_images/habbicons` |
+
+They hold full addresses, never `${image.library.url}Quests/`: the client fills in one `${...}` and not
+one in what that was. Each waits until the hotel has every picture Habbo lists of its kind, and
+`habbicons.url` until it has the sheets of its `habbicons.hash`; the job's log names those that wait, and
+a sync then another publish moves them.
+
+Any other variable that names a picture by its full address at Habbo
+(`https://images.habbo.com/c_images/...`) is written as `${image.library.url}...` once the hotel has the
+picture. The log names the variables that still show one from Habbo. Links to Habbo's pages (its help
+center, its shop) are no pictures and are left alone.
+
+A publish never moves the bundles' own addresses. When the target itself gets another public URL on a hotel's own
+server, [`sudo turbo urls`](linux-server.md#other-addresses) moves all of these along. A hotel that has none of one is given the target's by the same
+publish, as a change set of the server's own:
+
+| Variable | Given |
+| --- | --- |
+| `asset.bundles.furni` | `<public URL>/bundled/furniture/%libname%.nitro` |
+| `asset.bundles.avatar` | `<public URL>/bundled/figures/%libname%.nitro` |
+| `asset.bundles.effects` | `<public URL>/bundled/effects/%libname%.nitro` |
+| `asset.bundles.pets` | `<public URL>/bundled/pet/%libname%.nitro` |
+
+Each waits until the hotel has every library Habbo lists of the kind, by the same lists a
+[sync](#syncing-from-habbo) goes by: with only some, players would see the rest as placeholders. The job's
+log names the ones that wait. They are Habbo's lists as last read, and read again only while one of the
+four is missing. The template and room libraries (`asset.bundles.templates`, `asset.bundles.room`) are
+left to the client's configuration, as a hotel may have only some of the client's.
+
+A client config imported afterwards replaces the four with its own, and they stay so: leave them out of the
+file, or remove the variables and publish again.
 
 ### Comparing with the target's copy
 
@@ -475,7 +547,9 @@ brought back.
 | `pets-missing` | warning | Pet types with breeds that have no bundle. |
 | `furniture-unused` | warning | Furniture bundles no definition names. |
 
-Each lists how many, and up to `CheckSampleLimit` of them.
+Each lists how many, and up to `CheckSampleLimit` of them. What they found is kept, and they go over
+the bundles again on the next visit after a bundle, a definition, the effects on sale or the pet types
+change, or a file is put in, renamed or taken out of a bundle folder, by hand too.
 
 ## Settings (`Turbo:Assets`)
 
@@ -499,6 +573,7 @@ Each lists how many, and up to `CheckSampleLimit` of them.
 | `BadgeFileUrl` | `https://images.habbo.{domain}/c_images/album1584/{name}` | Where Habbo's badges are; `{name}` is `<code>.gif`. |
 | `CatalogFileUrl` | `https://images.habbo.{domain}/c_images/catalogue/{name}` | Where Habbo's catalog icons and pictures are. |
 | `LibraryFileUrl` | `https://images.habbo.{domain}/c_images/{name}` | Where Habbo's image library pictures are; `{name}` is the path under it (`web_promo_small/summer.png`). A hotel view pulled from Habbo writes its full addresses on this host under `${image.library.url}` instead. |
+| `HabbiconFileUrl` | `https://images.habbo.{domain}/habbicons/{name}` | Where the Habbicons' sheets are; `{name}` is the release and the file (`<hash>/habbicons.json`). |
 | `SoundFileUrl` | `https://images.habbo.{domain}/dcr/hof_furni/mp3/{name}` | Where Habbo's trax samples are. |
 | `FurnitureIconUrl` | `https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}_icon.png` | Habbo's icon of a furniture, for a bundle with none to draw (`{name}` is the classname, `*` as `_`). |
 | `SecretKey` | empty | The key passwords are sealed with (secret). |
@@ -510,7 +585,7 @@ Kinds are `furniture`, `effect`, `pet`, `figure`, `template`, `room`, `furni-ico
 `badge`, `catalog-image`, `library-image` and `sound`; protocols `folder`, `ftp`, `ftps`, `sftp`. Times are UTC.
 A refusal is the panel's usual `{ "message": "..." }` (`AdminResults.Error`) with 400, 404 or 409.
 
-**Job** (`AssetJob`): `{ id, kind: "sync"|"publish", title, status: "running"|"done"|"failed"|"canceled",
+**Job** (`AssetJob`): `{ id, kind: "sync"|"publish"|"client-build", title, status: "running"|"done"|"failed"|"canceled",
 phase, total, done, failed, log: string[], error, result, playerId, startedAt, finishedAt }`. One job
 runs at a time; starting another while one runs is 409.
 
@@ -545,9 +620,9 @@ runs at a time; starting another while one runs is 409.
 | `GET /assets/broken` | `{ sources: [ { id, title, read, note, count } ], items: [ { source, key, title, kind, name, detail, count, actions: ("habbo"\|"upload"\|"publish")[], link, ignored: { note, playerId, playerName, ignoredAt } \| null } ] }`. A source's `count` leaves out the ignored. |
 | `POST /assets/broken/ignore` | Body `{ source, key, note }`; 204. |
 | `POST /assets/broken/unignore` | Body `{ source, key }`; 204, 404 when it was not ignored. |
-| `POST /assets/broken/badge-picture` | Multipart `code` and `file` (a GIF or a PNG): kept as `images/badges/<code>.gif`, recorded so a publish sends it; 204, 400 with why. |
+| `POST /assets/broken/badge-picture` | Multipart `code` and `file` (a GIF or a PNG): kept as `c_images/album1584/<code>.gif`, recorded so a publish sends it; 204, 400 with why. |
 
-`AssetBundle`: `{ kind, name, revision, source: "habbo"|"upload", hash, size, ids: number[], error,
+`AssetBundle`: `{ kind, name, revision, source: "habbo"|"upload"|"built", hash, size, ids: number[], error,
 updatedAt, used }`. `used` is whether the hotel names it: a furniture definition for furniture, a
 breed's type for a pet; an effect and a clothing library are always used.
 

@@ -13,8 +13,8 @@ need a page in the admin panel. Never host a web server of the plugin's own.
 ## A player-facing route
 
 `npm run make route rares/values --anonymous` writes the shape. A public `IPluginWebRoute` is found
-as the plugin loads and answers at `/api/plugins/<key>/<Pattern>` on the hotel's public web host
-once the plugin has started (404 as it unloads, 503 while it reloads).
+as the plugin loads and answers at `/api/plugins/<key>/<Pattern>` on the hotel's web host once the
+plugin has started (404 as it unloads, 503 while it reloads).
 
 <!-- compiled as the plugin "demo" -->
 
@@ -103,10 +103,13 @@ public sealed class ResetRoute(ScoreBook scores) : IPluginWebRoute
   that could leave the prefix, or one mapped twice, fails the load.
 - Signed in by default (`request.PlayerId` set: the client's session token or the site's cookie);
   `Anonymous => true` for anyone. `[RequiresPermission]` needs a player, so not on anonymous routes.
-- `PluginWebRequest`: `Method`, `Path`, `Route`, `Query`, `Body` (`JsonElement?`), `RawBody`,
-  `PlayerId`, `RemoteAddress`, `Headers` (credential headers left out unless `CredentialHeaders`).
+- `PluginWebRequest`: `Method`, `Path`, `Route`, `Query`, `Body` (`JsonElement?`), `Form` (a
+  urlencoded body's fields), `RawBody`, `PlayerId`, `RemoteAddress`, `Headers` (credential headers
+  left out unless `CredentialHeaders`).
 - Answers: `PluginWebResult.Ok(value)`, `NoContent()`, `Accepted()`, `BadRequest`, `Forbidden`,
-  `NotFound`, `new(status, Error: "...")`. Errors are `{"error": ...}`.
+  `NotFound`, `new(status, Error: "...")`, `Html(page)`, `Redirect(url)`. Errors are `{"error": ...}`.
+- `AnyOrigin => true` (anonymous routes only) lets any site's page call it, never signed in by the
+  site's cookie: for a bearer-token API or OAuth discovery documents.
 - Webhooks: verify the signature over `request.RawBody` (never re-serialised `Body`) with
   `CryptographicOperations.FixedTimeEquals`.
 - The host applies body/time caps, rate limits per player and address, and CORS from the hotel's sites.
@@ -115,8 +118,8 @@ public sealed class ResetRoute(ScoreBook scores) : IPluginWebRoute
 ## Staff pages: IPluginAdmin
 
 Registered in the plugin's services; the panel draws its pages from the schema (no plugin code runs
-in the panel). Endpoints are on the panel's host, `/api/plugins/<key>/api/...`, with the panel's
-sign-in, audit (every call but GET) and the node checked.
+in the panel). Endpoints are under the panel's prefix, `/api/admin/plugins/<key>/api/...`, with the
+panel's sign-in, audit (every call but GET) and the node checked.
 
 ```csharp
 using System.Linq;
@@ -146,15 +149,21 @@ public sealed class DemoAdmin(ScoreBook scores) : IPluginAdmin
             Icon: "trophy"));
     }
 
-    private Task<PluginAdminResult> ListAsync(PluginAdminRequest request, CancellationToken ct) =>
-        Task.FromResult(PluginAdminResult.Ok(scores.Top(50).Select(x => new { player = x.Key, points = x.Value })));
+    /// <summary>A table's endpoint answers { items, total, pageSize }.</summary>
+    private Task<PluginAdminResult> ListAsync(PluginAdminRequest request, CancellationToken ct)
+    {
+        var items = scores.Top(50).Select(x => new { player = x.Key, points = x.Value }).ToList();
+
+        return Task.FromResult(PluginAdminResult.Ok(new { items, total = items.Count, pageSize = 50 }));
+    }
 }
 ```
 
-Blocks: `table` (rows from an endpoint, `ItemPage` to open one), `detail`, `form` (`Fields`,
-`Submit: new PluginAdminAction(label, method, endpoint)`), `text`. Field types: `text`, `number`,
-`bool`, ...; column types `text`, `bool`, `badge`, `time`. Nodes from `admin.Node` are
-`plugin.<key>.<name>`, granted to no one by default.
+Blocks: `table` (rows from an endpoint answering `{items, total, pageSize}`, `ItemPage` to open
+one), `detail`, `form` (`Fields`, `Submit: new PluginAdminAction(label, method, endpoint)`),
+`stats`, `actions`, `text`. Field types: `text`, `textarea`, `number`, `bool`, `select`; column
+types `text`, `number`, `bool`, `badge`, `time`. Nodes from `admin.Node` are `plugin.<key>.<name>`,
+granted to no one by default.
 
 ## Check
 

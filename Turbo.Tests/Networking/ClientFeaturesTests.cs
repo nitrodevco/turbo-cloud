@@ -379,13 +379,12 @@ public class ClientFeaturesTests
 
         public PacketManifest Manifest => throw new NotSupportedException();
 
-        public Task<PacketManifest?> ReadPendingAsync(CancellationToken ct) =>
+        public string? KeyPair => null;
+
+        public Task<ClientManifest> ReadForClientAsync(CancellationToken ct) =>
             throw new NotSupportedException();
 
-        public Task<PacketManifest> RotateAsync(CancellationToken ct) =>
-            throw new NotSupportedException();
-
-        public Task<bool> DiscardPendingAsync(CancellationToken ct) =>
+        public Task<ClientManifest> ShuffleAsync(CancellationToken ct) =>
             throw new NotSupportedException();
 
         public Task<bool> ActivatePendingAsync(CancellationToken ct) =>

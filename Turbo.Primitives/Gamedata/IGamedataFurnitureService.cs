@@ -22,8 +22,12 @@ namespace Turbo.Primitives.Gamedata;
 /// </summary>
 public interface IGamedataFurnitureService
 {
-    /// <summary>Previews missing known vending defaults, preserving saved usage and custom data.</summary>
+    /// <summary>
+    /// Previews missing known vending defaults, preserving saved usage and custom data, among the
+    /// definitions with these <paramref name="ids"/>, or among all of them when null.
+    /// </summary>
     public Task<VendingRepairPreviewSnapshot> PreviewVendingRepairAsync(
+        IReadOnlyCollection<int>? ids,
         int page,
         CancellationToken ct
     );
@@ -70,6 +74,14 @@ public interface IGamedataFurnitureService
         CancellationToken ct
     );
 
+    /// <summary>The ids of every definition <see cref="ListAsync"/> finds, over all its pages, in its order.</summary>
+    public Task<ImmutableArray<int>> ListIdsAsync(
+        string? query,
+        ProductType? type,
+        FurnitureTag? tag,
+        CancellationToken ct
+    );
+
     public Task<FurnitureDefinitionDetail?> GetDefinitionAsync(int id, CancellationToken ct);
 
     /// <summary>
@@ -112,21 +124,23 @@ public interface IGamedataFurnitureService
     /// <summary>
     /// How many definitions hold a value of their own in each of these fields (furnidata keys),
     /// where Habbo's newest release has another, taken in or not. Only furniture Habbo has is
-    /// counted.
+    /// counted, among the definitions with these <paramref name="ids"/>, or all of it when null.
     /// Throws <see cref="System.ArgumentException"/> for a key a definition doesn't hold.
     /// </summary>
     public Task<HabboValuesPreview> PreviewHabboValuesAsync(
         IReadOnlyCollection<string> fields,
+        IReadOnlyCollection<int>? ids,
         CancellationToken ct
     );
 
     /// <summary>
-    /// Puts Habbo's values back in these fields, over the hotel's, for every definition of
-    /// furniture Habbo has: one change set, which rolls back as a whole. Null when every value
-    /// already was Habbo's. Throws <see cref="System.ArgumentException"/> as the preview does.
+    /// Puts Habbo's values back in these fields, over the hotel's, for the definitions of furniture
+    /// Habbo has with these <paramref name="ids"/>, or for every one when null: one change set,
+    /// which rolls back as a whole. Null when every value already was Habbo's. Throws <see cref="System.ArgumentException"/> as the preview does.
     /// </summary>
     public Task<GamedataChangeSetSnapshot?> TakeHabboValuesAsync(
         IReadOnlyCollection<string> fields,
+        IReadOnlyCollection<int>? ids,
         PlayerId player,
         CancellationToken ct
     );

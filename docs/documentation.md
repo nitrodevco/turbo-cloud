@@ -10,6 +10,7 @@
     - [Turbo Boost](turbo-boost.md)
     - [Directory Structure](structure.md)
     - [Deployment](deployment.md)
+    - [Your Own Linux Server](linux-server.md)
     - [Behind Cloudflare](cloudflare.md)
 - ## Architecture Concepts
     - [Packet Lifecycle](lifecycle.md)
@@ -27,6 +28,7 @@
     - [Web Routes](plugin-web-routes.md)
     - [Admin Panel](admin-panel.md)
     - [Settings](settings.md)
+    - [Client Releases](client-releases.md)
     - [Packet Ids](packet-ids.md)
     - [Permissions](permissions.md)
     - [Client Modules](client-modules.md)
@@ -41,6 +43,7 @@
     - [Task Scheduling](plugin-scheduler.md)
     - [Games](plugin-games.md)
     - [Notices](plugin-notices.md)
+    - [Purchases](purchases.md)
     - [Wallet Credits](wallet-idempotent-credit.md)
     - [Gamedata](gamedata.md)
     - [Asset Bundles](asset-bundles.md)

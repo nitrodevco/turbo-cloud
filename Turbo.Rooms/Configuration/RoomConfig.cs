@@ -473,28 +473,33 @@ public class RoomConfig
     /// <summary>The lives a Freeze player starts a game with. Out of lives, they are out of the game.</summary>
     public int FreezeStartingLives { get; init; } = 3;
 
-    /// <summary>The most lives a Freeze player can hold; a life power-up is left lying past it.</summary>
+    /// <summary>The most lives a Freeze player can hold; a life power-up is taken for nothing past it.</summary>
     public int FreezeMaxLives { get; init; } = 3;
 
-    /// <summary>The snowballs a Freeze player starts with: how many they can have lying at once.</summary>
+    /// <summary>
+    /// The snowballs a Freeze player starts with: how many they can have lying at once. Each
+    /// snowball power-up is one more, with no most (seven lay at once, official client capture
+    /// 2026-12-24, qlab-ctx40).
+    /// </summary>
     public int FreezeStartingSnowballs { get; init; } = 1;
 
-    public int FreezeMaxSnowballs { get; init; } = 5;
+    /// <summary>
+    /// The tiles a snowball's blast reaches each way. Each range power-up is one more, with no most
+    /// (ten tiles with eight of them, qlab-ctx40).
+    /// </summary>
+    public int FreezeRange { get; init; } = 2;
 
     /// <summary>
-    /// The most tiles range power-ups add to a snowball's blast, which reaches one tile each way
-    /// without any. A mega snowball blasts this far once.
+    /// The tiles a mega snowball's blast reaches, straight and diagonally, whatever its thrower's
+    /// range (qlab-ctx40: six with four range power-ups and with seven).
     /// </summary>
-    public int FreezeMaxExtraRange { get; init; } = 5;
+    public int FreezeMegaRange { get; init; } = 6;
 
-    /// <summary>How long a thrown snowball lies before it blasts.</summary>
+    /// <summary>How long a thrown snowball lies before it blasts, unless another blast sets it off.</summary>
     public int FreezeFuseMs { get; init; } = 2000;
 
-    /// <summary>How long a blasted tile shows the blast.</summary>
-    public int FreezeBlastShownMs { get; init; } = 1000;
-
     /// <summary>
-    /// The delay the blast is drawn with for each tile from the snowball: the fourth group of
+    /// How long a blast takes for each tile from the snowball: the fourth group of
     /// <c>es_tile</c>'s furni data.
     /// </summary>
     public int FreezeBlastStepMs { get; init; } = 100;
@@ -502,32 +507,34 @@ public class RoomConfig
     /// <summary>How long a hit player stands frozen.</summary>
     public int FreezeFrozenMs { get; init; } = 5000;
 
-    /// <summary>How long a shield lasts: the power-up's, and the one a player thaws with.</summary>
-    public int FreezeShieldMs { get; init; } = 10000;
+    /// <summary>How long the shield a hit player thaws with lasts.</summary>
+    public int FreezeThawShieldMs { get; init; } = 5000;
 
-    /// <summary>Whether a shield taken while shielded adds its time, rather than nothing.</summary>
-    public bool FreezeShieldStacks { get; init; }
+    /// <summary>
+    /// How long a power-up's shield lasts, from the last one taken (official client capture
+    /// 2026-12-24, qlab-ctx37 h3 and qlab-ctx39 p1).
+    /// </summary>
+    public int FreezeShieldMs { get; init; } = 9500;
 
-    /// <summary>The snowballs a hit takes; a player is never left with fewer than they started with.</summary>
-    public int FreezeSnowballsLostOnHit { get; init; } = 5;
+    /// <summary>
+    /// What a broken ice block leaves, by weight and in the order of <c>FreezePowerUpType</c>:
+    /// nothing, range, snowball, diagonal, mega, life, shield. The 137 blocks broken on the official
+    /// hotel in games with lives left 55, 29, 15, 3, 4, 11 and 20 of them (2026-12-24, qlab-ctx34
+    /// to qlab-ctx40).
+    /// </summary>
+    public int[] FreezePowerUpWeights { get; init; } = [40, 20, 11, 3, 3, 8, 15];
 
-    /// <summary>The extra blast range a hit takes.</summary>
-    public int FreezeRangeLostOnHit { get; init; } = 5;
+    /// <summary>The points a player on the field brings their team as a game starts.</summary>
+    public int FreezeStartingPoints { get; init; } = 40;
 
-    /// <summary>Out of a hundred, how often a broken ice block leaves a power-up.</summary>
-    public int FreezePowerUpChancePercent { get; init; } = 33;
+    /// <summary>
+    /// The points a team has for each life of its players: a hit takes them, a life power-up brings
+    /// them, and who leaves the game takes theirs along and as many for themselves.
+    /// </summary>
+    public int FreezeLifePoints { get; init; } = 10;
 
     /// <summary>The points a team gets when one of its players freezes an enemy.</summary>
     public int FreezeHitPoints { get; init; } = 10;
-
-    /// <summary>The points a team gets (a loss) when one of its players freezes a teammate or themselves.</summary>
-    public int FreezeFriendlyHitPoints { get; init; } = -10;
-
-    /// <summary>The points for breaking an ice block.</summary>
-    public int FreezeBlockPoints { get; init; } = 1;
-
-    /// <summary>The points for taking a power-up.</summary>
-    public int FreezePowerUpPoints { get; init; } = 3;
 
     /// <summary>
     /// Whether owners may manage raid protection. Off, nobody is told they can and a save is

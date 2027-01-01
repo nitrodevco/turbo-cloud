@@ -1,9 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
-using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 
@@ -26,10 +24,8 @@ public sealed class FurnitureWaterAreaLogic(
     private int _originalState;
     private bool _capturedOriginalState;
 
-    protected override StuffPersistanceType _stuffPersistanceType =>
-        StuffPersistanceType.RoomActive;
-
-    public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
+    // Its state is its shore.
+    protected override bool ShowsPressed => false;
 
     public override Task OnAttachAsync(CancellationToken ct)
     {

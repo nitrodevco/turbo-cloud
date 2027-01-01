@@ -12,20 +12,20 @@ public sealed partial class RoomGrain
 {
     public Task<ImmutableArray<WiredVariableSnapshot>> GetSharedWiredVariablesAsync(
         CancellationToken ct
-    ) => WiredSystem.GetSharedVariablesAsync(ct);
+    ) => WiredSharedVariableSystem.GetSharedVariablesAsync(ct);
 
     public Task<SharedWiredVariableStateSnapshot?> SubscribeSharedWiredVariableAsync(
         WiredVariableId variableId,
         RoomId referrer,
         CancellationToken ct
-    ) => WiredSystem.SubscribeSharedVariableAsync(variableId, referrer, ct);
+    ) => WiredSharedVariableSystem.SubscribeSharedVariableAsync(variableId, referrer, ct);
 
     public Task<bool> ChangeSharedWiredVariableAsync(
         WiredVariableId variableId,
         SharedWiredVariableChange change,
         RoomId origin,
         CancellationToken ct
-    ) => WiredSystem.ApplySharedVariableChangeAsync(variableId, change, origin, ct);
+    ) => WiredSharedVariableSystem.ApplySharedVariableChangeAsync(variableId, change, origin, ct);
 
     public async Task<bool> SynchronizeSharedWiredAddonsAsync(
         ActionContext ctx,
@@ -38,14 +38,14 @@ public sealed partial class RoomGrain
         var level = await SecurityModule.GetControllerLevelAsync(ctx);
         var (canModify, _) = WiredSystem.GetPermissions(level);
 
-        return canModify && await WiredSystem.SynchronizeSharedAddonsAsync(boxId, ct);
+        return canModify && await WiredSharedVariableSystem.SynchronizeSharedAddonsAsync(boxId, ct);
     }
 
     public Task OnSharedWiredVariableAddonsChangedAsync(
         RoomId sourceRoom,
         WiredVariableId variableId,
         CancellationToken ct
-    ) => WiredSystem.OnSharedVariableAddonsChangedAsync(sourceRoom, variableId, ct);
+    ) => WiredSharedVariableSystem.OnSharedVariableAddonsChangedAsync(sourceRoom, variableId, ct);
 
     public Task OnSharedWiredVariableChangedAsync(
         RoomId sourceRoom,
@@ -54,7 +54,7 @@ public sealed partial class RoomGrain
         CancellationToken ct
     )
     {
-        WiredSystem.OnSharedVariableChanged(sourceRoom, variableId, change);
+        WiredSharedVariableSystem.OnSharedVariableChanged(sourceRoom, variableId, change);
 
         return Task.CompletedTask;
     }

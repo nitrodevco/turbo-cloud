@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.Configuration;
+using Turbo.Habbo;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Plugins.Content;
 
@@ -11,6 +12,9 @@ namespace Turbo.Gamedata.Assets;
 
 internal static class AssetServiceRegistration
 {
+    /// <summary>How long one picture copied from another host may take; one that takes longer keeps its address.</summary>
+    private static readonly TimeSpan PICTURE_TIMEOUT = TimeSpan.FromSeconds(30);
+
     internal static IServiceCollection AddAssetBundleConfiguration(
         this IServiceCollection services,
         HostApplicationBuilder builder
@@ -37,6 +41,20 @@ internal static class AssetServiceRegistration
         return services;
     }
 
+    internal static IServiceCollection AddImageLibraryCopiesClient(this IServiceCollection services)
+    {
+        services.AddHttpClient(ImageLibraryCopies.HTTP_CLIENT, (sp, http) =>
+        {
+            http.Timeout = PICTURE_TIMEOUT;
+            http.MaxResponseContentBufferSize = AssetBundleService.UploadMaxBytesOf(
+                sp.GetRequiredService<IOptions<AssetBundleConfig>>().Value
+            );
+            http.DefaultRequestHeaders.UserAgent.ParseAdd(HabboGamedataClient.USER_AGENT);
+        });
+
+        return services;
+    }
+
     internal static IServiceCollection AddAssetBundleServices(this IServiceCollection services)
     {
         services.AddSingleton<IAssetBundleStore, AssetBundleStore>();
@@ -48,6 +66,9 @@ internal static class AssetServiceRegistration
             sp.GetRequiredService<AssetBundleService>()
         );
         services.AddSingleton<IContentSection, AssetBundleContentSection>();
+        services.AddSingleton<IImageLibraryCopies, ImageLibraryCopies>();
+        // First: the others read the folders it puts in order.
+        services.AddHostedService<ImageLibraryMove>();
         services.AddSingleton<AssetDiscoveryCatalog>();
         services.AddHostedService(sp => sp.GetRequiredService<AssetDiscoveryCatalog>());
         // Stop jobs before their discovery catalog; transfers and final saves outlive discovery.
@@ -62,6 +83,7 @@ internal static class AssetServiceRegistration
         services.AddSingleton<AssetPasswordSealer>();
         services.AddSingleton<PublishConnections>();
         services.AddSingleton<CloudflarePurge>();
+        services.AddSingleton<PublishTargetAccess>();
         services.AddSingleton<PublishedPets>();
         services.AddSingleton<PublishedFurnitureIcons>();
         services.AddSingleton<PublishedAddresses>();

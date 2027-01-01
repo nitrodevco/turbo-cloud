@@ -79,26 +79,35 @@ public abstract class FurnitureWiredActionLogic(
             )
             .LogAndForget(Logger, "publish an event in room {RoomId}", _roomGrain.RoomId);
 
-    /// <summary>The first avatar cycle after <paramref name="atMs"/>, on the room's cycle grid.</summary>
-    protected long AvatarCycleAfter(long atMs)
-    {
-        var tickMs = RoomConfig.AvatarTickMs;
-        var intoCycle = ((atMs - State.NextAvatarBoundaryMs) % tickMs + tickMs) % tickMs;
-
-        return atMs - intoCycle + tickMs;
-    }
-
     /// <summary>Runs <paramref name="work"/> on the wired clock at the room's next avatar cycle.</summary>
     protected void RunAtNextAvatarCycle(Func<CancellationToken, Task> work)
     {
         var now = WiredSystem.DeferredNowMs;
 
-        WiredSystem.RunAfter((int)(AvatarCycleAfter(now) - now), work);
+        WiredSystem.RunAfter((int)(AvatarTickSystem.CycleAfter(now) - now), work);
     }
 
     /// <summary>Whether <paramref name="avatar"/> is still the one in the room under its id.</summary>
-    protected bool IsInRoom(IRoomAvatar avatar) =>
-        AvatarModule.TryGetAvatar(avatar.ObjectId, out var current) && current == avatar;
+    protected bool IsInRoom(IRoomAvatar avatar) => AvatarModule.IsInRoom(avatar);
+
+    /// <summary>
+    /// Shows a wired effect on the avatars, <paramref name="getEffectId"/> asked for each. It goes
+    /// on at the next avatar cycle, not as the box runs, and a pet shows none (official client
+    /// capture 2026-12-23: a bot took it, a pet did not).
+    /// </summary>
+    protected void GiveWiredEffect(List<IRoomAvatar> avatars, Func<int> getEffectId) =>
+        RunAtNextAvatarCycle(async token =>
+        {
+            foreach (var avatar in avatars)
+            {
+                if (avatar is not IRoomPet && IsInRoom(avatar))
+                    await AvatarModule.SetAvatarWiredEffectAsync(
+                        avatar.ObjectId,
+                        getEffectId(),
+                        token
+                    );
+            }
+        });
 
     protected override async Task FillInternalDataAsync(CancellationToken ct)
     {

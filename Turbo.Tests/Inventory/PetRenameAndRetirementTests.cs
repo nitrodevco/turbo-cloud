@@ -135,7 +135,7 @@ public sealed class PetRenameAndRetirementTests : IDisposable
 
         (await NameInDatabaseAsync(pet.Id)).Should().BeNull("the pet is gone for good");
         (await inventory.GetPetSnapshotAsync(pet.Id, Ct)).Should().BeNull();
-        _world.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+        _world.Fakes.Log.Of("ChargeAsync").Should().BeEmpty();
         _world
             .Fakes.SentToPlayer<PetRemovedFromInventoryEventMessageComposer>(OWNER)
             .Should()
@@ -164,20 +164,20 @@ public sealed class PetRenameAndRetirementTests : IDisposable
     [Fact]
     public async Task A_priced_retirement_charges_the_credits_before_the_pet_goes()
     {
-        _world.Fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        _world.Fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
 
         var inventory = await InventoryAsync(price: 25);
         var pet = await NewPetAsync(inventory, "Rex");
 
         (await inventory.RetirePetAsync(pet.Id, Ct)).Should().BeTrue();
 
-        var debit = _world.Fakes.Log.Of("TryDebitAsync").Should().ContainSingle().Subject;
+        var debit = _world.Fakes.Log.Of("ChargeAsync").Should().ContainSingle().Subject;
         var charged = ((List<WalletDebitRequest>)debit.Args[0]!).Should().ContainSingle().Subject;
 
         debit.Key.Should().Be((long)OWNER);
         charged.CurrencyKind.CurrencyType.Should().Be(CurrencyType.Credits);
         charged.Amount.Should().Be(25);
-        ((MovementCause)debit.Args[1]!).Cause.Should().Be(MovementCauses.PET_RETIRE);
+        ((MovementCause)debit.Args[2]!).Cause.Should().Be(MovementCauses.PET_RETIRE);
         (await NameInDatabaseAsync(pet.Id)).Should().BeNull();
         _world
             .Movements()
@@ -188,9 +188,24 @@ public sealed class PetRenameAndRetirementTests : IDisposable
     }
 
     [Fact]
+    public async Task A_priced_retirement_takes_its_price_once_and_leaves_no_charge_open()
+    {
+        var wallet = await TestWallet.CreateAsync(_world.Fakes, _world.Db, OWNER, 60, 0, Ct);
+        var inventory = await InventoryAsync(price: 25);
+        var pet = await NewPetAsync(inventory, "Rex");
+
+        (await inventory.RetirePetAsync(pet.Id, Ct)).Should().BeTrue();
+        (await inventory.RetirePetAsync(pet.Id, Ct)).Should().BeFalse();
+
+        (await NameInDatabaseAsync(pet.Id)).Should().BeNull();
+        wallet.Credits.Should().Be(35);
+        wallet.OpenCharges().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_player_who_cannot_pay_keeps_the_pet()
     {
-        _world.Fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Failed());
+        _world.Fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Failed());
 
         var inventory = await InventoryAsync(price: 25);
         var pet = await NewPetAsync(inventory, "Rex");
@@ -211,7 +226,7 @@ public sealed class PetRenameAndRetirementTests : IDisposable
     [Fact]
     public async Task A_pet_standing_in_a_room_or_someone_elses_is_not_retired_nor_charged_for()
     {
-        _world.Fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        _world.Fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
 
         var inventory = await InventoryAsync(price: 25);
         var placed = await NewPetAsync(inventory, "Luna");
@@ -224,7 +239,7 @@ public sealed class PetRenameAndRetirementTests : IDisposable
             .Should()
             .BeFalse();
 
-        _world.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+        _world.Fakes.Log.Of("ChargeAsync").Should().BeEmpty();
         (await NameInDatabaseAsync(placed.Id)).Should().Be("Luna");
         (await NameInDatabaseAsync(kept.Id)).Should().Be("Rex");
         _world

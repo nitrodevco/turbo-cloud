@@ -7,6 +7,7 @@
     - [Only Cloudflare may connect](#only-cloudflare-may-connect)
 - [3. Each site behind Cloudflare](#3-each-site-behind-cloudflare)
 - [4. Apply and check](#4-apply-and-check)
+- [Caddy](#caddy)
 - [Keeping it up](#keeping-it-up)
 - [Troubleshooting](#troubleshooting)
 
@@ -20,7 +21,9 @@ Cloudflare's proxy on a Ploi server, so that:
 - the sites **only answer Cloudflare**. Someone who finds the server's own address can't reach the
   sites directly and go around Cloudflare's protection.
 
-The steps assume Ubuntu with Ploi's nginx layout. `example.com` stands for your domain.
+The steps assume Ubuntu with Ploi's nginx layout. `example.com` stands for your domain. A hotel installed
+[on your own server](linux-server.md#your-domain-and-cloudflare) has Caddy instead, and is set up for Cloudflare
+already: do the first step, and see [Caddy](#caddy).
 
 ## 1. In Cloudflare
 
@@ -177,6 +180,27 @@ curl -sI https://admin.example.com/login | head -1
 # Directly to the server, going around Cloudflare: dropped, "Empty reply from server".
 curl -skI --resolve admin.example.com:443:<server address> https://admin.example.com/login
 ```
+
+## Caddy
+
+The sites a hotel's [installer](linux-server.md) writes take the visitor's address from Cloudflare by themselves.
+For other sites on that server, put this at the very top of `/etc/caddy/Caddyfile`, before anything else, with
+Cloudflare's ranges from <https://www.cloudflare.com/ips/> after `static`, all on one line:
+
+```text
+{
+	servers {
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22
+		client_ip_headers CF-Connecting-IP
+	}
+}
+```
+
+Then `sudo systemctl reload caddy`. Caddy now takes the visitor's address from Cloudflare's header, and only
+when the connection is from one of those ranges.
+
+To let nobody but Cloudflare connect, open ports 80 and 443 for those ranges alone in the server's firewall. The
+hotel's certificates are still renewed, as Let's Encrypt comes through Cloudflare too.
 
 ## Keeping it up
 

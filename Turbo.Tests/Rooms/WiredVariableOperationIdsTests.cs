@@ -39,6 +39,17 @@ public sealed class WiredVariableOperationIdsTests
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
 
+    [Fact]
+    public void A_random_number_up_to_the_largest_there_is_does_not_throw() =>
+        Turbo
+            .Rooms.Wired.WiredVariableOperations.Apply(
+                WiredVariableOperationType.Random,
+                13,
+                long.MaxValue
+            )
+            .Should()
+            .BeGreaterThanOrEqualTo(0);
+
     public WiredVariableOperationIdsTests()
     {
         _room.Enter(5, 1, 1);

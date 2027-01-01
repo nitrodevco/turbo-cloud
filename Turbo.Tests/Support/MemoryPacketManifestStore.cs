@@ -12,29 +12,48 @@ internal sealed class MemoryPacketManifestStore : IPacketManifestStore
 {
     public Dictionary<PacketManifestSlot, PacketManifest> Slots { get; } = [];
 
+    /// <summary>The key pair kept with a slot's manifest, for one that has one.</summary>
+    public Dictionary<PacketManifestSlot, string> KeyPairs { get; } = [];
+
     public int Writes { get; private set; }
 
-    public Task<PacketManifest?> ReadAsync(PacketManifestSlot slot, CancellationToken ct) =>
-        Task.FromResult(Slots.GetValueOrDefault(slot));
+    public Task<StoredPacketManifest?> ReadAsync(PacketManifestSlot slot, CancellationToken ct) =>
+        Task.FromResult(
+            Slots.TryGetValue(slot, out var manifest)
+                ? new StoredPacketManifest(manifest, KeyPairs.GetValueOrDefault(slot))
+                : null
+        );
 
-    public Task WriteAsync(PacketManifestSlot slot, PacketManifest manifest, CancellationToken ct)
+    public Task WriteAsync(
+        PacketManifestSlot slot,
+        StoredPacketManifest manifest,
+        CancellationToken ct
+    )
     {
-        Slots[slot] = manifest;
+        Keep(slot, manifest.Manifest, manifest.KeyPair);
         Writes++;
 
         return Task.CompletedTask;
     }
-
-    public Task<bool> DeleteAsync(PacketManifestSlot slot, CancellationToken ct) =>
-        Task.FromResult(Slots.Remove(slot));
 
     public Task<bool> PromotePendingAsync(CancellationToken ct)
     {
         if (!Slots.Remove(PacketManifestSlot.Pending, out var pending))
             return Task.FromResult(false);
 
-        Slots[PacketManifestSlot.Current] = pending;
+        KeyPairs.Remove(PacketManifestSlot.Pending, out var keyPair);
+        Keep(PacketManifestSlot.Current, pending, keyPair);
 
         return Task.FromResult(true);
+    }
+
+    private void Keep(PacketManifestSlot slot, PacketManifest manifest, string? keyPair)
+    {
+        Slots[slot] = manifest;
+
+        if (keyPair is null)
+            KeyPairs.Remove(slot);
+        else
+            KeyPairs[slot] = keyPair;
     }
 }

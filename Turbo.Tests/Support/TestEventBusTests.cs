@@ -25,6 +25,7 @@ public sealed class TestEventBusTests
 
         await events.WhenPublishedAsync<Told>(TOLD);
 
-        events.Of<Told>().Select(x => x.N).Should().BeEquivalentTo(Enumerable.Range(0, TOLD));
+        // Sorted, not BeEquivalentTo: that compares every item with every other, 9 s for these.
+        events.Of<Told>().Select(x => x.N).Order().Should().Equal(Enumerable.Range(0, TOLD));
     }
 }

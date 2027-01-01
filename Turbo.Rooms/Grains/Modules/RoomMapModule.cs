@@ -48,6 +48,13 @@ public sealed partial class RoomMapModule(RoomGrain roomGrain)
     public int TileOf(IRoomAvatar avatar) =>
         avatar.NextTileId >= 0 ? avatar.NextTileId : ToIdx(avatar.X, avatar.Y);
 
+    /// <summary>
+    /// <see cref="TileOf"/> by its coordinates: where a user is to wired, which reads and picks one
+    /// in the middle of a step on the tile they step onto (official client capture 2026-12-27, lab
+    /// ctx82 and ctx85, 2/2 each).
+    /// </summary>
+    public (int X, int Y) TileXYOf(IRoomAvatar avatar) => GetTileXY(TileOf(avatar));
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int GetX(int idx) => idx % Width;
 

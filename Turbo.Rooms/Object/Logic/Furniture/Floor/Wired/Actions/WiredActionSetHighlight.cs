@@ -8,7 +8,6 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Networking;
-using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
@@ -23,9 +22,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// <summary>
 /// WIRED Effect: Set Highlight (<c>wf_act_set_highlight</c>, released 2026-10-20): outlines, glows,
 /// darkens, tints or brightens furni, or users, pets and bots, for the selected users or for
-/// everyone. All the drawing is the client's (Flash <c>WiredFurnitureEffectState</c>); the room
-/// tells it with <c>WiredFurniHighlight</c> / <c>WiredUserHighlight</c>, and keeps what everyone
-/// sees for whoever walks in later (<see cref="Grains.Systems.RoomWiredSystem.KeepFurniHighlight"/>).
+/// everyone. All the drawing is the client's (Flash <c>WiredFurnitureEffectState</c>); who is
+/// told, and what is kept, is <see cref="FurnitureWiredAppearanceActionLogic{TAppearance}"/>'s.
 ///
 /// Int params, as the editor writes them (AS3 WIN63-202610201032 <c>actiontypes/_-d22</c>
 /// <c>readIntParamsFromForm</c>): everyone (else the selected users), type 0-5, strength 0-100
@@ -35,9 +33,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// </summary>
 [RoomObjectLogic("wf_act_set_highlight")]
 public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
-    : FurnitureWiredActionLogic(stuffDataFactory, ctx)
+    : FurnitureWiredAppearanceActionLogic<WiredHighlightSnapshot>(stuffDataFactory, ctx)
 {
-    private const int PARAM_EVERYONE = 0;
     private const int PARAM_TYPE = 1;
     private const int PARAM_STRENGTH = 2;
     private const int PARAM_COLOR = 3;
@@ -50,35 +47,45 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
     private const int DEFAULT_STRENGTH = 100;
     private const int DEFAULT_COLOR = 16771584;
 
-    private const int AUDIENCE_SLOT = 0;
-    private const int TARGET_USER_SLOT = 1;
+    // The strengths the editor's "Off" and "On" of Brighten write.
+    private const int BRIGHTEN_OFF = 0;
+    private const int BRIGHTEN_ON = 38;
 
     public override int WiredCode => (int)WiredActionType.SET_FURNI_HIGHLIGHT;
 
-    protected override bool AllowsWallFurni => true;
+    protected override int TargetUsersParam => PARAM_TARGET_USERS;
 
+    // A type, strength or colour out of range is refused with its own hotel text: type 9,
+    // strength 250 and colour 0x1FFFFFF were (official client capture 2026-12-21, qlab-ctx29 e3).
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             new WiredBoolParamRule(false),
-            new WiredEnumParamRule<WiredHighlightType>(WiredHighlightType.Outline),
-            new WiredRangeParamRule(0, 100, DEFAULT_STRENGTH),
-            new WiredRangeParamRule(0, 0xFFFFFF, DEFAULT_COLOR),
+            new WiredEnumParamRule<WiredHighlightType>(WiredHighlightType.Outline)
+            {
+                ErrorKey = WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_TYPE,
+            },
+            new WiredRangeParamRule(0, 100, DEFAULT_STRENGTH)
+            {
+                ErrorKey = WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH,
+            },
+            new WiredRangeParamRule(0, 0xFFFFFF, DEFAULT_COLOR)
+            {
+                ErrorKey = WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_COLOR,
+            },
             new WiredEnumParamRule<WiredHighlightAnimationType>(WiredHighlightAnimationType.Steady),
             new WiredEnumParamRule<WiredEasingModeType>(WiredEasingModeType.EaseInOut),
             new WiredBoolParamRule(false),
         ];
-
-    public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
-
-    public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() =>
-        [WiredSources.Users, WiredSources.Users];
 
     /// <summary>
     /// Refuses a Darken strength that is not one of the hotel's darken levels
     /// (<c>wiredfurni.error.set_furni_highlight.invalid_strength</c>: Habbo, whose levels are
     /// <c>0</c>, refused strength 50 and saved 0) and a steady Color tint on picked furni that are
     /// neither Builders Club nor temporary (<c>...normal_furni</c>, refused on Habbo for normal furni
-    /// and saved for Builders Club ones; official client capture, lab60 2026-10-20).
+    /// and saved for Builders Club ones; official client capture, lab60 2026-10-20). A Brighten is
+    /// off or on, 0 or 38, and then only pulsating: Habbo refused 37, 39 and 100, the last whether
+    /// steady or not, and 0 and 38 when steady (<c>...pulse_only</c>; 2026-12-25, qlab-ctx64 to
+    /// ctx66, on furni). The editor offers no other for users either.
     /// </summary>
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
@@ -86,23 +93,27 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
         CancellationToken ct
     )
     {
+        var type = (WiredHighlightType)ParamAt(update.IntParams, PARAM_TYPE);
+        var strength = ParamAt(update.IntParams, PARAM_STRENGTH);
+        var animation = (WiredHighlightAnimationType)ParamAt(update.IntParams, PARAM_ANIMATION);
+
         if (
-            ParamAt(update.IntParams, PARAM_TYPE) == (int)WiredHighlightType.Darken
-            && !WiredConfig.FurniHighlightDarkenLevels.Contains(
-                ParamAt(update.IntParams, PARAM_STRENGTH)
+            (
+                type == WiredHighlightType.Darken
+                && !WiredConfig.FurniHighlightDarkenLevels.Contains(strength)
+            )
+            || (
+                type == WiredHighlightType.Brighten && strength is not (BRIGHTEN_OFF or BRIGHTEN_ON)
             )
         )
             throw new WiredSaveRefusedException(
                 WiredSaveErrors.SET_FURNI_HIGHLIGHT_INVALID_STRENGTH
             );
 
-        if (
-            IsSteadyTint(
-                (WiredHighlightType)ParamAt(update.IntParams, PARAM_TYPE),
-                (WiredHighlightAnimationType)ParamAt(update.IntParams, PARAM_ANIMATION),
-                ParamAt(update.IntParams, PARAM_TARGET_USERS) != 0
-            )
-        )
+        if (type == WiredHighlightType.Brighten && animation == WiredHighlightAnimationType.Steady)
+            throw new WiredSaveRefusedException(WiredSaveErrors.SET_FURNI_HIGHLIGHT_PULSE_ONLY);
+
+        if (IsSteadyTint(type, animation, ParamAt(update.IntParams, PARAM_TARGET_USERS) != 0))
         {
             foreach (var proposedId in update.StuffIds)
             {
@@ -121,9 +132,8 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
         return base.ApplyWiredUpdateAsync(ctx, update, ct);
     }
 
-    public override Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
-    {
-        var highlight = new WiredHighlightSnapshot
+    protected override WiredHighlightSnapshot GetAppearance() =>
+        new()
         {
             Type = GetIntParamOrDefault(PARAM_TYPE, WiredHighlightType.Outline),
             Strength = GetIntParamOrDefault(PARAM_STRENGTH, 0),
@@ -134,73 +144,31 @@ public class WiredActionSetHighlight(IStuffDataFactory stuffDataFactory, IRoomFl
             ),
             EasingMode = GetIntParamOrDefault(PARAM_EASING, WiredEasingModeType.Instant),
         };
-        var targetUsers = GetIntParamOrDefault(PARAM_TARGET_USERS, false);
-        var everyone = GetIntParamOrDefault(PARAM_EVERYONE, false);
 
-        ImmutableArray<int> targets = targetUsers
-            ?
-            [
-                .. GetAvatars(WiredSlotSelection.ForUserSlot(this, ctx, TARGET_USER_SLOT))
-                    .Select(x => (int)x.ObjectId),
-            ]
-            : GetTargetFurni(ctx, highlight);
+    /// <summary>A steady tint leaves out furni it may not colour.</summary>
+    protected override bool AppliesTo(IRoomItem item, WiredHighlightSnapshot appearance) =>
+        !IsSteadyTint(appearance.Type, appearance.AnimationMode, false) || MayBeTinted(item);
 
-        if (targets.IsEmpty)
-            return Task.FromResult(false);
+    protected override IComposer ComposeForFurni(
+        ImmutableArray<int> furniIds,
+        WiredHighlightSnapshot appearance
+    ) => new WiredFurniHighlightMessageComposer { FurniIds = furniIds, Highlight = appearance };
 
-        IComposer composer = targetUsers
-            ? new WiredUserHighlightMessageComposer { RoomIndices = targets, Highlight = highlight }
-            : new WiredFurniHighlightMessageComposer { FurniIds = targets, Highlight = highlight };
+    protected override IComposer ComposeForUsers(
+        ImmutableArray<int> roomIndices,
+        WiredHighlightSnapshot appearance
+    ) =>
+        new WiredUserHighlightMessageComposer { RoomIndices = roomIndices, Highlight = appearance };
 
-        if (everyone)
-        {
-            if (targetUsers)
-                WiredSystem.KeepUserHighlight(targets, highlight);
-            else
-                WiredSystem.KeepFurniHighlight(targets, highlight);
+    protected override void KeepForFurni(
+        ImmutableArray<int> furniIds,
+        WiredHighlightSnapshot appearance
+    ) => WiredVisualizationSystem.KeepFurniHighlight(furniIds, appearance);
 
-            _roomGrain.SendComposerToRoomAndForget(composer);
-
-            return Task.FromResult(true);
-        }
-
-        var audience = GetPlayers(WiredSlotSelection.ForUserSlot(this, ctx, AUDIENCE_SLOT));
-
-        if (audience.Count == 0)
-            return Task.FromResult(false);
-
-        // Told, not awaited: this runs in the room tick, and a presence may be waiting on the
-        // room.
-        GrainFactory
-            .SendComposerToPlayersAsync(
-                audience.Select(x => x.PlayerId),
-                composer,
-                CancellationToken.None
-            )
-            .LogAndForget(Logger, "send a wired highlight in room {RoomId}", _roomGrain.RoomId);
-
-        return Task.FromResult(true);
-    }
-
-    /// <summary>The target furni as wired names them to the client; a steady tint leaves out furni it may not colour.</summary>
-    private ImmutableArray<int> GetTargetFurni(
-        IWiredExecutionContext ctx,
-        WiredHighlightSnapshot highlight
-    )
-    {
-        var steadyTint = IsSteadyTint(highlight.Type, highlight.AnimationMode, false);
-        var ids = ImmutableArray.CreateBuilder<int>();
-
-        foreach (var id in WiredSlotSelection.ForSlot(this, ctx, 0).SelectedFurniIds)
-        {
-            if (!FurniModule.TryGetItem(id, out var item) || (steadyTint && !MayBeTinted(item)))
-                continue;
-
-            ids.Add(WiredFurniIds.ToClient(item));
-        }
-
-        return ids.ToImmutable();
-    }
+    protected override void KeepForUsers(
+        ImmutableArray<int> roomIndices,
+        WiredHighlightSnapshot appearance
+    ) => WiredVisualizationSystem.KeepUserHighlight(roomIndices, appearance);
 
     private bool IsSteadyTint(
         WiredHighlightType type,

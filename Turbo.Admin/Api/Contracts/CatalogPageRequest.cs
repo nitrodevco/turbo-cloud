@@ -7,7 +7,8 @@ namespace Turbo.Admin.Api.Contracts;
 /// a heading with no page of its own; left out, a saved page keeps what it was. <see cref="MinRank"/>
 /// (1 is everyone) and <see cref="RequiredNode"/> (a permission node; empty takes it off) keep a
 /// page and what is under it from players below that rank or without that node; left out, a saved
-/// page keeps them.
+/// page keeps them. <see cref="SafeFromImports"/> keeps an import from changing or deleting the
+/// page and its offers; left out, a saved page keeps what it was.
 /// </summary>
 public sealed record CatalogPageRequest(
     int? ParentId,
@@ -20,5 +21,6 @@ public sealed record CatalogPageRequest(
     string? Display,
     bool? FolderOnly = null,
     int? MinRank = null,
-    string? RequiredNode = null
+    string? RequiredNode = null,
+    bool? SafeFromImports = null
 );

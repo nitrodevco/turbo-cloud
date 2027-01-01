@@ -11,5 +11,6 @@ public sealed record CatalogPageNode(
     string Display,
     int SortOrder,
     int OfferCount,
-    bool FolderOnly
+    bool FolderOnly,
+    bool SafeFromImports
 );

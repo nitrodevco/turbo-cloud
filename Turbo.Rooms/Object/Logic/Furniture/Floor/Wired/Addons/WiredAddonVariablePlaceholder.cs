@@ -47,26 +47,21 @@ public class WiredAddonVariablePlaceholder(
             new WiredBoolParamRule(false),
         ];
 
-    /// <summary>
-    /// The name, and the delimiter with "show all", are refused as Habbo refuses them
-    /// (<see cref="WiredNameRules.PlaceholderError"/>), and so is a name another placeholder of
-    /// this kind on the stack has (<see cref="WiredPlaceholderText.IsNameTakenOnStack"/>).
-    /// </summary>
+    /// <summary>Checked and stored as <see cref="WiredPlaceholderText.CheckSave"/> says.</summary>
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
         UpdateWiredMessage update,
         CancellationToken ct
     ) =>
-        WiredNameRules.PlaceholderError(update.StringParam, showsAll: update.IntParams is [1, ..])
-            is { } error
-            ? throw new WiredSaveRefusedException(error)
-        : WiredPlaceholderText.IsNameTakenOnStack(
-            this,
-            FurniModule.GetFloorItemsOnTile(_ctx.GetTileIdx()),
-            update.StringParam
-        )
-            ? throw new WiredSaveRefusedException(WiredSaveErrors.CAPTURE_DESTINATION_CONFLICT)
-        : base.ApplyWiredUpdateAsync(ctx, update, ct);
+        base.ApplyWiredUpdateAsync(
+            ctx,
+            WiredPlaceholderText.CheckSave(
+                this,
+                FurniModule.GetFloorItemsOnTile(_ctx.GetTileIdx()),
+                update
+            ),
+            ct
+        );
 
     // Its holders come from one source, the furni or the user kind as the variable's target is
     // (AS3: mergedSelections [[0, 0]]); the triggering ones first, as it read before it had a

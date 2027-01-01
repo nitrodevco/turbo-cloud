@@ -22,9 +22,9 @@ namespace Turbo.Navigator.Onboarding;
 /// <see cref="IStarterRoomDirectory"/> over <c>starter_rooms</c>. After every change the client's
 /// side is written again: <c>new.user.flow.roomTypes</c> lists the rooms' ids in picker order,
 /// <c>new.user.flow.room.image.url</c> points at the gamedata host's
-/// <c>/gamedata/starter-rooms/%type%.png</c>, and each room's <c>room.name.&lt;id&gt;</c> and
+/// <c>starter-rooms/%type%.png</c>, and each room's <c>room.name.&lt;id&gt;</c> and
 /// <c>room.description.&lt;id&gt;</c> are its own name and description. With no rooms left the
-/// built-in ones are offered again: room type <c>10</c> and Habbo's picture.
+/// built-in ones are offered again: room type <c>10</c> and its picture in the client's image library.
 /// </summary>
 public sealed class StarterRoomDirectory(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -38,13 +38,13 @@ public sealed class StarterRoomDirectory(
     public const string ROOM_TYPES_VARIABLE = "new.user.flow.roomTypes";
     public const string IMAGE_URL_VARIABLE = "new.user.flow.room.image.url";
 
-    /// <summary>What the client offers with no rooms of the hotel's: the built-in room and Habbo's picture.</summary>
+    /// <summary>What the client offers with no rooms of the hotel's: the built-in room, and its picture in the image library, which a sync takes from Habbo.</summary>
     private const string BUILT_IN_ROOM_TYPES = "10";
     private const string BUILT_IN_IMAGE_URL =
-        "https://images.habbo.com/c_images/nux/nux_room_%type%_round.png";
+        "${" + ClientImageVariables.IMAGE_LIBRARY + "}nux/nux_room_%type%_round.png";
 
     /// <summary>Where the gamedata host serves the pictures, under its public address.</summary>
-    public const string PICTURE_ROUTE = "/gamedata/starter-rooms/";
+    public const string PICTURE_ROUTE = "/starter-rooms/";
 
     public int Capacity => config.Value.MaxStarterRooms;
 
@@ -229,7 +229,7 @@ public sealed class StarterRoomDirectory(
                 .ConfigureAwait(false);
         else
             logger.LogWarning(
-                "Starter room pictures need the gamedata host's public address (Turbo:Gamedata:PublicUrl) to be shown"
+                "Starter room pictures need the gamedata's public address (Turbo:Gamedata:PublicUrl) to be shown"
             );
 
         foreach (var room in rooms)

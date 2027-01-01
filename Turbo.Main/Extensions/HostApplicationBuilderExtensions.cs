@@ -40,7 +40,8 @@ public static class HostApplicationBuilderExtensions
                         orleansConfig.SiloAddress,
                         siloPort: orleansConfig.SiloPort,
                         gatewayPort: orleansConfig.GatewayPort,
-                        listenOnAnyHostAddress: true
+                        // Whoever reaches these can call any grain, and only this process needs to.
+                        listenOnAnyHostAddress: false
                     );
 
                     silo.UseLocalhostClustering(
@@ -48,8 +49,6 @@ public static class HostApplicationBuilderExtensions
                             gatewayPort: orleansConfig.GatewayPort
                         )
                         .AddMemoryGrainStorage(OrleansStorageNames.PUB_SUB_STORE)
-                        .AddMemoryGrainStorage(OrleansStorageNames.PLAYER_STORE)
-                        .AddMemoryGrainStorage(OrleansStorageNames.ROOM_STORE)
                         .AddMemoryStreams(OrleansStreamProviders.DEFAULT_STREAM_PROVIDER, streams =>
                             ConfigureStreamCache(streams, orleansConfig)
                         )

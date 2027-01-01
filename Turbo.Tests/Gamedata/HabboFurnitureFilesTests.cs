@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
+using Turbo.Habbo;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -56,7 +57,10 @@ public sealed class HabboFurnitureFilesTests : IDisposable
         _host.Files[$"https://images.habbo.com/dcr/hof_furni/{REVISION}/{BELL}.swf"] = Bell();
 
         var item = new JsonObject { ["classname"] = BELL, ["revision"] = REVISION };
-        var missing = HabboFurnitureFiles.Missing([item], await _files.LoadAsync(Ct));
+        var missing = HabboFurnitureFiles.Missing(
+            [HabboFurnitureFiles.FileOf(item)],
+            await _files.LoadAsync(Ct)
+        );
 
         missing.Should().Equal((BELL, REVISION));
 
@@ -65,7 +69,7 @@ public sealed class HabboFurnitureFilesTests : IDisposable
         var known = await _files.LoadAsync(Ct);
 
         known[(BELL, REVISION)].Directions.Should().Equal(0, 2);
-        HabboFurnitureFiles.Missing([item], known).Should().BeEmpty();
+        HabboFurnitureFiles.Missing([HabboFurnitureFiles.FileOf(item)], known).Should().BeEmpty();
     }
 
     /// <summary>A bundle of the bell as Habbo's converter lays one out.</summary>

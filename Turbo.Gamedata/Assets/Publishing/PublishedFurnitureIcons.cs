@@ -17,6 +17,8 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
+using Turbo.Habbo;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
@@ -195,22 +197,14 @@ internal sealed class PublishedFurnitureIcons(
         if (bundle.Source != AssetBundleSource.Habbo || string.IsNullOrEmpty(bundle.Revision))
             return null;
 
-        var url = config
-            .Value.FurnitureIconUrl.Replace(
-                "{domain}",
-                gamedataConfig.Value.HabboDomain,
-                StringComparison.Ordinal
-            )
-            .Replace("{revision}", bundle.Revision, StringComparison.Ordinal)
-            .Replace(
-                "{name}",
-                Uri.EscapeDataString(
-                    color is { } n
-                        ? $"{bundle.Name}_{n.ToString(CultureInfo.InvariantCulture)}"
-                        : bundle.Name
-                ),
-                StringComparison.Ordinal
-            );
+        var url = HabboAssetUrls.FurnitureIcon(
+            config.Value.Urls(),
+            gamedataConfig.Value.HabboDomain,
+            bundle.Revision,
+            color is { } n
+                ? $"{bundle.Name}*{n.ToString(CultureInfo.InvariantCulture)}"
+                : bundle.Name
+        );
 
         try
         {

@@ -12,7 +12,7 @@ Start from these shapes and adapt to the target module.
 type they name can be renamed or deleted and nothing will say so — which is how the previous
 versions came to return a `PlayerSummary` that has not existed for some time, and to show a
 handler shape (sealed, `ct.ThrowIfCancellationRequested()`, a null check on the parsed message)
-that none of the 502 real handlers uses. Each sample now names the real file it mirrors: read
+that none of the real handlers uses. Each sample now names the real file it mirrors: read
 that file, not just the sample, and when you change a convention, change the sample in the same
 commit.
 
@@ -49,7 +49,8 @@ What to read and what not to change for the common kinds of change. The rules th
   - target grain interface in `Turbo.Primitives/**/Grains/*.cs`
 - Required references:
   - existing grain in same module
-  - related snapshot/state types in `Turbo.Primitives/Orleans/Snapshots/**` or `States/**`
+  - related snapshot types in `Turbo.Primitives/<Domain>/Snapshots/`, and the grain's
+    `<GrainName>LiveState`
 - Forbidden changes:
   - no handler-layer fallback logic that bypasses grain ownership
   - no lifecycle changes that abuse `[KeepAlive]` without infrastructure justification

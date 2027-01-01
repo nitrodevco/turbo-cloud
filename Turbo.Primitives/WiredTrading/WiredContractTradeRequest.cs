@@ -41,6 +41,14 @@ public sealed record WiredContractTradeRequest
     [Id(6)]
     public required int TimeoutSeconds { get; init; }
 
+    /// <summary>
+    /// What a donation may be: credits, furni or both, by the chests that take it. Habbo offered
+    /// one to a furni chest as <see cref="TradeRequirementType.AnyFurni"/> (official client
+    /// capture 2026-12-25; the other two are inferred).
+    /// </summary>
+    [Id(7)]
+    public TradeRequirementType DonationType { get; init; } = TradeRequirementType.Anything;
+
     /// <summary>A payment that takes whatever the player offers.</summary>
     public bool IsDonation =>
         Contract.Type == WiredContractType.Payment

@@ -14,10 +14,12 @@ using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Avatars;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Grains;
 using Turbo.Primitives.Players.NameChange;
+using Turbo.Primitives.Players.Onboarding;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Rooms;
@@ -52,7 +54,7 @@ public sealed class PaidNameChangeTests : IDisposable
         // A player in Habbo Club who may change their name, as the client checks it.
         Permitted(true);
         Club(true);
-        _world.Fakes.Handlers[nameof(IPlayerWalletGrain.TryDebitAsync)] = _ =>
+        _world.Fakes.Handlers[nameof(IPlayerWalletGrain.ChargeAsync)] = _ =>
             Task.FromResult(WalletDebitResult.Success());
         _world.Fakes.Handlers[nameof(IRoomDirectoryGrain.GetActiveAmongAsync)] = call =>
             Task.FromResult(((IReadOnlyCollection<RoomId>)call.Args[0]!).ToImmutableArray());
@@ -145,6 +147,14 @@ public sealed class PaidNameChangeTests : IDisposable
     [Fact]
     public async Task The_price_is_charged_and_given_back_when_the_change_is_refused()
     {
+        var wallet = await TestWallet.CreateAsync(
+            _world.Fakes,
+            _world.Db,
+            PLAYER,
+            credits: 100,
+            diamonds: 50,
+            Ct
+        );
         var service = await ServiceAsync(
             new NameChangeConfig
             {
@@ -159,20 +169,8 @@ public sealed class PaidNameChangeTests : IDisposable
             .Should()
             .Be(PaidNameChangeResultType.Success);
 
-        var debit = _world.Fakes.Log.Of(nameof(IPlayerWalletGrain.TryDebitAsync)).Single();
-        var cost = ((IEnumerable<WalletDebitRequest>)debit.Args[0]!).ToList();
-
-        cost.Should()
-            .BeEquivalentTo([
-                new WalletDebitRequest { CurrencyKind = CurrencyKind.Credits, Amount = 25 },
-                new WalletDebitRequest
-                {
-                    CurrencyKind = CurrencyKind.ActivityPoints(5),
-                    Amount = 10,
-                },
-            ]);
-        ((MovementCause)debit.Args[1]!).Cause.Should().Be(MovementCauses.PLAYER_NAME_CHANGE);
-        _world.Fakes.Log.Of(nameof(IPlayerWalletGrain.CreditAsync)).Should().BeEmpty();
+        (wallet.Credits, wallet.DiamondCount).Should().Be((75, 40));
+        wallet.OpenCharges().Should().BeEmpty("the name is theirs");
 
         // The one reserved name is the limit: the grain refuses a change that would keep two.
         await ResetCooldownAsync();
@@ -180,18 +178,15 @@ public sealed class PaidNameChangeTests : IDisposable
             .Should()
             .Be(PaidNameChangeResultType.NotAllowed);
 
-        _world
-            .Fakes.Log.Of(nameof(IPlayerWalletGrain.CreditAsync))
-            .Select(x => ((CurrencyKind)x.Args[0]!, (int)x.Args[1]!))
-            .Should()
-            .Equal((CurrencyKind.Credits, 25), (CurrencyKind.ActivityPoints(5), 10));
+        (wallet.Credits, wallet.DiamondCount).Should().Be((75, 40), "the second price went back");
+        wallet.OpenCharges().Should().BeEmpty();
         (await RowAsync(PLAYER)).Name.Should().Be("Hutchy");
     }
 
     [Fact]
     public async Task A_player_who_cannot_pay_keeps_their_name()
     {
-        _world.Fakes.Handlers[nameof(IPlayerWalletGrain.TryDebitAsync)] = _ =>
+        _world.Fakes.Handlers[nameof(IPlayerWalletGrain.ChargeAsync)] = _ =>
             Task.FromResult(WalletDebitResult.Failed());
         var service = await ServiceAsync(new NameChangeConfig { CreditsPrice = 25 });
 
@@ -200,7 +195,6 @@ public sealed class PaidNameChangeTests : IDisposable
             .Be(PaidNameChangeResultType.NotAllowed);
 
         (await RowAsync(PLAYER)).Name.Should().Be("Hutch");
-        _world.Fakes.Log.Of(nameof(IPlayerWalletGrain.CreditAsync)).Should().BeEmpty();
     }
 
     [Theory]
@@ -217,7 +211,7 @@ public sealed class PaidNameChangeTests : IDisposable
             .Should()
             .Be(PaidNameChangeResultType.InvalidName);
 
-        _world.Fakes.Log.Of(nameof(IPlayerWalletGrain.TryDebitAsync)).Should().BeEmpty();
+        _world.Fakes.Log.Of(nameof(IPlayerWalletGrain.ChargeAsync)).Should().BeEmpty();
     }
 
     [Fact]
@@ -251,7 +245,7 @@ public sealed class PaidNameChangeTests : IDisposable
             .Should()
             .Be(PaidNameChangeResultType.Banned);
 
-        _world.Fakes.Log.Of(nameof(IPlayerWalletGrain.TryDebitAsync)).Should().BeEmpty();
+        _world.Fakes.Log.Of(nameof(IPlayerWalletGrain.ChargeAsync)).Should().BeEmpty();
     }
 
     [Fact]
@@ -314,19 +308,20 @@ public sealed class PaidNameChangeTests : IDisposable
             new PassThroughWordFilter(),
             Options.Create(new OnboardingConfig { Enabled = true }),
             new Turbo.Players.Accounts.PlayerNamePolicy(Options.Create(new PlayerConfig())),
-            service
+            service,
+            _world.Fakes.Create<IPlayerAvatarService>()
         );
 
-        (await onboarding.CheckNameAsync(PLAYER, "Hutchy", Ct))
+        (await onboarding.CheckNameAsync(PLAYER, "Hutchy", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.Available);
 
         await service.ChangeNameAsync(PLAYER, "Hutchy", Ct);
 
-        (await onboarding.CheckNameAsync(PLAYER, "Hutchier", Ct))
+        (await onboarding.CheckNameAsync(PLAYER, "Hutchier", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.ChangeNotAllowed, "the wait and the limit stand in the way now");
-        (await onboarding.CheckNameAsync(OTHER, "hutch", Ct))
+        (await onboarding.CheckNameAsync(OTHER, "hutch", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.Taken, "a reserved name is taken for everyone else");
     }

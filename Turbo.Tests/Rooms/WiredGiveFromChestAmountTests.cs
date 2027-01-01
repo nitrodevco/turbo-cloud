@@ -2,6 +2,7 @@ using FluentAssertions;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Vault.Enums;
 using Turbo.Primitives.WiredTrading;
 using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Grains;
@@ -31,7 +32,7 @@ public sealed class WiredGiveFromChestAmountTests
 
     private readonly WiredRoom _room = new(8, 8);
     private readonly List<int?> _withdrawn = [];
-    private readonly List<WiredEarningsCategory?> _categories = [];
+    private readonly List<VaultRewardCategoryType?> _categories = [];
 
     [Fact]
     public async Task A_number_amount_takes_that_many_credits_from_the_chest()
@@ -53,7 +54,7 @@ public sealed class WiredGiveFromChestAmountTests
 
         (await box.ExecuteAsync(ctx, Ct)).Should().BeTrue();
 
-        _categories.Should().Equal(WiredEarningsCategory.Agency);
+        _categories.Should().Equal(VaultRewardCategoryType.Agency);
     }
 
     [Fact]
@@ -76,6 +77,40 @@ public sealed class WiredGiveFromChestAmountTests
 
         _withdrawn.Should().BeEmpty();
         _room.Harness.Fakes.Sent<WiredTransactionSuccessMessageComposer>().Should().BeEmpty();
+        // Official client capture 2026-12-25 (qlab-ctx55 a6): an amount nobody holds is 10.
+        _room
+            .Harness.Fakes.Sent<WiredTransactionFailMessageComposer>()
+            .Select(x => x.FailureType)
+            .Should()
+            .Equal(WiredTransactionFailureType.Empty);
+    }
+
+    // The chest here holds nothing after one give, so the second user is told that it is empty.
+    [Theory]
+    [InlineData(false, 1, 1)]
+    [InlineData(true, 0, 2)]
+    public async Task The_room_does_not_wait_for_what_it_tells_the_receivers(
+        bool locked,
+        int given,
+        int refused
+    )
+    {
+        const int OTHER_INDEX = 6;
+
+        var (box, ctx) = await SetUpAsync([0, 7, 0, -20, 1, 11]);
+        var chest = (FurnitureWiredChestLogic)_room.FloorItem(CHEST).Logic;
+
+        await chest.SetLockedAsync(locked);
+        _room.Enter(OTHER_INDEX, 2, 1);
+        ctx.Selected.SelectedAvatarIds.Add(OTHER_INDEX);
+
+        await _room.Harness.Fakes.WithoutAnswersToSendsAsync(() => box.ExecuteAsync(ctx, Ct));
+
+        _room
+            .Harness.Fakes.Sent<WiredTransactionSuccessMessageComposer>()
+            .Should()
+            .HaveCount(given);
+        _room.Harness.Fakes.Sent<WiredTransactionFailMessageComposer>().Should().HaveCount(refused);
     }
 
     private async Task<(WiredActionGiveCurrencyFromChest, WiredExecutionContext)> SetUpAsync(

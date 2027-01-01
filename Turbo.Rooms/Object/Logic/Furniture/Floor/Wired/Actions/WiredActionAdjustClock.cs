@@ -20,6 +20,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 public class WiredActionAdjustClock(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
     : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
+    private const int PARAM_OPERATOR = 3;
+
     public override int WiredCode => (int)WiredActionType.ADJUST_CLOCK;
 
     // Only the slot that reads the picks refuses one that is not a counter: saved with the source on
@@ -30,20 +32,19 @@ public class WiredActionAdjustClock(IStuffDataFactory stuffDataFactory, IRoomFlo
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
-            new WiredRangeParamRule(0, 59, 0),
-            new WiredRangeParamRule(0, 99, 0),
-            new WiredRangeParamRule(0, 1, 0),
-            new WiredEnumParamRule<WiredOperatorType>(WiredOperatorType.Add),
+            .. CounterTimeRules,
+            new WiredEnumParamRule<WiredOperatorType>(WiredOperatorType.Add)
+            {
+                DefaultsOutOfRange = true,
+            },
         ];
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
-        var halfSeconds =
-            (GetIntParamOrDefault(1, 0) * 60 + GetIntParamOrDefault(0, 0)) * 2
-            + GetIntParamOrDefault(2, 0);
-        var op = GetIntParamOrDefault(3, WiredOperatorType.Add);
+        var halfSeconds = GetCounterTime();
+        var op = GetIntParamOrDefault(PARAM_OPERATOR, WiredOperatorType.Add);
         var adjusted = false;
 
         foreach (var item in GetFloorItems(ctx.GetSelection(this)))

@@ -13,6 +13,7 @@ using Turbo.Database.Movements;
 using Turbo.Furniture.Custody;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Navigator;
@@ -41,6 +42,7 @@ internal sealed class RoomCopyService(
     IFurnitureCustody custody,
     IAssetMovementRecorder movements,
     IWordFilter wordFilter,
+    IImageLibraryCopies library,
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IGrainFactory grainFactory,
     IOptions<RoomConfig> roomConfig,
@@ -53,6 +55,7 @@ internal sealed class RoomCopyService(
 ) : IRoomCopyService
 {
     private readonly RoomConfig _roomConfig = roomConfig.Value;
+    private readonly RoomCopyPictures _pictures = new(library);
 
     public async Task<RoomCopy?> ExportAsync(RoomId roomId, CancellationToken ct)
     {
@@ -109,6 +112,8 @@ internal sealed class RoomCopyService(
         )
             return RoomCopyOutcome<RoomCopyPlan>.Refused(problem);
 
+        await _pictures.PlanAsync(drafted.Value, ct).ConfigureAwait(false);
+
         return RoomCopyOutcome<RoomCopyPlan>.Of(
             PlanOf(drafted.Value, WiringOf(drafted.Value), model)
         );
@@ -132,6 +137,9 @@ internal sealed class RoomCopyService(
 
         if (refusal is not null)
             return RoomCopyOutcome<BuiltRoomCopy>.Refused(refusal);
+
+        // Before there is a room: other hosts are asked, and stopping then leaves none half made.
+        await _pictures.CopyAsync(draft, target.BuilderId, ct).ConfigureAwait(false);
 
         var tradeMode = (RoomTradeModeType)draft.Room.TradeMode;
         var roomId = await navigator

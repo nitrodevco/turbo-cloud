@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Data;
 using System.Linq;
@@ -332,65 +333,118 @@ internal abstract class InventoryUnitModule<TEntity, TSnapshot>(
 
         var created = await _dbCtxFactory.InTransactionAsync(
             async dbCtx =>
-            {
-                var owned = await Table(dbCtx)
-                    .CountAsync(x => x.PlayerEntityId == PlayerId.Value, ct);
-
-                if (owned >= MaxOwned)
-                {
-                    _logger.LogWarning(
-                        "Player {PlayerId} owns {Count} of kind {Kind}, the configured maximum; not creating another",
-                        PlayerId,
-                        owned,
-                        Kind
-                    );
-
-                    return UnitOfWork.Rollback(false);
-                }
-
-                dbCtx.Add(entity);
-                if (entity is PetEntity)
-                    _inventoryGrain._achievementFacts.Record(
-                        dbCtx,
-                        PlayerId,
-                        new()
-                        {
-                            Source = AchievementSources.PETS,
-                            OperationId = Guid.NewGuid().ToString("N"),
-                            Amount = owned + 1,
-                            OccurredAtUtc = DateTime.UtcNow,
-                        }
-                    );
-
-                // The id the movement names exists once the row is inserted.
-                await dbCtx.SaveChangesAsync(ct);
-
-                Movements.Record(
-                    dbCtx,
-                    UnitMovements.Of(
-                        cause,
-                        0,
-                        AssetKind,
-                        entity.Id,
-                        DefinitionOf(entity),
-                        AssetPlace.Nowhere,
-                        UnitMovements.Inventory(PlayerId.Value)
-                    )
-                );
-
-                return UnitOfWork.Commit(true);
-            },
+                await InsertAsync(dbCtx, entity, cause, ct)
+                    ? UnitOfWork.Commit(true)
+                    : UnitOfWork.Rollback(false),
             ct
         );
 
-        if (!created)
-            return null;
+        return created ? await ListCreatedAsync(entity, ct) : null;
+    }
 
+    /// <summary>
+    /// The row of a new unit and its movement, in the caller's unit of work. False, for the caller
+    /// to roll back, when the player already owns <see cref="MaxOwned"/>. Once committed,
+    /// <see cref="ListCreatedAsync"/> lists it.
+    /// </summary>
+    private async Task<bool> InsertAsync(
+        TurboDbContext dbCtx,
+        TEntity entity,
+        MovementCause cause,
+        CancellationToken ct
+    )
+    {
+        var owned = await Table(dbCtx).CountAsync(x => x.PlayerEntityId == PlayerId.Value, ct);
+
+        if (owned >= MaxOwned)
+        {
+            _logger.LogWarning(
+                "Player {PlayerId} owns {Count} of kind {Kind}, the configured maximum; not creating another",
+                PlayerId,
+                owned,
+                Kind
+            );
+
+            return false;
+        }
+
+        dbCtx.Add(entity);
+        if (entity is PetEntity)
+            _inventoryGrain._achievementFacts.Record(
+                dbCtx,
+                PlayerId,
+                new()
+                {
+                    Source = AchievementSources.PETS,
+                    OperationId = Guid.NewGuid().ToString("N"),
+                    Amount = owned + 1,
+                    OccurredAtUtc = DateTime.UtcNow,
+                }
+            );
+
+        // The id the movement names exists once the row is inserted.
+        await dbCtx.SaveChangesAsync(ct);
+
+        Movements.Record(
+            dbCtx,
+            UnitMovements.Of(
+                cause,
+                0,
+                AssetKind,
+                entity.Id,
+                DefinitionOf(entity),
+                AssetPlace.Nowhere,
+                UnitMovements.Inventory(PlayerId.Value)
+            )
+        );
+
+        return true;
+    }
+
+    /// <summary>
+    /// The rows of bought units, one operation numbered on from <paramref name="cause"/>, in the
+    /// caller's unit of work. Null, for the caller to roll back, when they do not all fit.
+    /// </summary>
+    protected async Task<IReadOnlyList<TEntity>?> InsertAllAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyList<TEntity> entities,
+        MovementCause cause,
+        CancellationToken ct
+    )
+    {
+        for (var i = 0; i < entities.Count; i++)
+            if (!await InsertAsync(dbCtx, entities[i], cause.StartingAt(cause.FirstSeq + i), ct))
+                return null;
+
+        return entities;
+    }
+
+    /// <summary>
+    /// Lists a unit whose row is committed and tells the client. A client that cannot be told is
+    /// logged and not thrown: the unit is the player's either way.
+    /// </summary>
+    public async Task<TSnapshot> ListCreatedAsync(TEntity entity, CancellationToken ct)
+    {
         var snapshot = ToSnapshot(entity, await GetOwnerNameAsync(ct));
 
-        _section.ById[snapshot.Id] = snapshot;
+        // A section that is not loaded reads the row when it loads.
+        if (_section.IsReady)
+            _section.ById[snapshot.Id] = snapshot;
 
-        await OnAddedAsync(snapshot, true, ct);
+        try
+        {
+            await OnAddedAsync(snapshot, true, ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to tell player {PlayerId} of their new {Kind} {UnitId}",
+                PlayerId,
+                Kind,
+                snapshot.Id
+            );
+        }
 
         // New until the player opens the tab; one coming back from a room is not.
         UnseenItems
@@ -444,6 +498,8 @@ internal abstract class InventoryUnitModule<TEntity, TSnapshot>(
                             AssetPlace.Nowhere
                         )
                     );
+
+                dbCtx.HandOverPaid(cause);
 
                 return UnitOfWork.Commit(true);
             },

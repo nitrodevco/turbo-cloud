@@ -1,14 +1,20 @@
 using FluentAssertions;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
+using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
+using Turbo.Rooms.Wired;
+using Turbo.Rooms.Wired.Variables.Furniture;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -84,7 +90,11 @@ public sealed class GameCounterKindsTests
         Game.IsGameInPlay.Should().BeTrue("it goes on");
 
         await counter.OnUseAsync(Owner, 2, Ct);
-        Game.IsGameRunning.Should().BeFalse("its reset ends the game");
+        Game.IsGameInPlay.Should().BeTrue("its reset does nothing while it runs");
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+        await counter.OnUseAsync(Owner, 2, Ct);
+        Game.IsGameRunning.Should().BeFalse("its reset ends the game it holds");
     }
 
     [Theory]
@@ -116,7 +126,14 @@ public sealed class GameCounterKindsTests
 
         await counter.OnUseAsync(Owner, 2, Ct);
 
-        (counter.GetState(), Game.IsGameRunning).Should().Be((0, false), "its reset ends the game");
+        Game.IsGameInPlay.Should().BeTrue("its reset does nothing while it runs");
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+        await counter.OnUseAsync(Owner, 2, Ct);
+
+        (counter.GetState(), Game.IsGameRunning)
+            .Should()
+            .Be((0, false), "its reset ends the game it holds");
     }
 
     [Theory]
@@ -134,6 +151,7 @@ public sealed class GameCounterKindsTests
             .Select(x => x.Trim())
             .First(x => int.TryParse(x, out _));
         await counter.SetStateAsync(int.Parse(first));
+        await counter.OnAttachAsync(Ct);
 
         List<int> states = [];
         foreach (var _ in shown)
@@ -192,6 +210,67 @@ public sealed class GameCounterKindsTests
         await hourglass.ControlAsync(WiredClockControlType.Reset, Ct);
         hourglass.GetState().Should().Be(0);
     }
+
+    /// <summary>
+    /// Official client capture 2026-12-25, qlab-ctx44: Toggle Furni State started both kinds at
+    /// rest, held, stopped and at 0, from the start each time, and did nothing to one that ran; a
+    /// number written to <c>@state</c> did nothing at all. Ours stepped the number it showed.
+    /// </summary>
+    [Theory]
+    [InlineData("bb_counter", 30)]
+    [InlineData("wf_game_upcounter1", 0)]
+    public async Task Toggled_by_wired_a_counter_starts_unless_it_runs(string className, int start)
+    {
+        FurnitureClockLogic counter =
+            className == "bb_counter"
+                ? Add(className, (s, c) => new FurnitureGameTimerLogic(s, c))
+                : Add(className, (s, c) => new FurnitureGameCounterLogic(s, c));
+        var state = new FurnitureStateVariable(_room.Harness.Room);
+        var key = new WiredVariableKey(
+            state.GetVarSnapshot().VariableId,
+            WiredVariableTargetType.Furni,
+            COUNTER
+        );
+        var atRest = counter.GetState();
+
+        await state.SetValueAsync(Wired(), key, 5);
+        counter.GetState().Should().Be(atRest, "its state is its time");
+
+        var toggle = _room.AddBox<WiredActionToggleItemState>(7, 0, 0, "wf_act_toggle_state");
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                7,
+                intParams: [0],
+                stuffIds: [COUNTER],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        await toggle.ExecuteAsync(Wired(), Ct);
+        (counter.ClockState, Game.IsGameInPlay).Should().Be((WiredClockState.Running, true));
+
+        await TickSecondsAsync(3);
+        var counted = counter.HalfSeconds;
+
+        await toggle.ExecuteAsync(Wired(), Ct);
+        (counter.ClockState, counter.HalfSeconds)
+            .Should()
+            .Be((WiredClockState.Running, counted), "it counts on");
+
+        await counter.ControlAsync(WiredClockControlType.Pause, Ct);
+        await toggle.ExecuteAsync(Wired(), Ct);
+        (counter.ClockState, counter.GetState(), Game.IsGameInPlay)
+            .Should()
+            .Be((WiredClockState.Running, start, true), "a held one starts over");
+    }
+
+    private WiredExecutionContext Wired() => new(_room.Harness.Room) { CancellationToken = Ct };
 
     [Fact]
     public async Task The_small_wired_counter_counts_up_and_runs_no_game()

@@ -4,7 +4,8 @@
 # into the configuration keys the emulator reads. Program.cs adds environment variables with the
 # "TURBO__" prefix, which is stripped, so TURBO__Turbo__Database__ConnectionString sets
 # Turbo:Database:ConnectionString. Only settings present in .env are exported; anything left out
-# falls back to appsettings.json / appsettings.Production.json.
+# falls back to appsettings.json / appsettings.Production.json. A hotel scripts/linux set up has no
+# .env: all of its settings are in the latter.
 
 TURBO_SITE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -20,20 +21,21 @@ turbo_fail() {
 turbo_load_env() {
   local env_file="${TURBO_ENV_FILE:-$TURBO_SITE_DIR/.env}"
 
-  if [ ! -f "$env_file" ]; then
-    turbo_fail "Missing $env_file. Copy scripts/ploi/turbo.env.example into the site's Environment tab in Ploi and fill it in."
+  if [ -f "$env_file" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    . "$env_file"
+    set +a
+  elif [ ! -f "$TURBO_SITE_DIR/appsettings.Production.json" ]; then
+    turbo_fail "Missing $env_file. Copy scripts/ploi/turbo.env.example into the site's Environment tab in Ploi and fill it in, or have the settings in appsettings.Production.json."
   fi
-
-  set -a
-  # shellcheck disable=SC1090
-  . "$env_file"
-  set +a
 
   TURBO_DEPLOY_ROOT="${TURBO_DEPLOY_ROOT:-$TURBO_SITE_DIR/.deploy}"
   TURBO_PID_FILE="$TURBO_DEPLOY_ROOT/turbo.pid"
   TURBO_PLUGIN_PATH="${TURBO_PLUGIN_PATH:-$TURBO_DEPLOY_ROOT/shared/plugins}"
   TURBO_ASSETS_PATH="${TURBO_ASSETS_PATH:-$TURBO_DEPLOY_ROOT/shared/assets}"
   TURBO_CAMERA_PATH="${TURBO_CAMERA_PATH:-$TURBO_DEPLOY_ROOT/shared/camera}"
+  TURBO_CLIENT_RELEASES_PATH="${TURBO_CLIENT_RELEASES_PATH:-$TURBO_DEPLOY_ROOT/shared/client-releases}"
 }
 
 # Moves the asset bundles a release kept in its own folder (before TURBO_ASSETS_PATH existed)
@@ -180,14 +182,10 @@ turbo_export_app_env() {
   turbo_map TURBO_SILO_PORT Turbo__Orleans__SiloPort
   turbo_map TURBO_GATEWAY_PORT Turbo__Orleans__GatewayPort
 
-  turbo_map TURBO_CRYPTO_PUBLIC_KEY Turbo__Crypto__PublicKey
-  turbo_map TURBO_CRYPTO_PRIVATE_KEY Turbo__Crypto__PrivateKey
+  turbo_map TURBO_CRYPTO_ENABLED Turbo__Crypto__Enabled
   turbo_map TURBO_CRYPTO_ENCRYPTION Turbo__Crypto__EnableServerToClientEncryption
 
   turbo_map TURBO_BADGE_ASSET_URL Turbo__Achievements__BadgeAssetUrl
-
-  turbo_map TURBO_OWNER_NAME Turbo__Owner__Name
-  turbo_map TURBO_OWNER_DISCORD_ID Turbo__Owner__DiscordId
 
   turbo_map TURBO_WEBAPI_URL Turbo__WebApi__Url
 
@@ -225,8 +223,11 @@ turbo_export_app_env() {
   export "TURBO__Turbo__Camera__StoragePath=$TURBO_CAMERA_PATH"
   export "TURBO__Turbo__Onboarding__PictureDirectory=$TURBO_CAMERA_PATH/starter-rooms"
 
+  # And the client it publishes, with the code that is built from.
+  export "TURBO__Turbo__ClientUpdate__Directory=$TURBO_CLIENT_RELEASES_PATH"
+
   # Daemon output goes to a log file, where colour codes are noise.
-  export "TURBO__Logging__TurboConsole__UseAnsiColor=${TURBO_LOG_COLOR:-false}"
+  export "TURBO__Logging__Console__FormatterOptions__UseAnsiColor=${TURBO_LOG_COLOR:-false}"
 }
 
 # Pid of the running emulator, if the daemon started one that is still alive.

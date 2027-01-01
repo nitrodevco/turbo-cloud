@@ -148,7 +148,12 @@ To User (35), Teleport to Room (44) and Remove Temporary Furni (56). None of the
 
 Match to Snapshot (3) and Move and Rotate (4) open with a hidden last int of 1 that their editors
 neither show nor write; a save stores it as 0, as Habbo's does. Set Furni Altitude clamps an
-altitude past 8000, as Habbo's does.
+altitude past 8000, as Habbo's does. It leaves a Battle Banzai and a Freeze tile on the floor
+(`qlab-ctx84`).
+
+Toggle Furni State starts a counter that does not run and leaves one that runs alone. It does
+nothing to an antenna or to the furni of the room's game
+([Room Games](room-games.md#banzais-pyramid-and-sphere)).
 
 ### Users
 
@@ -173,7 +178,42 @@ altitude past 8000, as Habbo's does.
 | 54 | 1 | "When clicking a furni:" | 0 default, 1 click passes through |
 
 Show Message's text is "Message:", a text area of 400 characters on 8 lines with the
-placeholders of the stack. Kick User's and Mute User's is "Message:", a line of 100 characters.
+placeholders of the stack. No more than 10 of its bubbles come over one player in 5 seconds, nor
+40 in 30; what is past that is dropped, and the box flashes all the same (`qlab-ctx43`,
+`WiredConfig.MessagesPerBurst`). Kick User's and Mute User's is "Message:", a line of 100 characters.
+
+#### A user who is walking
+
+Recorded on 2026-12-27 (`qlab-ctx71`, `ctx75` to `ctx87`), a click firing the box while the user was
+between two tiles. Most cases were run two to four times; those only one run of a scenario covers are
+the distances of `ctx83`, `ctx86` and `ctx87`, which all fit the one rule below.
+
+- **A user in the middle of a step is on the tile they are stepping onto**, to every box that asks:
+  Carry Users, the area and neighbourhood selectors, and `@position` with its parts, read or written.
+- **A move sends a walker as a walk**, from the tile the step began on, and slides a standing user.
+- **The walk goes on when the move took them "closer"** and ends where they are put when it did not.
+  "Closer" is measured along the way to where the walk was going, around what is in it, a diagonal
+  step counting one and a half. The way from the new tile may be up to one straight step longer than
+  what is left after the step under way. Moved on its last step a walk always ends.
+- **Freeze and Control User Camera** without "Allow walking" end the walk on the tile the user is
+  stepping onto.
+- **Move User To Furni** follows its option: walk on if closer, walk on, or stop. A user stepping
+  onto the furni's tile is not moved, and walks on with any option.
+- **Move/Rotate User and a write to `@position`, `@position.x` or `@position.y`** always go by
+  "closer". The part of the position not written is that of the tile being stepped onto, and writing
+  that tile itself moves nobody. A write to `@direction` turns them and the walk goes on.
+- **Carry Users** takes along whoever is stepping onto the furni and leaves whoever is stepping off
+  it. The walk takes one step from where they were carried before it is asked whether they are
+  "closer", and ends after that step when they are not.
+- **Set Furni Altitude** under a user stepping onto the furni takes the step to its new height, with
+  or without Carry Users, and the walk goes on.
+- **Teleport To** shows the user standing where they are on the cycle before they land. Until then
+  they walk on, or set out; the walk ends there and does not go on after the landing. A walk asked for
+  just before that cycle is dropped, and one asked for after it starts where they land. With "Fast
+  teleportation" that cycle is the next one, so the walk ends as the box fires.
+
+Not recorded on a walker: a furni raised on the walk's last step onto it, and `@altitude` read in the
+middle of a step.
 
 ### Bots
 
@@ -201,18 +241,18 @@ Every bot box has "Bot Name:", 32 characters, and its first user slot picks the 
 | 49, 50 | 0 | "Log level:" | 0 info, 1 warn, 2 error, 3 debug |
 | 63 | 0 | "Message source" | 0 from the trigger, 1 custom |
 
-Give Variable (39) writes the target (furni, user or context; a global one is taken when sent
-and gives nothing, see [Wired Stacks](wired-stacks.md#variables)), the initial value
-as a 64-bit number in two ints (a high word of 0 or -1, then the value), "Override existing
-variable", then the value's source: 0 the number, 1 a variable, its holder (furni, user, global
-or context) and "Use the same furni or user as the target variable". Change Variable (41)
-writes the target (any of the four), the operation (0 to 6, 40, 41, 50, 60, 100 to 105, 110 to
-122), then the operand the same way. Remove Variable (40) writes the target only (furni, user or
-context). Their pickers offer only a variable that can be created and deleted (39, 40) or
-written (41). A two-int number is read whole, high word and all, as Habbo reads it. A value is
-64-bit and wraps past its ends (2^62 × 4 is 0), and the client is shown it held within 32 bits
-(`WiredVariableValue.ToClient`). A variable made without a value holds -1 once given, whatever
-the box gave it.
+Give Variable (39) writes the target (furni, user or context; a global one is taken when sent and
+gives nothing, see [Wired Stacks](wired-stacks.md#variables)), the initial value as a 64-bit number
+in two ints (the editor writes a high word of 0 or -1, then the value), "Override existing
+variable", then the value's source: 0 the number, 1 a variable, its holder (furni, user, global or
+context) and "Use the same furni or user as the target variable". Change Variable (41) writes the
+target (any of the four), the operation (0 to 6, 40, 41, 50, 60, 100 to 105, 110 to 122), then the
+operand the same way. Remove Variable (40) writes the target only (furni, user or context). Their
+pickers offer only a variable that can be created and deleted (39, 40) or written (41). A two-int
+number is read whole, high word and all, as Habbo reads it. A value is 64-bit and wraps past its
+ends (2^62 × 4 is 0), and the client is shown it held within 32 bits
+(`WiredVariableValue.ToClient`). A variable made without a value holds -1 once given, whatever the
+box gave it.
 
 Write to logs takes a line of 400 characters; Send Link Message a text area of 1000 characters
 with the placeholders, refused past 1000 UTF-8 bytes.
@@ -228,7 +268,8 @@ one nobody holds sends -1 as a value and `null` as text
   "Give all" (1); int 1 the amount, 1 and up; ints 2 and 3 the amount's number or variable and
   its holder; int 4 "Show pop-up by default"; int 5 the earnings category (11 games, 13
   agencies) or the order furni are taken in (0 random, 1 first in first out, 2 last in first
-  out). The text is "Reward text:", a text area of 200 characters on 3 lines.
+  out). The text is "Reward text:", a text area of 200 characters on 3 lines. What they answer
+  when the chest cannot give is in [Wired Stacks](wired-stacks.md#gives-and-transactions).
 - **Initiate Transaction (47):** int 0 mode (0 normal, 1 multiplier, 2 auto-multiplier), int 1
   the multiplier, 1 to 500, ints 2 and 3 its number or variable, int 4 "Automatically cancel
   trade after timeout", int 5 the timeout, 30 to 3600 seconds.
@@ -268,8 +309,8 @@ the room, and no recording has them either. Their options are read from the edit
 - **Override Height (53):** a height 0 to 8000 and a type 0 or 1; no text and no recording, and
   here the box does nothing.
 - **Progress Reward Track (58):** "Add to existing score", the score (1 and up) as a number or a
-  variable, and the text "Track id:", a tab and "Task id:", each 100 letters, digits or `_`.
-- **Reset Reward Track (59):** the text "Track id:", 100 characters.
+  variable, and the text "Track id:", a tab and "Task id:", each 100 letters, digits or `_`. Only staff may save it here.
+- **Reset Reward Track (59):** the text "Track id:", 100 characters. Only staff may save it here.
 
 ## Where ours differs
 
@@ -295,23 +336,42 @@ A box here does what Habbo's does and nothing more, with no option of our own
 - Give Variable gave a variable made without a value the number in the box, and the Web API
   gave it 1; such a variable now holds -1, as on Habbo, where it read -1 after Give Variable
   gave it 1 and 0 (wlab6/1, wlab6/4).
+- A box refused a save with more ints than its editor writes, with server error 1. Habbo took
+  Show Message with a fourth int and opened it with three (`qlab-ctx29` e1), as it took a room
+  variable's two ints where its editor writes one (wlab7/2); every box now takes them and drops
+  the ones past its own, up to 16 (`WiredConfig.MaxIntParams`).
+- Set Highlight refused a type past 5, a strength past 100 and a colour past 24 bits with server
+  error 1. Habbo refused them with `wiredfurni.error.set_furni_highlight.invalid_type`,
+  `invalid_strength` and `invalid_color` (`qlab-ctx29` e3), and so does ours.
+- Set Highlight took Brighten at any strength and steady. It is off or on, 0 or 38, and pulsates:
+  Habbo refused 37, 39 and 100 with `invalid_strength`, and 0 and 38 when steady with
+  `wiredfurni.error.set_furni_highlight.pulse_only`, "Brighten only supports the Pulsating
+  animation." (`qlab-ctx64` to `ctx66`, 2026-12-25), and so does ours.
+- Give Currency From Chest refused an earnings category it does not offer. Habbo stored 5 as 11
+  (`qlab-ctx67`), and so does ours.
+- Give Variable refused an initial value with a high word other than 0 or -1. Habbo gave
+  5 · 2^32 + 7 for 5 and 7 (`qlab-ctx63`, `ctx64`), and so does ours.
+- Send Link Dataframe saved with no rows and no text kept the text empty; Habbo stored `[]`,
+  and so does ours. Both pad the rows to 37 ints, each `[0, 0, -20]` (`qlab-ctx29` e5).
+- Move User To Furni slid a walker too, counted a diagonal step as one when it asked what is closer,
+  and did nothing to a walker sent back onto the tile they were leaving. A normal Teleport To left
+  the user walking until they landed, and a fast one landed up to half a second late (2026-12-27).
+
+Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): Give
+Points of 0 and of -5; Write to logs with a placeholder in its text, which it fills
+(`qlab-ctx63`). Habbo refused a Darken strength of 37 with `invalid_strength`, as ours does.
 
 Not known, because the editor never sends it and no box was saved on Habbo:
 
-- Whether Habbo takes Give Variable's initial value with a high word other than 0 or -1, as it
-  takes Change Variable's operand; here it is refused.
-- Whether Habbo takes an effect save with more ints than its editor writes. It took a room
-  variable's (wlab7/2: two ints where the editor writes one); here a box refuses ints past the
-  ones it declares, with server error 1.
-- What Habbo's server does with 0 points (Give Points), with Set Highlight's strengths, colours
-  or a steady Brighten the editor does not offer (the hotel has the text "Brighten only supports
-  the Pulsating animation."), and with emoji (the editor strips them from a text area; here they
-  are kept).
+- What Give Points of 0 does when it runs; the save is taken, there and here.
+- What Habbo's server does with emoji (the editor strips them from a text area; here they are
+  kept). Show Message with "hi 😀 there" got no answer, and Habbo then answered no save for about
+  a minute; the text was not stored.
 - What Mute User does for 0 minutes, which its editor offers; here it mutes nobody.
-- Whether Habbo fills placeholders in Kick User's, Mute User's and Write to logs' text, which
-  their editors do not offer; here they are filled.
-- What "To random direction" (Move and Rotate, 3) may turn to; here it turns 90° either way.
-- Whether "Give all" from a chest goes to several users; here it gives to one user only.
+- Whether Habbo fills placeholders in Kick User's and Mute User's text, which their editors do not
+  offer, as it does in Write to logs'; here they are filled.
+- Who is told that "Give all" from a chest cannot go to several users. The client has the text
+  (failure 16); here each of them is told and nobody gets anything.
 - The default variable holder of Progress Achievement and Progress Reward Track, user here;
   every value box in the checked room opened with context.
 - A few limits are hotel settings that ship with Habbo's value: the delay (120 pulses), the

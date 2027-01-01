@@ -25,7 +25,8 @@ public static class WiredNameList
     /// for a list it saves. Users By Name saved a 30-character name and 20 names, and refused 31
     /// characters with <c>wiredfurni.error.username_length</c> {max_username_length: "30"} and 21
     /// names with <c>usernames_count</c> {max_usernames: "20"} (official client capture
-    /// 2026-10-14, NOTES-iv-save-errors).
+    /// 2026-10-14, NOTES-iv-save-errors). Blank entries count: 20 names and three blank lines were
+    /// refused with <c>usernames_count</c> (2026-12-21, qlab-ctx29 s4).
     /// </summary>
     public static (string Key, (string, string) Parameter)? Refusal(
         string? text,
@@ -46,7 +47,7 @@ public static class WiredNameList
                 ("max_username_length", maxNameLength.ToString(CultureInfo.InvariantCulture))
             );
 
-        if (names.Length > maxNames)
+        if (!string.IsNullOrEmpty(text) && text.Split(SEPARATORS).Length > maxNames)
             return (
                 WiredSaveErrors.USERNAMES_COUNT,
                 ("max_usernames", maxNames.ToString(CultureInfo.InvariantCulture))

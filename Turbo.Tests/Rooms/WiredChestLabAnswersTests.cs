@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.ExtraData;
+using Turbo.Primitives.Furniture.Interactions;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
@@ -15,6 +16,7 @@ using Turbo.Primitives.WiredTrading.Enums;
 using Turbo.Primitives.WiredTrading.Grains;
 using Turbo.Primitives.WiredTrading.Snapshots;
 using Turbo.Rooms.Grains.Modules;
+using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Conditions;
@@ -201,10 +203,9 @@ public sealed class WiredChestLabAnswersTests
     }
 
     // action.46.B1d (2/2, give furni, 2026-10-25T05-02-44): an empty chest and a user who may
-    // trade: 6 to the user and the bubble. Ours told the user nothing. Measured on the furni box;
-    // the credit box runs the same give, so its 6 is inferred.
+    // trade: 6 to the user and the bubble. Ours told the user nothing. The credit box did the same
+    // (official client capture 2026-12-25, qlab-ctx67).
     [Fact]
-    [Trait("evidence", "inferred")]
     public async Task Give_from_an_empty_chest_tells_the_user_6_and_the_room()
     {
         AddChest(locked: false, coins: 0);
@@ -215,6 +216,152 @@ public sealed class WiredChestLabAnswersTests
         Failures().Should().Equal(WiredTransactionFailureType.InsufficientFunds);
         Notices().Should().Equal(TRANSACTION_FAILURE);
         _withdrawn.Should().BeEmpty();
+    }
+
+    // Official client capture 2026-12-25 (qlab-ctx55, the furni box, and ctx67, the credit box on
+    // an empty chest): more than the chest holds is 6 and gives nothing, everything of an empty
+    // chest is 10. Ours gave what there was, and told 6 for the empty one.
+    [Theory]
+    [InlineData(5, 0, 10, WiredTransactionFailureType.InsufficientFunds)]
+    [InlineData(0, 1, 1, WiredTransactionFailureType.Empty)]
+    public async Task A_give_the_chest_cannot_cover_gives_nothing(
+        int held,
+        int mode,
+        int amount,
+        WiredTransactionFailureType told
+    )
+    {
+        AddChest(locked: false, coins: held);
+        var box = await AddGiveCurrencyAsync([CHEST], mode, amount);
+
+        (await box.ExecuteAsync(ExecutionContext(userSelected: true), Ct)).Should().BeFalse();
+
+        Failures().Should().Equal(told);
+        Notices().Should().Equal(TRANSACTION_FAILURE);
+        _withdrawn.Should().BeEmpty();
+    }
+
+    // The client's text for 16 says everything cannot be given to several users; that each of
+    // them is told is inferred. Ours gave it all to the first.
+    [Fact]
+    [Trait("evidence", "inferred")]
+    public async Task Everything_is_not_given_to_several_users()
+    {
+        const int OTHER = 6;
+
+        AddChest(locked: false, coins: CHEST_COINS);
+        var box = await AddGiveCurrencyAsync([CHEST], mode: 1);
+        var ctx = ExecutionContext(userSelected: true);
+        _room.Enter(OTHER, 2, 1);
+        ctx.Selected.SelectedAvatarIds.Add(OTHER);
+
+        (await box.ExecuteAsync(ctx, Ct)).Should().BeFalse();
+
+        Failures()
+            .Should()
+            .Equal(
+                WiredTransactionFailureType.CantGiveAllToMultipleUsers,
+                WiredTransactionFailureType.CantGiveAllToMultipleUsers
+            );
+        _withdrawn.Should().BeEmpty();
+    }
+
+    // Official client capture 2026-12-25 (qlab-ctx58): while a trade was open a give passed over
+    // what it had set aside. Ours counted the whole chest.
+    [Theory]
+    [InlineData(7, new[] { 7 })]
+    [InlineData(0, new int[0])]
+    public async Task A_give_counts_only_what_no_open_trade_has_set_aside(int free, int[] given)
+    {
+        AddChest(locked: false, coins: CHEST_COINS);
+        OpenTransaction();
+        _room.Harness.Fakes.Handlers[nameof(IWiredChestGrain.GetFreeContentsAsync)] = _ =>
+            Task.FromResult(WiredChestSummarySnapshot.Empty with { Coins = free });
+        var box = await AddGiveCurrencyAsync([CHEST], mode: 1);
+
+        await box.ExecuteAsync(ExecutionContext(userSelected: true), Ct);
+
+        _withdrawn.Should().Equal(given.Select(x => (int?)x));
+        Failures().Should().Equal(given.Length > 0 ? [] : [WiredTransactionFailureType.Empty]);
+    }
+
+    // Official client capture 2026-12-25 (qlab-ctx56): a locked chest told the user 15, the room
+    // counted it and Transaction Failed fired with 15. Ours never fired the trigger.
+    [Fact]
+    public async Task An_initiate_transaction_on_a_locked_chest_fails_with_15()
+    {
+        AddChest(locked: true, coins: CHEST_COINS);
+        AddReward(coins: 5);
+        var box = await AddInitiateTransactionAsync([CHEST], [CONTRACT]);
+        var heard = Listen();
+
+        await box.ExecuteAsync(ExecutionContext(userSelected: true), Ct);
+
+        Failures().Should().Equal(WiredTransactionFailureType.NoOrLockedChests);
+        Notices().Should().Equal(TRANSACTION_FAILURE);
+        heard
+            .OfType<WiredTransactionFailedEvent>()
+            .Select(x => x.Reason)
+            .Should()
+            .Equal(WiredTransactionFailureType.NoOrLockedChests);
+    }
+
+    // Official client capture 2026-12-25 (qlab-ctx56, furni): a reward of five out of a chest of
+    // one is 6, for the user, the room and the trigger. Ours said 7.
+    [Fact]
+    public async Task A_reward_the_chests_cannot_cover_fails_with_6()
+    {
+        AddChest(locked: false, coins: 4);
+        AddReward(coins: 5);
+        var box = await AddInitiateTransactionAsync([CHEST], [CONTRACT]);
+        var heard = Listen();
+
+        await box.ExecuteAsync(ExecutionContext(userSelected: true), Ct);
+
+        Failures().Should().Equal(WiredTransactionFailureType.InsufficientFunds);
+        Notices().Should().Equal(TRANSACTION_FAILURE);
+        heard
+            .OfType<WiredTransactionFailedEvent>()
+            .Select(x => x.Reason)
+            .Should()
+            .Equal(WiredTransactionFailureType.InsufficientFunds);
+        _withdrawn.Should().BeEmpty();
+    }
+
+    // A user who left with a deposit open, before and after Accept, had it cancelled with 0 about
+    // 30 ms later and kept the offered furni (official client capture 2026-12-25, qlab-ctx62, 3
+    // of 3).
+    [Fact]
+    public async Task Leaving_the_room_cancels_the_users_open_deposit()
+    {
+        AddChest(locked: false, coins: 0);
+        // The furni in the room are player 1's, and only the owner may deposit.
+        _room.Enter(USER, 1, 1, playerId: 1);
+        var playerId = _room.Avatars[USER].PlayerId;
+
+        await _room.Harness.Room.InteractWithItemAsync(
+            ActionContext.CreateForPlayer(playerId, 1),
+            CHEST,
+            new StartChestDepositInteraction(),
+            Ct
+        );
+        _room
+            .Harness.Fakes.Log.Of(nameof(IWiredTradeGrain.StartChestDepositAsync))
+            .Should()
+            .ContainSingle();
+        OpenTransaction(playerId, contractId: null);
+
+        await _room.Harness.Room.RemoveAvatarFromPlayerAsync(
+            ActionContext.CreateForPlayer(playerId, 1),
+            playerId,
+            Ct
+        );
+
+        _room
+            .Harness.Fakes.Log.Of(nameof(IWiredTradeGrain.CancelAsync))
+            .Select(x => x.Args[0])
+            .Should()
+            .Equal(WiredTransactionFailureType.UserCancelled);
     }
 
     // action.45.B1b (an amount and everything, 4 of 4): the user may not trade, so 8 comes before
@@ -276,17 +423,7 @@ public sealed class WiredChestLabAnswersTests
         var playerId = _room.Avatars[USER].PlayerId;
 
         if (open)
-            _room.Harness.Room.WiredTransactionSystem.SetProgress(
-                playerId,
-                new WiredTransactionProgressSnapshot
-                {
-                    StartedAtMs = 0,
-                    ContractId = CONTRACT,
-                    State = WiredTransactionStateType.AddingItems,
-                    CanAccept = false,
-                    Multiplier = 0,
-                }
-            );
+            OpenTransaction(playerId);
 
         await _room.Harness.Room.RemoveAvatarFromPlayerAsync(
             ActionContext.CreateForPlayer(playerId, 1),
@@ -398,6 +535,113 @@ public sealed class WiredChestLabAnswersTests
             .HaveCount(creditChest ? 1 : 0);
     }
 
+    // Official client capture 2026-12-25 (qlab-ctx67 and ctx68): 15 without a chest of each kind the
+    // contract uses, in any of its options and on either side. Ours asked for a credit chest only
+    // when every option needed one, and never for a furni chest.
+    [Theory]
+    [InlineData("a credit or a duck", true, "c|d", "", 15)]
+    [InlineData("a duck or a credit", true, "d|c", "", 15)]
+    [InlineData("a credit or a duck", false, "c|d", "", 15)]
+    [InlineData("a credit and a duck", true, "cd", "", 15)]
+    [InlineData("a duck", true, "d", "", 15)]
+    [InlineData("a duck for a credit", true, "d", "c", 15)]
+    [InlineData("a reward of a duck", true, "", "d", 15)]
+    [InlineData("a reward of a credit", false, "", "c", 15)]
+    [InlineData("a credit and a duck", null, "cd", "", 0)]
+    public async Task A_contract_needs_a_chest_of_each_kind_it_uses(
+        string what,
+        bool? onlyCreditChest,
+        string give,
+        string get,
+        int told
+    )
+    {
+        const int FURNI_CHEST = 33;
+
+        AddChest(locked: false, coins: CHEST_COINS);
+        AddChest(locked: false, coins: 0, furni: true, id: FURNI_CHEST);
+
+        var type =
+            get.Length == 0 ? WiredContractType.Payment
+            : give.Length == 0 ? WiredContractType.Reward
+            : WiredContractType.Trade;
+        var contract = _room.AddFloorItem(
+            CONTRACT,
+            5,
+            5,
+            "wired_contract",
+            createLogic: (factory, ctx) =>
+                type switch
+                {
+                    WiredContractType.Payment => new FurnitureWiredPaymentContractLogic(
+                        factory,
+                        ctx
+                    ),
+                    WiredContractType.Reward => new FurnitureWiredRewardContractLogic(factory, ctx),
+                    _ => new FurnitureWiredTradeContractLogic(factory, ctx),
+                }
+        );
+        contract.ExtraData.UpdateSection(
+            WiredContractData.SECTION,
+            new WiredContractData
+            {
+                Contract = new()
+                {
+                    ContractId = CONTRACT,
+                    Type = type,
+                    Definition = new()
+                    {
+                        YouGive = give.Length == 0 ? [] : [.. give.Split('|').Select(Elements)],
+                        YouGet = get.Length == 0 ? null : Elements(get),
+                    },
+                    PaymentMode = WiredContractPaymentMode.Specific,
+                },
+            }
+        );
+        var box = await AddInitiateTransactionAsync(
+            onlyCreditChest switch
+            {
+                true => [CHEST],
+                false => [FURNI_CHEST],
+                null => [CHEST, FURNI_CHEST],
+            },
+            [CONTRACT]
+        );
+
+        await box.ExecuteAsync(ExecutionContext(userSelected: true), Ct);
+
+        Failures().Select(x => (int)x).Should().Equal(told == 0 ? [] : [told], what);
+        _room
+            .Harness.Fakes.Log.Of(nameof(IWiredTradeGrain.StartContractAsync))
+            .Should()
+            .HaveCount(told == 0 ? 1 : 0, what);
+
+        static TradeRequirementRuleSnapshot Elements(string kinds) =>
+            new()
+            {
+                Nodes =
+                [
+                    .. kinds.Select(kind => new TradeRequirementNodeSnapshot
+                    {
+                        Type =
+                            kind == 'c'
+                                ? TradeRequirementNodeType.Coin
+                                : TradeRequirementNodeType.Furni,
+                        Amount = 1,
+                        ItemType =
+                            kind == 'c'
+                                ? null
+                                : new()
+                                {
+                                    IsWallItem = false,
+                                    TypeId = 179,
+                                    LegacyPosterId = "",
+                                },
+                    }),
+                ],
+            };
+    }
+
     // addon.20.E9 (1 of 1): the fresh defaults, both sides off, are refused.
     [Fact]
     public async Task A_custom_contract_with_both_sides_off_is_refused_as_misconfigured()
@@ -444,7 +688,14 @@ public sealed class WiredChestLabAnswersTests
         // Summary's setter is private to the chest base class.
         typeof(FurnitureWiredChestLogic)
             .GetProperty(nameof(FurnitureWiredChestLogic.Summary))!
-            .SetValue(chest, WiredChestSummarySnapshot.Empty with { Coins = coins });
+            .SetValue(
+                chest,
+                WiredChestSummarySnapshot.Empty with
+                {
+                    Coins = coins,
+                    MaxCapacity = 5000,
+                }
+            );
         _room.Harness.Fakes.Handlers[nameof(IWiredChestGrain.WithdrawAsync)] = call =>
         {
             var amount = ((WiredChestWithdrawRequest)call.Args[0]!).Amount;
@@ -464,9 +715,117 @@ public sealed class WiredChestLabAnswersTests
         };
     }
 
+    // The trade grain opens the window on a call the room does not wait for, so the user may be
+    // gone by the time the room hears of it (inferred: Habbo opens it at once).
+    [Fact]
+    [Trait("evidence", "inferred")]
+    public void A_trade_that_opens_after_its_user_left_is_cancelled()
+    {
+        OpenTransaction(playerId: 77);
+
+        _room
+            .Harness.Fakes.Log.Of(nameof(IWiredTradeGrain.CancelAsync))
+            .Select(x => x.Args[0])
+            .Should()
+            .Equal(WiredTransactionFailureType.UserCancelled);
+    }
+
+    // The lines of a real room log (official client capture 2026-12-25): the monitor's error
+    // first, then the reason, which is written every time.
+    [Fact]
+    public async Task The_room_log_names_each_transaction_failure_and_its_user()
+    {
+        _room.Enter(USER, 1, 1, name: "Ducky");
+        var player = _room.Avatars[USER].PlayerId;
+        var system = _room.Harness.Room.WiredTransactionSystem;
+
+        system.TellFailure(player, WiredTransactionFailureType.Empty);
+        await system.FailAsync(
+            player,
+            CONTRACT,
+            WiredTransactionFailureType.FundsGone,
+            notify: false,
+            Ct
+        );
+        await system.FailAsync(
+            player,
+            CONTRACT,
+            WiredTransactionFailureType.UserCancelled,
+            notify: false,
+            Ct
+        );
+        system.ReportNoContract();
+
+        _room
+            .Harness.Module<RoomWiredMonitorSystem>()
+            .GetRoomLogs()
+            .Select(x => x.Message)
+            .Should()
+            .Equal(
+                "Wired error: TRANSACTION_FAILURE. (usage=0, users=1)",
+                $"Transaction failure: EMPTY_TRANSACTION. (userId={player.Value}, userName=Ducky)",
+                $"Transaction failure: FUNDS_NO_LONGER_AVAILABLE. (userId={player.Value}, userName=Ducky)",
+                "Transaction failure: MISCONFIG_TOO_MANY_OR_NO_CONTRACTS. (userId=-1, userName=null)"
+            );
+    }
+
+    /// <summary>The room has heard that this player's window is open, a contract's or a deposit.</summary>
+    private void OpenTransaction(int playerId = 1, int? contractId = CONTRACT) =>
+        _room.Harness.Room.WiredTransactionSystem.SetProgress(
+            playerId,
+            new WiredTransactionProgressSnapshot
+            {
+                StartedAtMs = 0,
+                ContractId = contractId,
+                State = WiredTransactionStateType.AddingItems,
+                CanAccept = false,
+                Multiplier = 0,
+            }
+        );
+
+    private void AddReward(int coins)
+    {
+        var contract = _room.AddFloorItem(
+            CONTRACT,
+            5,
+            5,
+            "wired_contract_reward",
+            createLogic: (factory, ctx) => new FurnitureWiredRewardContractLogic(factory, ctx)
+        );
+
+        contract.ExtraData.UpdateSection(
+            WiredContractData.SECTION,
+            new WiredContractData
+            {
+                Contract = new()
+                {
+                    ContractId = CONTRACT,
+                    Type = WiredContractType.Reward,
+                    Definition = new()
+                    {
+                        YouGive = [],
+                        YouGet = new()
+                        {
+                            Nodes =
+                            [
+                                new()
+                                {
+                                    Type = TradeRequirementNodeType.Coin,
+                                    Amount = coins,
+                                    ItemType = null,
+                                },
+                            ],
+                        },
+                    },
+                },
+            }
+        );
+    }
+
     private async Task<WiredActionGiveCurrencyFromChest> AddGiveCurrencyAsync(
         int[] chests,
-        int mode
+        int mode,
+        int amount = 1
     )
     {
         var box = _room.AddBox<WiredActionGiveCurrencyFromChest>(BOX, 0, 0, "wf_act_give_currency");
@@ -474,7 +833,7 @@ public sealed class WiredChestLabAnswersTests
         (
             await _room.SaveAsync<UpdateActionMessage>(
                 BOX,
-                intParams: [mode, 1, 0, -20, 1, 11],
+                intParams: [mode, amount, 0, -20, 1, 11],
                 stuffIds: chests,
                 furniSources:
                 [

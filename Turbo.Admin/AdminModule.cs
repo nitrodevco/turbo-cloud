@@ -6,7 +6,6 @@ using Turbo.Admin.Api;
 using Turbo.Admin.Assets;
 using Turbo.Admin.Backups;
 using Turbo.Admin.Catalog;
-using Turbo.Admin.ClientUpdates;
 using Turbo.Admin.Commands;
 using Turbo.Admin.Configuration;
 using Turbo.Admin.Content;
@@ -44,6 +43,8 @@ public sealed class AdminModule : IHostPluginModule
 
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<AdminLinkPolicy>();
+        services.AddSingleton<AdminSetupLinks>();
+        services.AddSingleton<AdminOwners>();
         services.AddSingleton<AdminRoomQueries>();
         services.AddSingleton<AdminRoomVisits>();
         services.AddSingleton<AdminRoomBots>();
@@ -65,6 +66,7 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<AdminCatalogQueries>();
         services.AddSingleton<AdminCatalogBuilder>();
         services.AddSingleton<AdminCatalogAudit>();
+        services.AddSingleton<AdminCatalogImport>();
         services.AddSingleton<AdminJobs>();
         services.AddSingleton<AdminDatabaseBackups>();
         services.AddHostedService(sp => sp.GetRequiredService<AdminDatabaseBackups>());
@@ -79,6 +81,7 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<AdminPetEditor>();
         services.AddSingleton<AdminCurrencyEditor>();
         services.AddSingleton<AdminRecyclerEditor>();
+        services.AddSingleton<AdminCurrencyNames>();
         services.AddSingleton<AdminQuestEditor>();
         services.AddSingleton<AdminPollEditor>();
         services.AddSingleton<IContentSection, CurrencyContentSection>();
@@ -100,11 +103,6 @@ public sealed class AdminModule : IHostPluginModule
             http.Timeout = TimeSpan.FromSeconds(30)
         );
         services.AddSingleton<ClientWindows>();
-        services.Configure<ClientUpdateConfig>(
-            builder.Configuration.GetSection(ClientUpdateConfig.SECTION_NAME)
-        );
-        services.AddHttpClient(ClientUpdateService.HTTP_CLIENT);
-        services.AddSingleton<ClientUpdateService>();
         services.AddSingleton<AdminBrokenAssets>();
         services.AddSingleton<BrokenAssetReportQueue>();
         services.AddHostedService(sp => sp.GetRequiredService<BrokenAssetReportQueue>());

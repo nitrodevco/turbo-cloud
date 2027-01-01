@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -55,16 +56,16 @@ public sealed partial class RoomWiredSystem
     /// <summary>
     /// Who may see a line, when the stack of a Says Keyword it fires holds "Set Speech
     /// Visibility"; null when nothing narrows it. Asked like <see cref="WouldPassAsync"/>, before
-    /// the line goes out. Several of them: whoever one of them lets see it, with the first one's
-    /// colour (inference).
+    /// the line goes out. Several of them: whoever one of them lets see it, with the colour of one
+    /// drawn for each line, be it one that lets nobody see it (official client capture 2026-12-23).
     /// </summary>
     internal async Task<WiredSpeechVisibility?> GetSpeechVisibilityAsync(
         RoomEvent evt,
         CancellationToken ct
     )
     {
-        HashSet<PlayerId>? audience = null;
-        var color = 0;
+        var audience = new HashSet<PlayerId>();
+        var colors = new List<int>();
 
         foreach (
             var stack in _stacksById
@@ -78,15 +79,14 @@ public sealed partial class RoomWiredSystem
 
             foreach (var action in stack.Actions.OfType<WiredActionSetSpeechVisibility>().ToList())
             {
-                if (audience is null)
-                    color = action.Color;
-
-                audience ??= [];
+                colors.Add(action.Color);
                 audience.UnionWith(action.GetAudience(ctx).Select(x => x.PlayerId));
             }
         }
 
-        return audience is null ? null : new WiredSpeechVisibility(audience, color);
+        return colors.Count == 0
+            ? null
+            : new WiredSpeechVisibility(audience, colors[Random.Shared.Next(colors.Count)]);
     }
 
     /// <summary>The answer, and the throwaway context it was found with when there is a stack.</summary>

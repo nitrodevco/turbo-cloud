@@ -70,6 +70,11 @@ public sealed class WiredLevelUpParamsTests
     [InlineData(new[] { 0, 1, 100, 50, 50 }, new[] { 0, 1, 100, 50, 0 })]
     [InlineData(new[] { 0, 2, 100, 0, 1 }, new[] { 0, 2, 100, 1, 2 })]
     [InlineData(new[] { 512, 1, 100, 50 }, new[] { 512, 1, 100, 50, 0 })]
+    // qlab-ctx29 a5 (official client capture 2026-12-21): a step of 0 stored as 1, 200000 as
+    // 100000, and a mask of 65535 kept.
+    [InlineData(new[] { 0, 1, 0, 50, 50 }, new[] { 0, 1, 1, 50, 0 })]
+    [InlineData(new[] { 0, 1, 200000, 50, 50 }, new[] { 0, 1, 100000, 50, 0 })]
+    [InlineData(new[] { 65535, 1, 100, 50, 50 }, new[] { 65535, 1, 100, 50, 0 })]
     public async Task Saves_are_stored_as_habbo_stores_them(int[] sent, int[] stored)
     {
         (await _room.SaveAsync<UpdateAddonMessage>(BOX, intParams: sent)).Should().BeTrue();
@@ -93,6 +98,23 @@ public sealed class WiredLevelUpParamsTests
             .BeTrue();
 
         _box.GetSnapshot().StringParam.Should().Be(stored);
+    }
+
+    /// <summary>qlab-ctx29 a5: a table sent with linear mode opened as no table.</summary>
+    [Fact]
+    public async Task A_table_outside_manual_mode_is_not_kept()
+    {
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                BOX,
+                intParams: [0, 1, 100, 50, 50],
+                stringParam: "1=10\n2=20"
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _box.GetSnapshot().StringParam.Should().BeEmpty();
     }
 
     // Wired matrix addon.1001.R1 (wlab4): lvlup [255,1,10,5,0] on room variable "lv", read with a

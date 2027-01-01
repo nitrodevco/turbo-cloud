@@ -1,0 +1,10 @@
+[Unit]
+Description=Turbo: looks for something new in the hotel's repositories
+
+# `turbo auto at 05:00` puts one hour a day in the place of these.
+[Timer]
+OnActiveSec=5min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

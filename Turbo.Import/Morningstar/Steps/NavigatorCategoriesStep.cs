@@ -24,6 +24,10 @@ internal sealed class NavigatorCategoriesStep : IImportStep
     {
         var existing = await ctx
             .Db.NavigatorFlatCategories.AsNoTracking()
+            // Of two with one name the one a player can pick: Habbo has a hidden TRADING beside Trading.
+            .OrderByDescending(x => x.Visible)
+            .ThenBy(x => x.Automatic)
+            .ThenBy(x => x.Id)
             .Select(x => new { x.Id, x.Name })
             .ToListAsync(ct)
             .ConfigureAwait(false);

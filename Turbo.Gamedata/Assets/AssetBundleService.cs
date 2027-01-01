@@ -23,6 +23,7 @@ using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Files;
 using Turbo.Gamedata.Pets;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -58,7 +59,10 @@ internal sealed partial class AssetBundleService(
     // Habbo's are well under a kilobyte; anything this big is not an icon.
     private const long EFFECT_ICON_MAX_BYTES = 256 * 1024;
 
-    public long UploadMaxBytes => Math.Max(1L, config.Value.UploadMaxMegabytes) * 1024 * 1024;
+    public long UploadMaxBytes => UploadMaxBytesOf(config.Value);
+
+    internal static long UploadMaxBytesOf(AssetBundleConfig config) =>
+        Math.Max(1L, config.UploadMaxMegabytes) * 1024 * 1024;
 
     public async Task<AssetOverview> GetOverviewAsync(CancellationToken ct)
     {
@@ -204,7 +208,7 @@ internal sealed partial class AssetBundleService(
         CancellationToken ct
     )
     {
-        if (!store.IsValidName(name))
+        if (!store.IsValidName(kind, name))
             return null;
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -263,7 +267,7 @@ internal sealed partial class AssetBundleService(
         CancellationToken ct
     )
     {
-        if (!store.IsValidName(name))
+        if (!store.IsValidName(kind, name))
             return null;
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -337,7 +341,7 @@ internal sealed partial class AssetBundleService(
         CancellationToken ct
     )
     {
-        if (!store.IsValidName(name))
+        if (!store.IsValidName(kind, name))
             return false;
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -519,7 +523,7 @@ internal sealed partial class AssetBundleService(
     }
 
     /// <summary>Writes the bundle and keeps its row as an upload.</summary>
-    private async Task<AssetBundleSnapshot> KeepAsync(
+    internal async Task<AssetBundleSnapshot> KeepAsync(
         AssetBundleKind kind,
         string name,
         byte[] bundle,

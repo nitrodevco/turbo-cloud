@@ -14,6 +14,7 @@ using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Furniture;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
@@ -43,24 +44,6 @@ internal sealed class GamedataHistoryService(
 ) : IGamedataHistoryService
 {
     private readonly GamedataConfig _config = config.Value;
-
-    public Task<ImmutableArray<GamedataChangeSetSnapshot>> ListAsync(
-        int page,
-        CancellationToken ct
-    ) => ListAsync(page, [], ct);
-
-    public async Task<ImmutableArray<GamedataChangeSetSnapshot>> ListAsync(
-        int page,
-        IReadOnlyCollection<GamedataRecordType> recordTypes,
-        CancellationToken ct
-    )
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        return await SetsAsync(Of(dbCtx, recordTypes), page, ct).ConfigureAwait(false);
-    }
 
     public async Task<GamedataHistoryPage> PageAsync(
         int page,
@@ -456,7 +439,7 @@ internal sealed class GamedataHistoryService(
             if (!FurnitureFields.ByKey.TryGetValue(key, out var field))
                 continue;
 
-            if (!FurnitureField.Same(field.Read(definition), field.Normalize(after[key])))
+            if (!field.Holds(definition, after[key]))
             {
                 skipped.Add($"{change.Label}: {key} has changed again since.");
 

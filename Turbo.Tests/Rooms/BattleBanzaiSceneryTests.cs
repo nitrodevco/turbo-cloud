@@ -17,8 +17,9 @@ namespace Turbo.Tests.Rooms;
 
 /// <summary>
 /// The two Banzai furni that are not the game itself: the pyramid, a gate that opens and closes
-/// on a timer of its own and never by a use, and the sphere, which shows whether the room's game
-/// runs (1), is held by its counter (3) or is not on (0). Both were plain furniture before.
+/// on a timer of its own and never by a use, and the sphere, which shows the room's game: started,
+/// held, who leads it and who won it (official client captures 2026-12-25, qlab-ctx45 to ctx47).
+/// Both were plain furniture before.
 /// </summary>
 public sealed class BattleBanzaiSceneryTests
 {
@@ -202,18 +203,48 @@ public sealed class BattleBanzaiSceneryTests
         sphere.GetState().Should().Be(2, "the game goes on, it does not start again");
 
         await counter.OnUseAsync(Owner, 0, Ct);
-        sphere.GetState().Should().Be(3, "held a second time");
-
-        await counter.OnUseAsync(Owner, 0, Ct);
-        sphere.GetState().Should().Be(2);
-
         await counter.OnUseAsync(Owner, 2, Ct);
-        sphere.GetState().Should().Be(0, "the game is over");
+        sphere.GetState().Should().Be(0, "the game is over and nobody scored");
 
-        SphereUpdates().Should().Equal("1", "3", "2", "3", "2", "0");
+        // Each at once: no beat of the room's has passed.
+        SphereUpdates().Should().Equal("1", "3", "2", "3", "0");
 
         await Game.StartGameAsync(Ct);
         sphere.GetState().Should().Be(1, "a new game starts the sphere anew");
+    }
+
+    [Fact]
+    public async Task The_sphere_shows_who_leads_and_who_won()
+    {
+        var sphere = AddSphere();
+        var counter = AddCounter();
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+        await Game.SetScoreAsync(GameTeamType.Red, 5, Ct);
+        sphere.GetState().Should().Be(10, "red leads");
+
+        await Game.SetScoreAsync(GameTeamType.Blue, 5, Ct);
+        sphere.GetState().Should().Be(10, "red had five points first");
+
+        await Game.SetScoreAsync(GameTeamType.Blue, 10, Ct);
+        sphere.GetState().Should().Be(12, "blue leads");
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+        sphere.GetState().Should().Be(3);
+
+        await counter.OnUseAsync(Owner, 0, Ct);
+        sphere.GetState().Should().Be(12, "a held game goes on with its leader");
+
+        await counter.ControlAsync(WiredClockControlType.Stop, Ct);
+        sphere.GetState().Should().Be(22, "blue won, though the game was stopped");
+
+        // As the room does for one just placed.
+        await ((IRoomObjectLogic)sphere).OnAttachAsync(Ct);
+        sphere.GetState().Should().Be(22, "one placed after the game shows who won it");
+
+        await counter.ControlAsync(WiredClockControlType.Start, Ct);
+        sphere.GetState().Should().Be(1, "a new game has no leader");
+        SphereUpdates().Should().Equal("1", "10", "12", "3", "12", "22", "1");
     }
 
     [Fact]
@@ -295,10 +326,9 @@ public sealed class BattleBanzaiSceneryTests
     private List<string> SphereUpdates() =>
         [
             .. _room
-                .Harness.Fakes.SentToRoom<ObjectsDataUpdateMessageComposer>()
-                .SelectMany(x => x.StuffDatas)
-                .Where(x => (int)x.Item1 == SPHERE)
-                .Select(x => ((LegacyStuffSnapshot)x.Item2).Data),
+                .Harness.Fakes.SentToRoom<ObjectDataUpdateMessageComposer>()
+                .Where(x => (int)x.ObjectId == SPHERE)
+                .Select(x => ((LegacyStuffSnapshot)x.StuffData).Data),
         ];
 
     /// <summary>The room's time goes on, its timers run every 250 ms as it does.</summary>

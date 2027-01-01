@@ -4,7 +4,7 @@ using Turbo.Rooms.Grains;
 
 namespace Turbo.Rooms.Wired.Variables.User;
 
-/// <summary>When the player's open contract transaction opened.</summary>
+/// <summary>When the player's open trade with wired opened.</summary>
 public sealed class UserTransactionStartTimeVariable(RoomGrain roomGrain)
     : UserTransactionVariable(roomGrain)
 {

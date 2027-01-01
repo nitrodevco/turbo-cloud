@@ -26,10 +26,11 @@ namespace Turbo.Catalog.Vault;
 /// <summary>
 /// The earnings vault (<see cref="IIncomeRewardService"/>): the rows of every registered source
 /// and the earnings paid into the vault itself (<c>player_income_rewards</c>), and a claim paid
-/// out by the sources of its category and from the vault's own rows into the purse.
+/// out by the sources of its category and from the vault's own rows into the purse. A source may
+/// be a plugin's, so one that fails is logged and keeps nobody from their other earnings.
 /// </summary>
 public sealed class IncomeRewardService(
-    IEnumerable<IIncomeRewardSource> sources,
+    IIncomeRewardSourceRegistry registry,
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IGrainFactory grainFactory,
     TimeProvider time,
@@ -37,8 +38,6 @@ public sealed class IncomeRewardService(
     ILogger<IncomeRewardService> logger
 ) : IIncomeRewardService
 {
-    private readonly ImmutableArray<IIncomeRewardSource> _sources = [.. sources];
-
     /// <summary>The players a status is about to be pushed to.</summary>
     private readonly ConcurrentDictionary<PlayerId, byte> _statusPushes = new();
 
@@ -49,8 +48,23 @@ public sealed class IncomeRewardService(
     {
         var rewards = new List<IncomeRewardSnapshot>();
 
-        foreach (var source in _sources)
-            rewards.AddRange(await source.GetRewardsAsync(player, ct).ConfigureAwait(false));
+        foreach (var source in registry.Sources)
+        {
+            try
+            {
+                rewards.AddRange(await source.GetRewardsAsync(player, ct).ConfigureAwait(false));
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogError(
+                    ex,
+                    "Income reward source {Source} failed to list the earnings of player {PlayerId}",
+                    source.GetType().Name,
+                    player.Value
+                );
+            }
+        }
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = dbCtx.ConfigureAwait(false);
@@ -83,8 +97,8 @@ public sealed class IncomeRewardService(
         CancellationToken ct
     )
     {
-        var claiming = _sources
-            .Where(x => category == VaultRewardCategoryType.All || x.Category == category)
+        var claiming = registry
+            .Sources.Where(x => category == VaultRewardCategoryType.All || x.Category == category)
             .ToList();
 
         var (held, claimed) = await ClaimHeldAsync(player, category, ct).ConfigureAwait(false);
@@ -95,7 +109,24 @@ public sealed class IncomeRewardService(
             return category == VaultRewardCategoryType.All;
 
         foreach (var source in claiming)
-            claimed &= await source.ClaimAsync(player, ct).ConfigureAwait(false);
+        {
+            try
+            {
+                claimed &= await source.ClaimAsync(player, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                claimed = false;
+
+                logger.LogError(
+                    ex,
+                    "Income reward source {Source} failed to pay the earnings of player {PlayerId}",
+                    source.GetType().Name,
+                    player.Value
+                );
+            }
+        }
 
         return claimed;
     }
@@ -109,17 +140,61 @@ public sealed class IncomeRewardService(
         CancellationToken ct
     )
     {
+        var (held, isNew) = await HoldAsync(player, category, type, amount, reference, ct)
+            .ConfigureAwait(false);
+
+        if (!isNew)
+            return held;
+
+        // Flash's VaultController.onIncomeRewardNotificationMessageEvent (catalog/vault/
+        // VaultController.as:139): "notification.earning.new" and the purse's dot.
+        await grainFactory
+            .TrySendComposerToPlayerAsync(
+                player,
+                new IncomeRewardNotificationMessageComposer { RewardCategory = category },
+                ct
+            )
+            .ConfigureAwait(false);
+
+        PushStatusSoon(player);
+
+        return true;
+    }
+
+    public async Task<bool> DepositQuietlyAsync(
+        PlayerId player,
+        VaultRewardCategoryType category,
+        VaultRewardType type,
+        int amount,
+        string reference,
+        CancellationToken ct
+    ) =>
+        (await HoldAsync(player, category, type, amount, reference, ct).ConfigureAwait(false)).Held;
+
+    /// <summary>
+    /// Whether the vault holds the earning, and whether it does since this call: a payer's retry
+    /// finds it there and tells nobody again.
+    /// </summary>
+    private async Task<(bool Held, bool IsNew)> HoldAsync(
+        PlayerId player,
+        VaultRewardCategoryType category,
+        VaultRewardType type,
+        int amount,
+        string reference,
+        CancellationToken ct
+    )
+    {
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(reference.Length, 128);
 
         if (amount <= 0 || CurrencyOf(type) is null || category == VaultRewardCategoryType.All)
-            return false;
+            return (false, false);
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = dbCtx.ConfigureAwait(false);
 
         if (await HeldAsync(dbCtx, player, reference, ct).ConfigureAwait(false))
-            return true;
+            return (true, false);
 
         dbCtx.PlayerIncomeRewards.Add(
             new PlayerIncomeRewardEntity
@@ -143,24 +218,12 @@ public sealed class IncomeRewardService(
 
             // Another payer's retry deposited it first.
             if (await HeldAsync(check, player, reference, ct).ConfigureAwait(false))
-                return true;
+                return (true, false);
 
             throw;
         }
 
-        // Flash's VaultController.onIncomeRewardNotificationMessageEvent (catalog/vault/
-        // VaultController.as:139): "notification.earning.new" and the purse's dot.
-        await grainFactory
-            .TrySendComposerToPlayerAsync(
-                player,
-                new IncomeRewardNotificationMessageComposer { RewardCategory = category },
-                ct
-            )
-            .ConfigureAwait(false);
-
-        PushStatusSoon(player);
-
-        return true;
+        return (true, true);
     }
 
     /// <summary>

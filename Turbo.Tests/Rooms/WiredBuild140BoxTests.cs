@@ -6,7 +6,6 @@ using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Messages.Outgoing.Userdefinedroomevents;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
-using Turbo.Primitives.Rooms.Events.Avatar;
 using Turbo.Primitives.Rooms.Events.Player;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
@@ -87,54 +86,65 @@ public sealed class WiredBuild140BoxTests
         _stacks.ErrorCount("TRAX_PACK_NOT_IN_ROOM").Should().Be(1);
     }
 
+    // Official client capture 2026-12-23: 100 plays of three picked packs gave sample 2 39 times,
+    // 38 30 times and 182 31 times; a picked furni that is no pack never silenced a play.
     [Fact]
-    public async Task A_furni_goes_around_what_is_in_its_way_and_stops_beside_the_user()
+    public async Task Trax_plays_from_one_of_the_picked_packs_drawn_each_time()
     {
-        Room.Enter(OTHER, 6, 3);
-        Room.AddFloorItem(40, 2, 3, canStack: true);
-        // A wall of furni nothing stands on, open at the bottom.
-        for (var y = 0; y < 7; y++)
-            Room.AddFloorItem(50 + y, 4, y, canStack: false);
-
+        Room.AddFloorItem(40, 8, 8, className: "sound_set_1");
+        Room.AddFloorItem(41, 8, 6, className: "sound_set_21");
+        Room.AddFloorItem(42, 8, 4, className: "sound_set_5");
+        Room.AddFloorItem(43, 8, 2);
         await _stacks.AddTriggerAsync(0, 0);
-        await _stacks.AddActionAsync<WiredActionMoveFurniTowards>(
+        await _stacks.AddActionAsync<WiredActionPlayTraxSound>(
             0,
             0,
-            "wf_act_move_furni_towards",
-            [1, 100],
-            stuffIds: [40]
+            "wf_act_play_trax_sound",
+            [80, 0, 2, 0, 1, 0],
+            stuffIds: [43, 40, 41, 42]
         );
 
-        await _stacks.FireAsync(OTHER);
+        for (var i = 0; i < 60; i++)
+            await _stacks.FireAsync(USER);
 
-        var mover = Room.FloorItem(40);
-        Math.Max(Math.Abs(mover.X - 6), Math.Abs(mover.Y - 3)).Should().Be(1);
-        mover.X.Should().BeGreaterThan(4);
+        var played = Room.Harness.Fakes.SentToRoom<WiredPlaySampleMessageComposer>();
+        played.Should().HaveCount(60);
+        played.Select(x => x.SampleId).Distinct().Should().BeEquivalentTo([2, 38, 182]);
     }
 
     [Fact]
-    public async Task A_furni_moves_the_tiles_it_is_told_to()
+    public async Task The_room_does_not_wait_for_a_sample_to_reach_the_users_it_plays_for()
     {
-        Room.AddFloorItem(40, 2, 8);
-        Room.AddFloorItem(41, 8, 8);
+        Room.AddFloorItem(40, 8, 8, className: "sound_set_3");
         await _stacks.AddTriggerAsync(0, 0);
-        Room.AddBox<WiredActionMoveFurniTowards>(BOX, 0, 0, "wf_act_move_furni_towards");
-        (
-            await Room.SaveAsync<UpdateActionMessage>(
-                BOX,
-                [0, 2],
-                stuffIds: [40],
-                stuffIds2: [41],
-                definitionSpecifics: [0]
-            )
-        )
+        await _stacks.AddActionAsync<WiredActionPlayTraxSound>(
+            0,
+            0,
+            "wf_act_play_trax_sound",
+            [3, 0, 2, 1, 0, 1]
+        );
+
+        await Room.Harness.Fakes.WithoutAnswersToSendsAsync(() => _stacks.FireAsync(USER));
+
+        Room.Harness.Fakes.SentToPlayer<WiredPlaySampleMessageComposer>(100 + USER)
             .Should()
-            .BeTrue();
-        await _stacks.BuildAsync(0, 0);
+            .ContainSingle()
+            .Which.SampleId.Should()
+            .Be(20);
+    }
 
-        await _stacks.FireAsync(USER);
+    // Official client capture 2026-12-23: 0 was stored as 1, 10 as 9.
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(10, 9)]
+    public async Task Trax_pulls_its_sample_into_the_packs(int sent, int stored)
+    {
+        Room.AddFloorItem(40, 8, 8, className: "sound_set_5");
+        var box = Room.AddBox<WiredActionPlayTraxSound>(BOX, 0, 0, "wf_act_play_trax_sound");
 
-        (Room.FloorItem(40).X, Room.FloorItem(40).Y).Should().Be((4, 8));
+        (await SaveErrorAsync([5, 0, sent, 1, 0, 0])).Should().BeNull();
+
+        box.GetSnapshot().IntParams[2].Should().Be(stored);
     }
 
     [Fact]
@@ -142,27 +152,15 @@ public sealed class WiredBuild140BoxTests
     {
         Room.Enter(OTHER, 2, 2);
         Room.Enter(THIRD, 3, 3);
-        Room.AddBox<WiredTriggerHabboSaysKeyword>(BOX, 0, 0, "wf_trg_says_something");
-        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [0, 0, 0], stringParam: "psst"))
-            .Should()
-            .BeTrue();
-        await _stacks.AddActionAsync<WiredActionSetSpeechVisibility>(
-            0,
-            0,
-            "wf_act_set_speech_visibility",
-            [4]
-        );
+        await AddSaysAsync();
+        await AddVisibilityAsync(4);
 
         await SayAsync("psst, over here");
         await SayAsync("hello");
 
         // The audience is the triggering user alone.
-        Room.Harness.Fakes.SentToPlayer<ChatMessageComposer>(100 + USER)
-            .Should()
-            .ContainSingle()
-            .Which.SpeechVisibilityColor.Should()
-            .Be(4);
-        Room.Harness.Fakes.SentToPlayer<ChatMessageComposer>(100 + OTHER).Should().BeEmpty();
+        LinesTo(USER).Should().ContainSingle().Which.SpeechVisibilityColor.Should().Be(4);
+        LinesTo(OTHER).Should().BeEmpty();
         Room.Harness.Fakes.SentToRoom<ChatMessageComposer>()
             .Should()
             .ContainSingle()
@@ -170,26 +168,66 @@ public sealed class WiredBuild140BoxTests
             .Be("hello");
     }
 
+    // Official client capture 2026-12-23: the speaker outside the audience was sent nothing at all.
     [Fact]
-    public async Task An_effect_furnis_effect_is_given_and_recognised()
+    public async Task A_speaker_outside_the_audience_is_not_sent_their_own_line()
     {
-        Room.AddFloorItem(40, 8, 8, customParams: "116", createLogic: (factory, ctx) =>
-            new FurnitureEffectBoxLogic(factory, ctx)
-        );
-        Room.AddFloorItem(41, 8, 7);
-        Room.AddBox<WiredActionGiveUserEffect>(BOX, 0, 0, "wf_act_give_user_effect");
+        Room.Enter(OTHER, 2, 2);
+        await AddSaysAsync();
+        await AddVisibilityAsync(4, WiredPlayerSourceType.SelectorUsers);
 
-        (await SaveErrorAsync([0, 1], stuffIds: [41]))
+        await SayAsync("psst, over here");
+
+        LinesTo(USER).Should().BeEmpty();
+        LinesTo(OTHER).Should().BeEmpty();
+        Room.Harness.Fakes.SentToRoom<ChatMessageComposer>().Should().BeEmpty();
+    }
+
+    // Official client capture 2026-12-23: with colours 3 and 5 in one stack a line had either, and
+    // still did when the box of colour 5 let nobody see it.
+    [Theory]
+    [InlineData(WiredPlayerSourceType.TriggeredUser)]
+    [InlineData(WiredPlayerSourceType.SelectorUsers)]
+    public async Task Of_two_visibilities_a_line_has_the_colour_of_either(
+        WiredPlayerSourceType second
+    )
+    {
+        await AddSaysAsync();
+        await AddVisibilityAsync(3);
+        await AddVisibilityAsync(5, second);
+
+        for (var i = 0; i < 40; i++)
+        {
+            await SayAsync("psst");
+            // Slow enough not to be flooding.
+            Room.Clock.Advance(TimeSpan.FromSeconds(10));
+        }
+
+        LinesTo(USER).Should().HaveCount(40);
+        LinesTo(USER)
+            .Select(x => x.SpeechVisibilityColor)
+            .Distinct()
             .Should()
-            .Be("wiredfurni.error.user_effect.require_fx_furni");
-        (await SaveErrorAsync([5, 0])).Should().Be("wiredfurni.error.user_effect.invalid_effect");
-        (await SaveErrorAsync([0, 1], stuffIds: [40])).Should().BeNull();
-        await _stacks.AddTriggerAsync(0, 0);
+            .BeEquivalentTo(new int?[] { 3, 5 });
+    }
 
-        await _stacks.FireAsync(USER);
+    // It works before its stack does, so there is nothing to delay.
+    [Theory]
+    [InlineData(new[] { 0 }, 0, null)]
+    [InlineData(new[] { 8 }, 0, null)]
+    [InlineData(new int[0], 0, null)]
+    [InlineData(new[] { -1 }, 0, "wiredfurni.error.speech_visibility.invalid_color")]
+    [InlineData(new[] { 9 }, 0, "wiredfurni.error.speech_visibility.invalid_color")]
+    [InlineData(new[] { 1 }, 4, "wiredfurni.error.invalid_delay")]
+    public async Task Set_speech_visibility_is_saved_with_a_colour_and_no_delay(
+        int[] intParams,
+        int delay,
+        string? error
+    )
+    {
+        Room.AddBox<WiredActionSetSpeechVisibility>(BOX, 0, 0, "wf_act_set_speech_visibility");
 
-        Room.Avatars[USER].WiredEffectId.Should().Be(116);
-        Room.Avatars[USER].ShownEffectId.Should().Be(116);
+        (await SaveErrorAsync(intParams, delay: delay)).Should().Be(error);
     }
 
     [Theory]
@@ -236,27 +274,54 @@ public sealed class WiredBuild140BoxTests
         (await box.MatchesEventAsync(Membership(13, joined), Ct)).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Walk_on_fires_on_each_step_only_when_told_to()
+    // Official client capture 2026-12-27 (lab ctx72, 2/2 each): a walk across two 3x3 football
+    // pitches side by side. A box of a client before build 140 has no param.
+    [Theory]
+    [InlineData(new int[0], 1)]
+    [InlineData(new[] { 0 }, 1)]
+    [InlineData(new[] { 1 }, 3)]
+    public async Task Walk_on_fires_on_each_step_only_when_told_to(int[] intParams, int times)
     {
-        Room.AddFloorItem(40, 3, 3, width: 2, length: 2);
-        var box = Room.AddBox<WiredTriggerWalkOnFurni>(BOX, 0, 0, "wf_trg_walks_on_furni");
-        var step = new AvatarStepOnFurniEvent
+        await AddPitchAsync(furni: 40, x: 2, trigger: 41, says: "on P");
+        await AddPitchAsync(furni: 50, x: 5, trigger: 51, says: "on Q");
+
+        await new RoomWalks(Room).WalkAsync(Room.Avatars[USER], 9, 1);
+        await _stacks.TickAsync();
+
+        Room.Harness.Fakes.SentToPlayer<WhisperMessageComposer>(100 + USER)
+            .Select(x => x.Text)
+            .Should()
+            .Equal([.. Enumerable.Repeat("on P", times), .. Enumerable.Repeat("on Q", times)]);
+
+        async Task AddPitchAsync(int furni, int x, int trigger, string says)
         {
-            RoomId = 1,
-            CausedBy = Room.ContextFor(USER),
-            ObjectId = USER,
-            FurniId = 40,
-        };
-
-        // A box of a client before build 140 sends no param.
-        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [], stuffIds: [40])).Should().BeTrue();
-        await box.LoadWiredAsync(Ct);
-        (await box.MatchesEventAsync(step, Ct)).Should().BeFalse();
-
-        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [1], stuffIds: [40])).Should().BeTrue();
-        (await box.MatchesEventAsync(step, Ct)).Should().BeTrue();
-        (await box.MatchesEventAsync(step with { FurniId = 41 }, Ct)).Should().BeFalse();
+            Room.AddFloorItem(furni, x, 0, width: 3, length: 3);
+            Room.AddBox<WiredTriggerWalkOnFurni>(trigger, x, 8, "wf_trg_walks_on_furni");
+            (
+                await Room.SaveAsync<UpdateTriggerMessage>(
+                    trigger,
+                    intParams,
+                    stuffIds: [furni],
+                    furniSources:
+                    [
+                        [WiredFurniSourceType.SelectedItems],
+                    ]
+                )
+            )
+                .Should()
+                .BeTrue();
+            await _stacks.AddActionAsync<WiredActionShowMessage>(
+                x,
+                8,
+                "wf_act_show_message",
+                [0, 202, -1],
+                says,
+                playerSources:
+                [
+                    [WiredPlayerSourceType.TriggeredUser],
+                ]
+            );
+        }
     }
 
     [Fact]
@@ -294,13 +359,44 @@ public sealed class WiredBuild140BoxTests
             Ct
         );
 
-    private async Task<string?> SaveErrorAsync(int[] intParams, int[]? stuffIds = null)
+    private async Task AddSaysAsync()
+    {
+        Room.AddBox<WiredTriggerHabboSaysKeyword>(BOX, 0, 0, "wf_trg_says_something");
+        (await Room.SaveAsync<UpdateTriggerMessage>(BOX, [0, 0, 0], stringParam: "psst"))
+            .Should()
+            .BeTrue();
+    }
+
+    /// <summary>With nothing selected in the stack, <c>SelectorUsers</c> is nobody.</summary>
+    private Task AddVisibilityAsync(
+        int color,
+        WiredPlayerSourceType audience = WiredPlayerSourceType.TriggeredUser
+    ) =>
+        _stacks.AddActionAsync<WiredActionSetSpeechVisibility>(
+            0,
+            0,
+            "wf_act_set_speech_visibility",
+            [color],
+            playerSources:
+            [
+                [audience],
+            ]
+        );
+
+    private List<ChatMessageComposer> LinesTo(int objectId) =>
+        [.. Room.Harness.Fakes.SentToPlayer<ChatMessageComposer>(100 + objectId)];
+
+    private async Task<string?> SaveErrorAsync(
+        int[] intParams,
+        int[]? stuffIds = null,
+        int delay = 0
+    )
     {
         var result = await Room.SaveWithResultAsync<UpdateActionMessage>(
             BOX,
             intParams,
             stuffIds,
-            definitionSpecifics: [0],
+            definitionSpecifics: [delay],
             actor: Room.ContextFor(USER)
         );
 

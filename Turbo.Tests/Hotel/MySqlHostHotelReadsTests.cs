@@ -61,17 +61,20 @@ public sealed class MySqlHostHotelReadsTests(MySqlHostHotelReadsTests.Database d
                 new Dictionary<PlayerId, string> { [new(1)] = "Alice", [new(3)] = "Bob" }
             );
 
+        // "By name" is all the API promises: where punctuation sorts is the database's collation's
+        // to say (MariaDB's puts _ after the letters, MySQL 8's before), so these are letters only.
         (await players.SearchAsync("AL", 10, Ct))
             .Select(x => x.Name)
             .Should()
-            .Equal("al_x", "alfred", "Alice", "alxy");
+            .Equal("alfred", "Alice", "alxy");
         (await players.SearchAsync("al", 2, Ct))
             .Select(x => x.Name)
             .Should()
-            .Equal("al_x", "alfred");
-        (await players.SearchAsync("al", 500, Ct)).Should().HaveCount(4);
-        // A LIKE wildcard in what is typed is a character of the name, not a pattern.
-        (await players.SearchAsync("al_", 10, Ct)).Select(x => x.Name).Should().Equal("al_x");
+            .Equal("alfred", "Alice");
+        (await players.SearchAsync("al", 500, Ct)).Should().HaveCount(3);
+        // A LIKE wildcard in what is typed is a character of the name, not a pattern: as one, this
+        // would find Bob too.
+        (await players.SearchAsync("bo_", 10, Ct)).Select(x => x.Name).Should().Equal("bo_x");
         (await players.SearchAsync("%", 10, Ct)).Should().BeEmpty();
     }
 
@@ -216,11 +219,9 @@ public sealed class MySqlHostHotelReadsTests(MySqlHostHotelReadsTests.Database d
             Player(db, 2, "alfred", respects: 9);
             Player(db, 3, "Bob", respects: 7);
             Player(db, 4, "alxy", respects: -1);
-            Player(db, 5, "al_x", respects: 0);
+            Player(db, 5, "bo_x", respects: 0);
             Player(db, 6, "System", respects: 100, system: true);
 
-            // A hotel has no currencies until staff add them or install a pack: credits 1,
-            // duckets 2, diamonds 3.
             db.CurrencyTypes.AddRange(
                 Currency(1, "credits", CurrencyType.Credits, null),
                 Currency(2, "duckets", CurrencyType.ActivityPoints, 0),

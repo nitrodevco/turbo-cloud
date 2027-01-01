@@ -14,6 +14,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Extensions;
 using Turbo.Database.Movements;
+using Turbo.Furniture.Custody;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Marketplace;
 using Turbo.Primitives.Furniture.Enums;
@@ -54,6 +55,7 @@ public sealed class MarketplaceService(
     IInventoryFurnitureLoader furnitureLoader,
     TimeProvider time,
     IAssetMovementRecorder movements,
+    IFurnitureCustody custody,
     ILogger<MarketplaceService> logger
 ) : IMarketplaceService
 {
@@ -634,46 +636,57 @@ public sealed class MarketplaceService(
                 }
             );
 
-        if (
-            debits.Count > 0
-            && !(
-                await grainFactory
-                    .GetPlayerWalletGrain(player)
-                    .TryDebitAsync(
-                        debits,
-                        MovementCause.New(MovementCauses.MARKET_TOKENS, player.Value),
-                        ct
-                    )
-                    .ConfigureAwait(false)
-            ).Succeeded
-        )
-            return false;
-
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var updated = await dbCtx
-            .MarketplaceTokens.Where(x => x.PlayerEntityId == player.Value)
-            .ExecuteUpdateAsync(
-                u => u.SetProperty(x => x.Tokens, x => x.Tokens + _config.TokenBatchSize),
-                CancellationToken.None
+        var purchase = await grainFactory
+            .BuyAsync(
+                player,
+                debits,
+                MovementCause.New(MovementCauses.MARKET_TOKENS, player.Value),
+                cause => AddTokensAsync(player, cause, ct),
+                logger,
+                ct
             )
             .ConfigureAwait(false);
 
-        if (updated == 0)
-        {
-            dbCtx.MarketplaceTokens.Add(
-                new MarketplaceTokenEntity
-                {
-                    PlayerEntityId = player.Value,
-                    Tokens = _config.TokenBatchSize,
-                }
-            );
-            await dbCtx.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
-        }
-
-        return true;
+        return purchase.IsBought;
     }
+
+    private async Task<string?> AddTokensAsync(
+        PlayerId player,
+        MovementCause cause,
+        CancellationToken ct
+    ) =>
+        await dbCtxFactory
+            .InTransactionAsync(
+                async dbCtx =>
+                {
+                    var updated = await dbCtx
+                        .MarketplaceTokens.Where(x => x.PlayerEntityId == player.Value)
+                        .ExecuteUpdateAsync(
+                            u =>
+                                u.SetProperty(
+                                    x => x.Tokens,
+                                    x => x.Tokens + _config.TokenBatchSize
+                                ),
+                            ct
+                        )
+                        .ConfigureAwait(false);
+
+                    if (updated == 0)
+                        dbCtx.MarketplaceTokens.Add(
+                            new MarketplaceTokenEntity
+                            {
+                                PlayerEntityId = player.Value,
+                                Tokens = _config.TokenBatchSize,
+                            }
+                        );
+
+                    dbCtx.HandOverPaid(cause);
+
+                    return UnitOfWork.Commit(cause.OperationId);
+                },
+                ct
+            )
+            .ConfigureAwait(false);
 
     public async Task<bool> CancelOfferAsync(PlayerId player, int offerId, CancellationToken ct)
     {
@@ -801,9 +814,10 @@ public sealed class MarketplaceService(
     }
 
     /// <summary>
-    /// The buyer pays, then claims the row with one conditional update: open, and unexpired for a
-    /// public offer or made to the buyer for a private one, so two buyers never get one offer and
-    /// the later one is refunded. Then the item is theirs and the seller's revenue waits.
+    /// The buyer pays; then one transaction claims the row, with one conditional update (open, and
+    /// unexpired for a public offer or made to the buyer for a private one), and makes the item
+    /// theirs. So two buyers never get one offer, the later one is refunded, and an offer is never
+    /// sold without its item. The seller's revenue then waits.
     /// </summary>
     private async Task<Purchase> PurchaseAsync(
         PlayerId buyer,
@@ -812,74 +826,45 @@ public sealed class MarketplaceService(
         CancellationToken ct
     )
     {
-        var offerId = row.Id;
-        var debit = new WalletDebitRequest
+        if (definitions.TryGetDefinition(row.FurnitureDefinitionEntityId) is null)
         {
-            CurrencyKind = CurrencyKind.Credits,
-            Amount = row.Price,
-        };
-        var cause = MovementCause.New(MovementCauses.MARKET_BUY, buyer.Value, offerId);
-        var paid = await grainFactory
-            .GetPlayerWalletGrain(buyer)
-            .TryDebitAsync([debit], cause, ct)
-            .ConfigureAwait(false);
-
-        if (!paid.Succeeded)
-            return Purchase.CouldNotPay;
-
-        var revenue = Revenue(row.Price);
-
-        // The claim, with what it moves after the price (seq 0): the item off its offer (seq 1),
-        // the price onto it (seq 2) and the fee off it (seq 3), so it holds the seller's revenue
-        // until redeemed.
-        var claimed = await dbCtxFactory
-            .InTransactionAsync(
-                async claimCtx =>
-                {
-                    var count = await claimCtx
-                        .MarketplaceOffers.Where(x =>
-                            x.Id == offerId
-                            && x.State == MarketplaceOfferEntity.STATE_OPEN
-                            && (
-                                (x.RecipientPlayerEntityId == null && x.ExpiresAt > now)
-                                || x.RecipientPlayerEntityId == buyer.Value
-                            )
-                        )
-                        .ExecuteUpdateAsync(
-                            u =>
-                                u.SetProperty(x => x.State, MarketplaceOfferEntity.STATE_SOLD)
-                                    .SetProperty(x => x.BuyerPlayerEntityId, buyer.Value)
-                                    .SetProperty(x => x.SoldAt, now)
-                                    .SetProperty(x => x.Revenue, revenue),
-                            CancellationToken.None
-                        )
-                        .ConfigureAwait(false);
-
-                    if (count == 0)
-                        return UnitOfWork.Rollback(false);
-
-                    movements.Record(
-                        claimCtx,
-                        Claimed(cause.StartingAt(1), row, row.Price, revenue, now)
-                    );
-
-                    return UnitOfWork.Commit(true);
-                },
-                CancellationToken.None
-            )
-            .ConfigureAwait(false);
-
-        if (!claimed)
-        {
-            await grainFactory
-                .RefundAsync(buyer, [debit], cause, logger, $"marketplace offer {offerId}")
-                .ConfigureAwait(false);
+            logger.LogError(
+                "Marketplace offer {OfferId} cannot be sold to player {PlayerId}: definition {DefinitionId} is missing",
+                row.Id,
+                buyer.Value,
+                row.FurnitureDefinitionEntityId
+            );
 
             return Purchase.Lost;
         }
 
-        // The price and the claim took seqs 0 to 3.
-        await GiveItemAsync(buyer, row, cause.StartingAt(4)).ConfigureAwait(false);
+        var purchase = await grainFactory
+            .BuyAsync(
+                buyer,
+                [
+                    new WalletDebitRequest
+                    {
+                        CurrencyKind = CurrencyKind.Credits,
+                        Amount = row.Price,
+                    },
+                ],
+                MovementCause.New(MovementCauses.MARKET_BUY, buyer.Value, row.Id),
+                cause => ClaimAsync(buyer, row, now, cause, ct),
+                logger,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        if (!purchase.Debit.Succeeded)
+            return Purchase.CouldNotPay;
+
+        if (!purchase.IsBought)
+            return Purchase.Lost;
+
+        if (purchase.Goods is { } bought)
+            await grainFactory
+                .ListBoughtFurnitureAsync(buyer, bought.Id, logger)
+                .ConfigureAwait(false);
 
         // The seller's revenue now waits in the earnings vault; an online seller gets Flash's
         // "notification.earning.new" (VaultController.as:139). Inference: the official client
@@ -896,6 +881,68 @@ public sealed class MarketplaceService(
             .ConfigureAwait(false);
 
         return Purchase.Bought;
+    }
+
+    /// <summary>The sale itself, in one transaction; null when the offer went to somebody else.</summary>
+    private Task<CustodyFurni?> ClaimAsync(
+        PlayerId buyer,
+        MarketplaceOfferEntity row,
+        DateTime now,
+        MovementCause cause,
+        CancellationToken ct
+    )
+    {
+        var offerId = row.Id;
+        var revenue = Revenue(row.Price);
+
+        return dbCtxFactory.InTransactionAsync(
+            async claimCtx =>
+            {
+                var count = await claimCtx
+                    .MarketplaceOffers.Where(x =>
+                        x.Id == offerId
+                        && x.State == MarketplaceOfferEntity.STATE_OPEN
+                        && (
+                            (x.RecipientPlayerEntityId == null && x.ExpiresAt > now)
+                            || x.RecipientPlayerEntityId == buyer.Value
+                        )
+                    )
+                    .ExecuteUpdateAsync(
+                        u =>
+                            u.SetProperty(x => x.State, MarketplaceOfferEntity.STATE_SOLD)
+                                .SetProperty(x => x.BuyerPlayerEntityId, buyer.Value)
+                                .SetProperty(x => x.SoldAt, now)
+                                .SetProperty(x => x.Revenue, revenue),
+                        ct
+                    )
+                    .ConfigureAwait(false);
+
+                if (count == 0)
+                    return UnitOfWork.Rollback<CustodyFurni?>(null);
+
+                // The claim moves three things after the price (seq 0): the item off its offer
+                // (seq 1), the price onto it (seq 2) and the fee off it (seq 3), so it holds the
+                // seller's revenue until redeemed. The buyer's item is seq 4.
+                var claim = Claimed(cause, row, row.Price, revenue, now);
+
+                movements.Record(claimCtx, claim);
+
+                var made = await custody
+                    .CreateInInventoryAsync(
+                        claimCtx,
+                        buyer,
+                        [new FurniToMake(row.FurnitureDefinitionEntityId, row.ExtraData)],
+                        cause.StartingAt(cause.FirstSeq + 3),
+                        ct
+                    )
+                    .ConfigureAwait(false);
+
+                claimCtx.HandOverPaid(cause);
+
+                return UnitOfWork.Commit<CustodyFurni?>(made[0]);
+            },
+            ct
+        );
     }
 
     public async Task<ImmutableArray<MarketplacePrivateOfferSnapshot>> GetPrivateOffersAsync(

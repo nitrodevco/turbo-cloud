@@ -19,6 +19,8 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
+using Turbo.Habbo;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -40,9 +42,6 @@ internal sealed class HabboReleaseService(
     ILogger<HabboReleaseService> logger
 ) : IHabboReleaseService
 {
-    private const string CLIENT_URL_VARIABLE = "flash.client.url";
-    private const string REVISION_PREFIX = "flash-assets-";
-
     // The names Habbo's /gamedata/hashes lists its files under.
     private const string FURNITURE_DATA = "furnidata";
     private const string PRODUCT_DATA = "productdata";
@@ -60,9 +59,9 @@ internal sealed class HabboReleaseService(
             .GetExternalVariablesFileAsync(domain, ct)
             .ConfigureAwait(false);
         var variables = HabboGamedataClient.ParseVariables(variablesFile);
-        var revision = RevisionOf(variables)
+        var revision = HabboGamedataClient.RevisionOf(variables)
             ?? throw new HttpRequestException(
-                $"habbo.{domain}'s external variables name no {CLIENT_URL_VARIABLE}, so its revision is unknown."
+                $"habbo.{domain}'s external variables name no {HabboGamedataClient.CLIENT_URL_VARIABLE}, so its revision is unknown."
             );
         var data = await habbo.GetFurnitureDataAsync(domain, ct).ConfigureAwait(false);
         var texts = await habbo.GetExternalTextsAsync(domain, ct).ConfigureAwait(false);
@@ -153,32 +152,39 @@ internal sealed class HabboReleaseService(
         }
     }
 
-    public async Task<HabboReleaseSnapshot?> GetLatestAsync(CancellationToken ct) =>
-        (await LatestAsync<HabboReleaseEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
+    public Task<HabboReleaseSnapshot?> GetLatestAsync(CancellationToken ct) =>
+        LatestAsync<HabboReleaseEntity, HabboReleaseSnapshot>(x => x.ToSnapshots(), ct);
 
-    public async Task<HabboTextVersionSnapshot?> GetLatestTextsAsync(CancellationToken ct) =>
-        (await LatestAsync<HabboTextVersionEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
+    public Task<HabboTextVersionSnapshot?> GetLatestTextsAsync(CancellationToken ct) =>
+        LatestAsync<HabboTextVersionEntity, HabboTextVersionSnapshot>(x => x.ToSnapshots(), ct);
 
-    public async Task<HabboProductVersionSnapshot?> GetLatestProductsAsync(CancellationToken ct) =>
-        (await LatestAsync<HabboProductVersionEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
+    public Task<HabboProductVersionSnapshot?> GetLatestProductsAsync(CancellationToken ct) =>
+        LatestAsync<HabboProductVersionEntity, HabboProductVersionSnapshot>(
+            x => x.ToSnapshots(),
+            ct
+        );
 
-    public async Task<HabboFigureVersionSnapshot?> GetLatestFiguresAsync(CancellationToken ct) =>
-        (await LatestAsync<HabboFigureVersionEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
+    public Task<HabboFigureVersionSnapshot?> GetLatestFiguresAsync(CancellationToken ct) =>
+        LatestAsync<HabboFigureVersionEntity, HabboFigureVersionSnapshot>(x => x.ToSnapshots(), ct);
 
-    public async Task<HabboVariableVersionSnapshot?> GetLatestVariablesAsync(
+    public Task<HabboVariableVersionSnapshot?> GetLatestVariablesAsync(CancellationToken ct) =>
+        LatestAsync<HabboVariableVersionEntity, HabboVariableVersionSnapshot>(
+            x => x.ToSnapshots(),
+            ct
+        );
+
+    /// <summary>The newest version, without its file: the panel's pages all ask for these.</summary>
+    private async Task<TSnapshot?> LatestAsync<T, TSnapshot>(
+        Func<IQueryable<T>, IQueryable<TSnapshot>> toSnapshots,
         CancellationToken ct
-    ) => (await LatestAsync<HabboVariableVersionEntity>(ct).ConfigureAwait(false))?.ToSnapshot();
-
-    private async Task<T?> LatestAsync<T>(CancellationToken ct)
+    )
         where T : TurboEntity, IHabboVersionEntity
+        where TSnapshot : class
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        return await dbCtx
-            .Set<T>()
-            .AsNoTracking()
-            .Latest(_config.HabboDomain)
+        return await toSnapshots(dbCtx.Set<T>().AsNoTracking().Latest(_config.HabboDomain))
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
     }
@@ -488,38 +494,6 @@ internal sealed class HabboReleaseService(
         }
 
         return (version, true);
-    }
-
-    public async Task<HabboReleaseSnapshot?> GetAsync(int id, CancellationToken ct)
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var release = await dbCtx
-            .HabboReleases.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id, ct)
-            .ConfigureAwait(false);
-
-        return release?.ToSnapshot();
-    }
-
-    /// <summary>The <c>&lt;revision&gt;</c> of <c>flash.client.url</c>'s <c>flash-assets-&lt;revision&gt;</c>.</summary>
-    internal static string? RevisionOf(IReadOnlyDictionary<string, string> variables)
-    {
-        if (!variables.TryGetValue(CLIENT_URL_VARIABLE, out var url))
-            return null;
-
-        var start = url.IndexOf(REVISION_PREFIX, StringComparison.Ordinal);
-
-        if (start < 0)
-            return null;
-
-        start += REVISION_PREFIX.Length;
-
-        var end = url.IndexOf('/', start);
-        var revision = end < 0 ? url[start..] : url[start..end];
-
-        return revision.Length > 0 ? revision : null;
     }
 
     private static int CountItems(byte[] data)

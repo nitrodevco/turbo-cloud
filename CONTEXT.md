@@ -5,6 +5,8 @@
 ## Core structure and responsibilities
 - `Turbo.Main/`
   - Host startup and wiring (`Program.cs`), configuration, lifetime, and console commands.
+- `scripts/linux/`
+  - Installing and deploying a whole hotel on a Linux server (`docs/linux-server.md`): it asks everything on the terminal, writes `appsettings.Production.json` and builds. What only the database holds goes through `Turbo.Main setup`, never through SQL of its own.
 - `Turbo.Plugins/`
   - Runtime discovery, loading, start/stop, and unload lifecycle for plugins.
 - `Turbo.PacketHandlers/`
@@ -29,8 +31,13 @@
 - Keep packet handlers focused on request/response orchestration, not persistence infrastructure wiring.
 - Keep database querying and persistence access out of packet handlers.
 - `Turbo.PacketHandlers` has no direct `Turbo.Database` project reference; the architecture check rejects reintroducing it.
+- A project references only the projects it uses. The references removed as unused are listed in
+  `scripts/architecture_policy.json` and the same check rejects them; code that comes to need one
+  removes its entry in the same change.
 - Keep grain lifecycle/state logic within grain modules; do not bypass grain boundaries with direct cross-layer shortcuts.
 - Keep plugin lifecycle operations inside `Turbo.Plugins`; do not duplicate plugin loading logic in unrelated modules.
+- A plugin's own grains (`"RequiresRestart": true`) are registered once, before `AddOrleans`, and run only while
+  the plugin does (`Turbo.Plugins/Grains`); its changed code waits for a restart (`docs/orleans.md`).
 - One web host serves every HTTP route (`WebApiHost`, `Turbo:WebApi:Url`): the panel's under
   `/api/admin`, the public API's under `/api/public`, plugins' under `/api/plugins/<key>`, the
   client's files under `/gamedata`. A project registers an `IWebApiRoutes`; it does not start a
@@ -93,18 +100,18 @@
   - inactive grains are Orleans-managed and can deactivate automatically unless explicitly marked `[KeepAlive]`.
 
 ## Grain runtime patterns
-- Every grain that does cross-grain calls or DB work must inject `ILogger<T>` and log caught exceptions. No bare `catch { }`.
+- Every grain that does cross-grain calls or DB work must inject `ILogger<IGrainInterface>` (typed on its interface) and log caught exceptions. No bare `catch { }`.
 - Independent grain calls (e.g. checking online status for N friends) must use `Task.WhenAll`, not sequential `await` in a loop.
 - Identical grain calls must not repeat inside loops — hoist before the loop.
 - DB batch operations use single `WHERE ... IN (...)` queries, not per-entity `ExecuteDeleteAsync` loops.
 - Housekeeping writes (e.g. delivered flags) follow the timer-flush pattern: queue dirty state, flush with `RegisterGrainTimer`, flush on `OnDeactivateAsync`. See `RoomPersistenceGrain` for reference.
 - Do not hardcode limits (`Take(N)`, capacity constants) in grains. They are options on the module's config class, read by the grain through `IOptions<TConfig>`; handlers do not pass them in. Numbers a client chose are clamped to those limits in the grain.
-- A config option carries the hotel default it ships with and a summary; `required` is only for an option with no sensible default (`CryptoConfig`'s key pair). Nothing reads an option by key name from `IConfiguration`, except the settings layer (`Turbo.Main/Settings`, `IServerSettings`), which lists and overrides every option by path for the admin panel. Mark an option `[SecretSetting]` when its value must never be shown, and `[StartupSetting]` when the panel itself stands on it (`docs/settings.md`).
+- A config option carries the hotel default it ships with and a summary; `required` is only for an option with no sensible default, and none has needed it so far. Nothing reads an option by key name from `IConfiguration`, except the settings layer (`Turbo.Main/Settings`, `IServerSettings`), which lists and overrides every option by path for the admin panel. Mark an option `[SecretSetting]` when its value must never be shown, and `[StartupSetting]` when the panel itself stands on it (`docs/settings.md`).
 - When a delete + insert must be atomic, use EF tracked operations (`Remove` + `SaveChangesAsync`), not `ExecuteDeleteAsync`.
 - Replace `.Ignore()` on grain tasks with a `LogAndForget` helper that logs faulted continuations.
 - In-memory collections that grow per-event (message history, queues) must have a configurable cap.
 - One grain per responsibility: isolate heavy I/O (DB writes, persistence) into secondary grains so the primary domain grain stays responsive (e.g. `RoomGrain` → `RoomPersistenceGrain`).
-- Use grain single-threading for concurrency safety: per-player `PurchaseGrain` for catalog buys, dedicated grains for limited-edition items. Do not add manual locks inside grains.
+- Use grain single-threading for concurrency safety: per-player `CatalogPurchaseGrain` for catalog buys, one `CatalogLtdRaffleGrain` per limited-edition series. Do not add manual locks inside grains.
 - Grains orchestrate their own outbound: when state changes, the grain sends the composer itself (through the wrappers above). Callers do not build or send composers after calling a grain method.
 - All mutations to grain-owned data must go through grain methods. Do not update the database directly — grains may hold cached state that will not reflect raw DB changes.
 

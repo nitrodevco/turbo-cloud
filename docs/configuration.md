@@ -15,11 +15,12 @@
 
 Everything Turbo can be told lives in its configuration: the database to use, the ports to listen
 on, how many rooms a player may own, which web hosts are on. It is standard .NET configuration
-under one root, `Turbo`, so a setting has a path such as `Turbo:Rooms:MaxUsers`, and it can come
-from a file, the environment or the admin panel.
+under one root, `Turbo`, so a setting has a path such as `Turbo:Rooms:MaxPlayersLimit`, and it can
+come from a file, the environment or the admin panel.
 
-`appsettings.json` in the repository lists every section with its defaults. Don't edit it for
-your own hotel: put what you change in `appsettings.Development.json` (created for you by
+`appsettings.json` in the repository lists most sections with their defaults (a section left out,
+such as `Turbo:Plugin`, takes its class's defaults; the Settings page lists every one). Don't edit
+it for your own hotel: put what you change in `appsettings.Development.json` (created for you by
 [bootstrap](installation.md#bootstrapping), and ignored by git), in the environment, or on the
 admin panel's **Settings** page.
 
@@ -27,7 +28,7 @@ admin panel's **Settings** page.
 
 Lowest first; each source overrides the ones before it:
 
-1. **The default** the settings class ships with (`public int MaxUsers { get; init; } = 25;`).
+1. **The default** the settings class ships with (`public int MaxPlayersLimit { get; init; } = 50;`).
 2. **`appsettings.json`**, then `appsettings.{Environment}.json`.
 3. **The admin panel** (the `server_settings` table).
 4. **The environment and the command line.**
@@ -48,7 +49,7 @@ Turbo__Admin__Enabled=true
 The server also reads variables with a `TURBO__` prefix in front of the full path
 (`TURBO__Turbo__Rooms__MaxPlayersLimit=75`), which keeps a hotel's settings apart from everything
 else in a shared environment. This is how a deployment sets its secrets and addresses without a
-file on disk. The Ploi scripts map shorter names (`TURBO_DB_MIGRATE`, `TURBO_OWNER_NAME`) onto
+file on disk. The Ploi scripts map shorter names (`TURBO_DB_MIGRATE`, `TURBO_ADMIN_ENABLED`) onto
 these; see [Deployment](deployment.md).
 
 ### The Settings Page
@@ -66,9 +67,7 @@ on a live hotel. Development:
 
 - reads `appsettings.Development.json`;
 - logs each configuration source as the server starts;
-- reloads a plugin when its files change (`Turbo:Plugin:HotReloadEnabled`);
-- makes the first player on an empty hotel its owner, unless an owner is named
-  (`Turbo:Owner:FirstPlayerInDevelopment`).
+- reloads a plugin when its files change (`Turbo:Plugin:HotReloadEnabled`).
 
 ## Reading Settings in Code
 
@@ -79,17 +78,18 @@ with `services.Configure<T>`, and taken by constructor as `IOptions<T>` (read on
 `IOptionsMonitor<T>` (read each time):
 
 ```csharp
-public sealed class OwnerConfig
+public sealed class WebApiConfig
 {
-    public const string SECTION_NAME = "Turbo:Owner";
+    public const string SECTION_NAME = "Turbo:WebApi";
 
-    /// <summary>The owner's player name, whatever its case. Empty names no one.</summary>
-    public string Name { get; init; } = "";
+    /// <summary>Where the host listens. Loopback by default, for a reverse proxy in front.</summary>
+    [StartupSetting]
+    public string Url { get; init; } = "http://127.0.0.1:8090";
 }
 ```
 
 ```csharp
-services.Configure<OwnerConfig>(builder.Configuration.GetSection(OwnerConfig.SECTION_NAME));
+services.Configure<WebApiConfig>(builder.Configuration.GetSection(WebApiConfig.SECTION_NAME));
 ```
 
 The `/// <summary>` on each property is what the Settings page shows beside it, so write it for
@@ -141,13 +141,12 @@ a field, so the panel can apply a change at once. Mark it only when that is true
 
 ## The Sections
 
-`appsettings.json` has every section. The ones you are most likely to change, and where each is
+The Settings page lists every section. The ones you are most likely to change, and where each is
 explained:
 
 | Section | What it is | Guide |
 | --- | --- | --- |
 | `Turbo:Database` | Connection string and migration rules | [Database](database.md) |
-| `Turbo:Owner` | Who owns the hotel | [Installation](installation.md#becoming-the-owner) |
 | `Turbo:Admin` | The admin API and panel | [Admin Panel](admin-panel.md) |
 | `Turbo:Web` | The public site and plugin web routes | [Public Site](public-site.md), [Web Routes](plugin-web-routes.md) |
 | `Turbo:Gamedata` | The client's files, Habbo releases, plugin modules | [Gamedata](gamedata.md) |

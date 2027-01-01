@@ -1,0 +1,7 @@
+# Cloudflare Pages headers for get.nitrodev.co (../README.md).
+
+# Readable in a browser, and never an old one: a fix has to reach the next install.
+/install.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-cache
+  X-Content-Type-Options: nosniff

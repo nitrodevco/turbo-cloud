@@ -10,6 +10,8 @@ using Turbo.Database.Configuration;
 using Turbo.Database.Context;
 using Turbo.Database.Migrations;
 using Turbo.Gamedata.Figures;
+using Turbo.Habbo.Files;
+using Turbo.Main.Startup;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Rooms.Enums;
@@ -297,12 +299,55 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         result.Applied.Should().Equal(known.Skip(21));
     }
 
+    /// <summary>
+    /// Every file on a real server, which SQLite can't run all of: a new hotel has its rows, the
+    /// player tables <c>remove-all-players.sql</c> empties exist, and neither it, the fresh-start files
+    /// again nor the upgrade changes what the hotel was set up with.
+    /// </summary>
     [Fact]
-    public async Task MonsterplantsWithoutABody_GetOneOfTheTwelve_InTheirOwnPalette()
+    public async Task ANewHotel_TakesEveryFreshStartFile_AndTheOtherFilesKeepItsSetup()
     {
         RequireServer();
         await using var db = Context();
-        await db.Database.MigrateAsync("20261007195550_AddSongs", Ct);
+        await Migrator().MigrateAsync(db, "core", null, Ct);
+
+        // As `Turbo.Main setup` fills them in, then by hand.
+        foreach (var file in StartingData.In(StartingData.Folder))
+            (await StartingData.RunAsync(db, file, Ct)).Should().BePositive(file.Name);
+        var first = await CountsAsync();
+        await RunFileAsync(db, SqlFiles.REMOVE_ALL_PLAYERS);
+        foreach (var file in SqlFiles.FreshStart())
+            await RunFileAsync(db, file);
+        await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
+        await db.GamedataThemes.ExecuteDeleteAsync(Ct);
+
+        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 6, 36, 4, 17, 11);
+        (await CountsAsync()).Should().Equal(first);
+
+        async Task<int[]> CountsAsync() =>
+            [
+                await db.PermissionGroups.CountAsync(Ct),
+                await db.CurrencyTypes.CountAsync(Ct),
+                await db.CfhTopics.CountAsync(Ct),
+                await db.PetBreeds.CountAsync(Ct),
+                await db.GuildBadgeParts.CountAsync(Ct),
+                await db.RewardTracks.CountAsync(Ct),
+                await db.CatalogPages.CountAsync(Ct),
+                await db.CatalogOffers.CountAsync(Ct),
+                await db.GamedataVariables.CountAsync(Ct),
+                await db.RoomModels.CountAsync(Ct),
+                await db.NavigatorTopLevelContexts.CountAsync(Ct),
+                await db.NavigatorFlatCategories.CountAsync(Ct),
+                await db.NavigatorEventCategories.CountAsync(Ct),
+            ];
+    }
+
+    [Fact]
+    public async Task AnOldHotelsRows_AreBroughtUpToDate_ByTheUpgradeFile()
+    {
+        RequireServer();
+        await using var db = Context();
+        await Migrator().MigrateAsync(db, "core", null, Ct);
         await db.Database.OpenConnectionAsync(Ct);
         await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0", Ct);
         await db.Database.ExecuteSqlRawAsync(
@@ -313,157 +358,58 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
                 + "(41, 1, 'dog', 0, 3, 3, 'FFFFFF', NULL, NOW())",
             Ct
         );
-
-        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
-
-        var parts = await db
-            .Pets.AsNoTracking()
-            .OrderBy(x => x.Id)
-            .Select(x => x.CustomParts)
-            .ToListAsync(Ct);
-
-        parts.Should().Equal("1 2 4", "1 1 7", "1 9 2", null);
-    }
-
-    [Fact]
-    public async Task CfhTopics_AreTheEvidencedSet_AndATopicAHotelChangedIsKept()
-    {
-        RequireServer();
-        await using var db = Context();
-        await db.Database.MigrateAsync("20261009114100_AddCfhReportSources", Ct);
-        await db.Database.ExecuteSqlRawAsync(
-            "UPDATE `cfh_topics` SET `enabled` = 0 WHERE `id` = 14",
-            Ct
-        );
-
-        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
-
-        var topics = await db.CfhTopics.AsNoTracking().OrderBy(x => x.Id).ToListAsync(Ct);
-
-        topics
-            .Select(x => x.Category)
-            .Distinct()
-            .Should()
-            .BeEquivalentTo(
-                "sexual_content",
-                "pii_meeting_irl",
-                "scamming",
-                "trolling_bad_behavior",
-                "violent_behavior",
-                "game_interruption",
-                "unlawful_activity"
-            );
-        topics.Select(x => x.Name).Should().OnlyHaveUniqueItems();
-        // Every official CfhTopicsInit recorded (6, 2026-10-12): Habbo's order, names and
-        // consequences; 14 is the operator's.
-        topics
-            .Where(x => x.Enabled)
-            .OrderBy(x => x.SortOrder)
-            .Select(x => (x.Id, x.Name, x.Consequence))
-            .Should()
-            .Equal(
-                (1, "explicit_sexual_talk", "auto_reply"),
-                (2, "cybersex", "auto_reply"),
-                (3, "sexual_webcam_images", "auto_reply"),
-                (36, "sex_links", "auto_reply"),
-                (39, "sexual_abuse_and_exploitation_of_children_anonymous_report", "auto_reply"),
-                (6, "meet_irl", "auto_reply"),
-                (8, "asking_pii", "auto_reply"),
-                (9, "scamsites_promoting", "auto_reply"),
-                (10, "selling_buying_accounts_or_furni", "auto_reply"),
-                (11, "stealing_accounts_or_furni", "auto_reply"),
-                (32, "hacking_scamming_tricks", "auto_reply"),
-                (33, "fraud", "auto_reply"),
-                (12, "bullying", "auto_reply"),
-                (13, "habbo_name", "auto_reply"),
-                (34, "inappropiate_room_group_event", "auto_reply"),
-                (15, "drugs_promotion", "auto_reply"),
-                (16, "gambling", "auto_reply"),
-                (17, "staff_impersonation", "auto_reply"),
-                (18, "minors_access", "auto_reply"),
-                (19, "hate_speech", "auto_reply"),
-                (20, "violent_roleplay", "auto_reply"),
-                (21, "self_threatening", "self_harm_notification"),
-                (22, "flooding", "auto_reply"),
-                (29, "raids", "auto_reply"),
-                (35, "scripting", "auto_reply"),
-                (40, "unlawful_activity", "auto_reply")
-            );
-        topics
-            .Where(x => x.Enabled)
-            .OrderBy(x => x.SortOrder)
-            .Select(x => x.Category)
-            .Distinct()
-            .Should()
-            .Equal(
-                "sexual_content",
-                "pii_meeting_irl",
-                "scamming",
-                "trolling_bad_behavior",
-                "violent_behavior",
-                "game_interruption",
-                "unlawful_activity"
-            );
-        topics.Select(x => x.Id).Should().NotContain([4, 5, 24, 25, 26, 27, 28, 30, 37, 41]);
-        topics
-            .Single(x => x.Id == 14)
-            .Should()
-            .Match<Turbo.Database.Entities.Moderation.CfhTopicEntity>(x =>
-                x.Name == "swearing" && !x.Enabled
-            );
-    }
-
-    [Fact]
-    public async Task CfhTopicNames_LeaveATopicAHotelChanged()
-    {
-        RequireServer();
-        await using var db = Context();
-        await db.Database.MigrateAsync("20261009233500_SeedOfficialCfhTopicTree", Ct);
-        await db.Database.ExecuteSqlRawAsync(
-            "UPDATE `cfh_topics` SET `consequence` = 'mods' WHERE `id` IN (9, 30)",
-            Ct
-        );
-
-        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
-
-        var topics = await db.CfhTopics.AsNoTracking().ToDictionaryAsync(x => x.Id, Ct);
-
-        topics[9].Name.Should().Be("topic_9");
-        topics[30].Name.Should().Be("topic_30");
-        topics.Should().NotContainKey(36);
-        topics[10].Name.Should().Be("selling_buying_accounts_or_furni");
-        topics[10].Consequence.Should().Be("auto_reply");
-    }
-
-    [Fact]
-    public async Task ARoomLimitStaffSetUnderTheNavigator_MovesToTheRoomsUnlessTheRoomsHasOne()
-    {
-        RequireServer();
-        await using var db = Context();
-        await db.Database.MigrateAsync("20261028184335_AddFurnitureTradeReceipts", Ct);
+        // The visitor limit staff set under the navigator moves; the tag length stays the rooms'.
+        // A list the panel kept as what went beyond the defaults takes what staff saved.
         await db.Database.ExecuteSqlRawAsync(
             "INSERT INTO `server_settings` (`setting_path`, `value`, `created_at`) VALUES "
                 + "('Turbo:Navigator:MaxPlayersLimit', '100', NOW()), "
                 + "('Turbo:Navigator:MaxTagLength', '40', NOW()), "
-                + "('Turbo:Rooms:RoomTagMaxLength', '25', NOW())",
+                + "('Turbo:Rooms:RoomTagMaxLength', '25', NOW()), "
+                + "('Turbo:Some:List', '[]', NOW())",
+            Ct
+        );
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `server_setting_changes` (`setting_path`, `after`, `secret`, `created_at`) VALUES "
+                + "('Turbo:Some:List', '[\"a\"]', 0, NOW()), ('Turbo:Some:List', '[\"a\",\"b\"]', 0, NOW())",
+            Ct
+        );
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `gamedata_variables` (`variable_key`, `value`) VALUES ('furnituredata.url', '\"https://old\"')",
             Ct
         );
 
-        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+        await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
+        await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
 
-        var settings = await db
-            .ServerSettings.AsNoTracking()
-            .ToDictionaryAsync(x => x.Path, x => x.Value, Ct);
-
-        settings
+        (await db.Pets.AsNoTracking().OrderBy(x => x.Id).Select(x => x.CustomParts).ToListAsync(Ct))
+            .Should()
+            .Equal("1 2 4", "1 1 7", "1 9 2", null);
+        (await db.ServerSettings.AsNoTracking().ToDictionaryAsync(x => x.Path, x => x.Value, Ct))
             .Should()
             .BeEquivalentTo(
                 new Dictionary<string, string>
                 {
                     ["Turbo:Rooms:MaxPlayersLimit"] = "100",
                     ["Turbo:Rooms:RoomTagMaxLength"] = "25",
+                    ["Turbo:Some:List"] = "[\"a\",\"b\"]",
                 }
             );
+        var variables = await db
+            .GamedataVariables.AsNoTracking()
+            .ToDictionaryAsync(x => x.Key, x => (x.Value, x.LinkedFile), Ct);
+        variables.Should().HaveCount(6);
+        variables["furnituredata.url"].Should().Be(("\"https://old\"", "furnidata_json"));
+        (await db.GamedataThemes.AsNoTracking().Select(x => x.PluginKey).ToListAsync(Ct))
+            .Should()
+            .Equal("*");
+    }
+
+    private static async Task RunFileAsync(TurboDbContext db, string file)
+    {
+        await db.Database.OpenConnectionAsync(Ct);
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.CommandText = SqlFiles.Read(file);
+        await command.ExecuteNonQueryAsync(Ct);
     }
 
     /// <summary>
@@ -549,7 +495,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     /// </summary>
     private async Task SeedFigureRecordsAsync(TurboDbContext db)
     {
-        await db.Database.MigrateAsync("20261220050329_AddPluginContent", Ct);
+        await db.Database.MigrateAsync("20270101120100_AddPluginContent", Ct);
         await db.Database.OpenConnectionAsync(Ct);
         await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0", Ct);
 
@@ -712,7 +658,14 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         )
             .Select(x => (x.Key, x.FigureId))
             .Should()
-            .Equal(("1/1", 1), ("3/2", 11), ("hd", null), ("180", 180), ("210", 210), ("300", 300));
+            .Equal(
+                ("1/1", 1),
+                ("3/2", 11),
+                ("hd", null),
+                ("180", 180),
+                ("210", 210),
+                ("300", 300)
+            );
 
         // The records are gone, and so is what the copy worked from.
         (
@@ -776,7 +729,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     /// </summary>
     private async Task SeedBundleListsAsync(TurboDbContext db, string? published)
     {
-        await db.Database.MigrateAsync("20261220085427_MoveFigureDataToRows", Ct);
+        await db.Database.MigrateAsync("20270101120200_MoveFigureDataToRows", Ct);
         await db.Database.OpenConnectionAsync(Ct);
 
         // kind: 1 an effect, 2 a pet, 3 clothing. source: 0 Habbo's, 1 an upload.

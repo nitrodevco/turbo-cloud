@@ -11,13 +11,10 @@ namespace Turbo.Assets.Conversion;
 
 /// <summary>
 /// A library's XML documents as the asset data a <c>.nitro</c> carries (nitro-api's <c>IAssetData</c>):
-/// the index, manifest, animation (an avatar effect's), assets, logic and visualization, and the
-/// palettes' colours. The JSON is
+/// the index, manifest, animation (an avatar effect's), assets, logic and visualization, the room
+/// library's <c>room_visualization</c>, and the palettes' colours. The JSON is
 /// written as the studio's converter wrote it - its keys in the same order, a value it would leave
 /// out left out, a number it could not read <c>null</c> - since the client reads what it wrote.
-/// <para>
-/// Not mapped: <c>room_visualization</c>, which only the room library has.
-/// </para>
 /// </summary>
 public static partial class AssetDataMapper
 {

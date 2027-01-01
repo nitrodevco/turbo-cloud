@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Orleans.Serialization;
 using Orleans.Streams;
 using Turbo.Messages;
 using Turbo.Messages.PluginMessages;
@@ -703,13 +702,7 @@ public sealed class PluginMessageTests : IDisposable
 
     private static RoomOutboundSnapshot RoundTripOrleans(RoomOutboundSnapshot snapshot)
     {
-        var services = new ServiceCollection();
-        services.AddSerializer();
-        using var provider = services.BuildServiceProvider();
-        var serializer = provider.GetRequiredService<Serializer>();
-        var decoded = serializer.Deserialize<RoomOutboundSnapshot>(
-            serializer.SerializeToArray(snapshot)
-        );
+        var decoded = HostSerializer.RoundTrip(snapshot);
 
         Assert.NotNull(decoded);
 

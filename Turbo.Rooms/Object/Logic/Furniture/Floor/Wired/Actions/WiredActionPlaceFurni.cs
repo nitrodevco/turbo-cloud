@@ -9,8 +9,6 @@ using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
-using Turbo.Primitives.Messages.Outgoing.Notifications;
-using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
@@ -67,11 +65,6 @@ public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloo
     private const int SLOT_TARGET_USERS = 0;
     private const int SLOT_VALUE_FURNI = 2;
     private const int SLOT_VALUE_USERS = 1;
-
-    // The dialog Habbo sends when a copy cannot be placed, as recorded.
-    private const string PLACEMENT_FAILURE_TYPE = "wired.error";
-    private const string PLACEMENT_FAILURE_IMAGE = "${image.library.url}album1584/WIRD2.png";
-    private const string PLACEMENT_FAILURE_MESSAGE = "${room.error.wired.placement_failure}";
 
     private const int VARIABLE_SPAWN = 0;
     private const int VARIABLE_VALUE = 1;
@@ -224,7 +217,7 @@ public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloo
         )
         {
             if (refused)
-                await NotifyPlacementFailureAsync(ctx, ct);
+                TellPlacementFailed(ctx);
 
             return false;
         }
@@ -317,55 +310,13 @@ public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloo
         }
 
         if (failed)
-            await NotifyPlacementFailureAsync(ctx, ct);
+            TellPlacementFailed(ctx);
 
         return placed;
     }
 
-    /// <summary>
-    /// Tells the triggering user that a copy could not be placed, as Habbo does: a "wired.error"
-    /// notification dialog (official client capture, WIN63-202610131318, owner's room): once per
-    /// run however many copies failed, and to the same user at most once per
-    /// <see cref="WiredConfig.PlacementFailureNotificationCooldownMs"/> (runs 2.6, 3.6 and 4.4 s
-    /// after the last dialog got none, 6.6 s and later got one). Inference: the triggering user
-    /// is the one told (the room owner triggered every recorded run), and a run started by no
-    /// user tells nobody.
-    /// </summary>
-    private async Task NotifyPlacementFailureAsync(IWiredExecutionContext ctx, CancellationToken ct)
-    {
-        var now = NowMs();
-        var cooldown = WiredConfig.PlacementFailureNotificationCooldownMs;
-        var notified = State.WiredPlacementFailureNotifiedMs;
-
-        // Only who is still waiting is kept, so the list does not grow with every visitor.
-        foreach (
-            var playerId in notified
-                .Where(x => now - x.Value >= cooldown)
-                .Select(x => x.Key)
-                .ToList()
-        )
-            notified.Remove(playerId);
-
-        foreach (var player in GetPlayers(ctx.Selected))
-        {
-            if (notified.TryGetValue(player.PlayerId, out var last) && now - last < cooldown)
-                continue;
-
-            notified[player.PlayerId] = now;
-
-            await GrainFactory.SendComposerToPlayerAsync(
-                player.PlayerId,
-                new NotificationDialogMessageComposer
-                {
-                    NotificationType = PLACEMENT_FAILURE_TYPE,
-                    Parameters = ImmutableDictionary<string, string>
-                        .Empty.Add("image", PLACEMENT_FAILURE_IMAGE)
-                        .Add("message", PLACEMENT_FAILURE_MESSAGE),
-                },
-                ct
-            );
-        }
-    }
+    private void TellPlacementFailed(IWiredExecutionContext ctx) =>
+        WiredSystem.TellPlacementFailed(GetPlayers(ctx.Selected).Select(x => x.PlayerId));
 
     /// <summary>
     /// The furni variable every copy is given and its value, or null when the option is off or
@@ -398,9 +349,7 @@ public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloo
             && !TryReadVariableOperand(
                 VARIABLE_VALUE,
                 PARAM_VALUE_TARGET,
-                WiredSlotSelection
-                    .ForSlot(this, ctx, SLOT_VALUE_FURNI)
-                    .UnionWith(WiredSlotSelection.ForUserSlot(this, ctx, SLOT_VALUE_USERS)),
+                GetMergedSelection(ctx, SLOT_VALUE_FURNI, SLOT_VALUE_USERS),
                 out value
             )
         )
@@ -454,11 +403,7 @@ public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloo
             if (players.Count == 0)
                 return false;
 
-            if (
-                State.Model is not null
-                && players[0].X == MapModule.EntryX
-                && players[0].Y == MapModule.EntryY
-            )
+            if (MapModule.IsEntryTile(players[0].X, players[0].Y))
             {
                 refused = true;
 

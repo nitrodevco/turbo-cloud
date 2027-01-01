@@ -40,8 +40,8 @@ public sealed record ConfigurationItemStatesMessageComposer : IComposer
     public required bool InvisibleFurni { get; init; }
 
     /// <summary>
-    /// Nobody may take photos here: clients close the camera (client build 140). No furni or
-    /// setting of this hotel's switches it, so it always goes out off.
+    /// A Camera Disabler (<c>conf_camera_disable</c>) is switched on: nobody may take photos here,
+    /// and clients close the camera (client build 140).
     /// </summary>
     [Id(4)]
     public required bool PhotosDisabled { get; init; }

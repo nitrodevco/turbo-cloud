@@ -48,8 +48,7 @@ public sealed class PurchasePolicyTests : IDisposable
     {
         _policies = new GamePolicies(_log);
         _events.Record<PurchaseCompletedEvent>();
-        _catalog.Fakes.Handlers["TryDebitAsync"] = _ =>
-            Task.FromResult(WalletDebitResult.Success());
+        _catalog.Fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
     }
 
     public void Dispose() => _catalog.Dispose();
@@ -71,7 +70,7 @@ public sealed class PurchasePolicyTests : IDisposable
         );
 
         _asked.Should().Equal(("alpha", PurchaseKind.Catalog), ("beta", PurchaseKind.Catalog));
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().ContainSingle();
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().ContainSingle();
 
         await _events.WhenPublishedAsync<PurchaseCompletedEvent>(1);
         var completed = _events.Of<PurchaseCompletedEvent>().Single();
@@ -183,7 +182,7 @@ public sealed class PurchasePolicyTests : IDisposable
 
     private void NothingMoved()
     {
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty("nothing is charged");
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty("nothing is charged");
         _catalog.Fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty("nothing is given");
         _events.Of<PurchaseCompletedEvent>().Should().BeEmpty();
     }

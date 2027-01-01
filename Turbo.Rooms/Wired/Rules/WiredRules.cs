@@ -54,24 +54,40 @@ internal static class WiredRules
     /// <summary>
     /// The three-way comparison radio (<c>wiredfurni.params.comparison.0</c> to <c>.2</c>): lower
     /// than, equals, higher than. The variable boxes offer all six and take the plain enum rule.
+    /// <paramref name="defaultsOutOfRange"/> is for a box seen to store any other number as its
+    /// default instead of refusing it.
     /// </summary>
     public static IWiredParamRule ThreeWayComparison(
-        WiredComparisonType defaultComparison = WiredComparisonType.LessThan
+        WiredComparisonType defaultComparison = WiredComparisonType.LessThan,
+        bool defaultsOutOfRange = false
     ) =>
         new WiredEnumParamRule<WiredComparisonType>(
             defaultComparison,
             WiredComparisonType.LessThan,
             WiredComparisonType.Equals,
             WiredComparisonType.GreaterThan
-        );
+        )
+        {
+            DefaultsOutOfRange = defaultsOutOfRange,
+        };
 
     /// <summary>One of the four teams: a box that puts a user in a team or scores for one has no "any team".</summary>
     public static IWiredParamRule Team(GameTeamType defaultTeam = GameTeamType.Red) =>
         new WiredEnumParamRule<GameTeamType>(defaultTeam, [.. GameTeams.All]);
 
-    /// <summary>The "User type" checkboxes: Habbo, pet, bot, in any combination.</summary>
-    public static IWiredParamRule UserTypes() =>
-        new WiredFlagsParamRule<WiredUserTypeFlags>(WiredUserTypeFlags.Player);
+    /// <summary>
+    /// The "User type" radio of Users By Type and Triggerer Matches: one kind, 1 Habbo, 2 pet or
+    /// 4 bot, compared with <see cref="WiredUsers.TypeOf"/>. Habbo's server holds any number within
+    /// 1 to 4, so 0 is stored as 1 and 5 as 4, and 3 names no kind (official client capture
+    /// 2026-12-14, Users By Type, stack lab ctx3 u4b and ctx4 b; 2026-12-21, Triggerer Matches,
+    /// qlab-ctx29 r1). Read it as an int and cast it: it is no mask.
+    /// </summary>
+    public static IWiredParamRule UserType() =>
+        new WiredClampParamRule(
+            (int)WiredUserTypeFlags.Player,
+            (int)WiredUserTypeFlags.Bot,
+            (int)WiredUserTypeFlags.Player
+        );
 
     /// <summary>
     /// A hand item; one past the hotel's last is refused with "Hand item type is not allowed!"

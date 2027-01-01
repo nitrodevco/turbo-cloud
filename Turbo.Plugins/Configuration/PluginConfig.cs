@@ -56,6 +56,12 @@ public class PluginConfig
     public int UnloadMinCollections { get; init; }
 
     /// <summary>
+    /// How long, in milliseconds, a plugin that stops waits for its active grains to deactivate
+    /// (each saves what it holds) before it goes on without them.
+    /// </summary>
+    public int GrainStopWaitMs { get; init; } = 10000;
+
+    /// <summary>
     /// The GitHub owners (users or organisations) plugins may be linked from; empty allows any.
     /// </summary>
     public string[] AllowedSources { get; init; } = [];

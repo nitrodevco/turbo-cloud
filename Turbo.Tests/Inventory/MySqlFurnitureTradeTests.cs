@@ -3,9 +3,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
-using MySqlConnector;
 using Turbo.Database.Configuration;
-using Turbo.Database.Context;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Movements;
@@ -31,8 +29,6 @@ public sealed class MySqlFurnitureTradeTests
     private const int FIRST = 81;
     private const int SECOND = 82;
     private const int DEFINITION = 7;
-
-    private static readonly string? SERVER = Environment.GetEnvironmentVariable("TURBO_TEST_MYSQL");
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -279,55 +275,14 @@ public sealed class MySqlFurnitureTradeTests
         }
     }
 
-    private sealed class MySqlTradeStore : IAsyncDisposable
+    private sealed class MySqlTradeStore(MySqlDb factory) : IAsyncDisposable
     {
-        private readonly string _database =
-            "turbo_trade_test_" + Guid.NewGuid().ToString("N")[..12];
         private readonly List<AssetMovementRecorder> _recorders = [];
-        private readonly string _connectionString;
 
-        private MySqlTradeStore(params IInterceptor[] interceptors)
-        {
-            _connectionString = new MySqlConnectionStringBuilder(SERVER!)
-            {
-                Database = _database,
-            }.ConnectionString;
-            Factory = new MySqlTradeDbContextFactory(_connectionString, interceptors);
-        }
+        public MySqlDb Factory => factory;
 
-        public MySqlTradeDbContextFactory Factory { get; }
-
-        public static async Task<MySqlTradeStore> CreateAsync(params IInterceptor[] interceptors)
-        {
-            Assert.SkipUnless(SERVER is not null, "TURBO_TEST_MYSQL is not set");
-            var store = new MySqlTradeStore(interceptors);
-            await using (var connection = new MySqlConnection(SERVER!))
-            {
-                await connection.OpenAsync(Ct);
-                await using var command = connection.CreateCommand();
-                command.CommandText = $"CREATE DATABASE `{store._database}`";
-                await command.ExecuteNonQueryAsync(Ct);
-            }
-
-            try
-            {
-                await using var db = await store.Factory.CreateDbContextAsync(Ct);
-                await db.Database.EnsureCreatedAsync(Ct);
-                return store;
-            }
-            catch (Exception creationError)
-            {
-                try
-                {
-                    await store.DisposeAsync();
-                }
-                catch (Exception cleanupError)
-                {
-                    throw new AggregateException(creationError, cleanupError);
-                }
-                throw;
-            }
-        }
+        public static async Task<MySqlTradeStore> CreateAsync(params IInterceptor[] interceptors) =>
+            new(await MySqlDb.CreateAsync(Ct, interceptors));
 
         public async Task SeedAsync(string? firstExtraData = null)
         {
@@ -390,11 +345,8 @@ public sealed class MySqlFurnitureTradeTests
                 await recorder.StopAsync(CancellationToken.None);
                 recorder.Dispose();
             }
-            await using var connection = new MySqlConnection(SERVER!);
-            await connection.OpenAsync(CancellationToken.None);
-            await using var command = connection.CreateCommand();
-            command.CommandText = $"DROP DATABASE IF EXISTS `{_database}`";
-            await command.ExecuteNonQueryAsync(CancellationToken.None);
+
+            await Factory.DisposeAsync();
         }
 
         private static PlayerEntity Player(int id, string name) =>
@@ -452,24 +404,6 @@ public sealed class MySqlFurnitureTradeTests
                 HasRentPeriodStarted = false,
                 RoomId = 0,
             };
-    }
-
-    private sealed class MySqlTradeDbContextFactory(
-        string connectionString,
-        IInterceptor[] interceptors
-    ) : IDbContextFactory<TurboDbContext>
-    {
-        private readonly DbContextOptions<TurboDbContext> _options =
-            new DbContextOptionsBuilder<TurboDbContext>()
-                .UseMySql(connectionString, ServerVersion.AutoDetect(SERVER!))
-                .AddInterceptors(interceptors)
-                .Options;
-
-        public TurboDbContext CreateDbContext() => new(_options);
-
-        public Task<TurboDbContext> CreateDbContextAsync(
-            CancellationToken cancellationToken = default
-        ) => Task.FromResult(new TurboDbContext(_options));
     }
 
     private sealed class ReceiptInsertBarrier : SaveChangesInterceptor

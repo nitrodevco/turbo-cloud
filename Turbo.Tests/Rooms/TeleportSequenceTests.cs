@@ -47,13 +47,7 @@ public sealed class TeleportSequenceTests
         AddTele(TELE_B, 7, 7, partner: TELE_A);
 
         await a.Logic.OnUseAsync(ActionContext.CreateForPlayer(OWNER, 1), 0, Ct);
-
-        for (var round = 0; round < 60; round++)
-        {
-            _now += 10_000;
-            await _room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(_now, Ct);
-            await RunTimersAsync();
-        }
+        await RunAsync(60);
 
         // The near half opens, takes them in, shuts and flashes; the far half flashes, opens to
         // let them out and shuts behind them: each opens once.
@@ -64,6 +58,33 @@ public sealed class TeleportSequenceTests
             .Select(x => (Convert.ToInt32(x.Key), x.Args[0]))
             .Should()
             .Equal((OWNER, RewardTrackActionTypes.TELEPORT));
+    }
+
+    // Reported by players, 2026-12-25: with the tile in front of the far half taken they stayed
+    // in it, and using it again from there did nothing.
+    [Fact]
+    public async Task A_player_it_could_not_let_out_uses_it_again_from_inside()
+    {
+        var avatar = _room.Enter(OWNER_AVATAR, 2, 4);
+        _room.Enter(2, 7, 8);
+        var a = AddTele(TELE_A, 2, 3, partner: TELE_B);
+        var b = AddTele(TELE_B, 7, 7, partner: TELE_A);
+
+        await a.Logic.OnUseAsync(ActionContext.CreateForPlayer(OWNER, 1), 0, Ct);
+        await RunAsync(60);
+
+        (avatar.X, avatar.Y).Should().Be((7, 7), "the tile in front of it is taken");
+        avatar.IsTeleporting.Should().BeFalse();
+
+        _states.Clear();
+        await b.Logic.OnUseAsync(ActionContext.CreateForPlayer(OWNER, 1), 0, Ct);
+        avatar.IsTeleporting.Should().BeTrue();
+        await RunAsync(60);
+
+        (avatar.X, avatar.Y).Should().Be((2, 4));
+        avatar.IsTeleporting.Should().BeFalse();
+        // The far half never opens: they are in it already.
+        _states.Should().Equal("B:0", "B:2", "B:0", "A:2", "A:1", "A:0");
     }
 
     [Fact]
@@ -119,6 +140,16 @@ public sealed class TeleportSequenceTests
 
         // Opens, takes them in, shuts and flashes, and shuts again once they have gone.
         _states.Should().Equal("A:1", "A:0", "A:2", "A:0");
+    }
+
+    private async Task RunAsync(int rounds)
+    {
+        for (var round = 0; round < rounds; round++)
+        {
+            _now += 10_000;
+            await _room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(_now, Ct);
+            await RunTimersAsync();
+        }
     }
 
     // One teleport step of room time, and the timers it brings due.

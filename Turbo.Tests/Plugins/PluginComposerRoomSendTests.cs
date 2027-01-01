@@ -2,9 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Reflection;
 using FluentAssertions;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Orleans.Serialization;
 using Orleans.Streams;
 using Turbo.Networking.Extensions;
 using Turbo.Networking.Package;
@@ -127,13 +125,7 @@ public sealed class PluginComposerRoomSendTests
 
     private static RoomOutboundSnapshot RoundTrip(RoomOutboundSnapshot snapshot)
     {
-        var services = new ServiceCollection();
-        services.AddSerializer();
-        using var provider = services.BuildServiceProvider();
-        var serializer = provider.GetRequiredService<Serializer>();
-        var decoded = serializer.Deserialize<RoomOutboundSnapshot>(
-            serializer.SerializeToArray(snapshot)
-        );
+        var decoded = HostSerializer.RoundTrip(snapshot);
 
         Assert.NotNull(decoded);
 

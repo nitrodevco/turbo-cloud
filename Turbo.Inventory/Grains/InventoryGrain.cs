@@ -56,7 +56,6 @@ internal sealed partial class InventoryGrain : Grain, IInventoryGrain
         IGrainFactory grainFactory,
         IFurnitureDefinitionProvider furnitureDefinitionProvider,
         IInventoryFurnitureLoader furnitureItemsLoader,
-        ICatalogService catalogService,
         IPetBreedProvider petBreedProvider,
         IWordFilter wordFilter,
         INavigatorService navigatorService,
@@ -82,7 +81,6 @@ internal sealed partial class InventoryGrain : Grain, IInventoryGrain
             furnitureCustody,
             furnitureItemsLoader,
             furnitureDefinitionProvider,
-            catalogService,
             logger
         );
         PetModule = new InventoryPetModule(

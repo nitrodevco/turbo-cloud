@@ -172,4 +172,6 @@ public sealed class RewardTrackStoreTests : IDisposable
 
     private RewardTrackStore Store() =>
         new(_db, Options.Create(_config), NullLogger<RewardTrackStore>.Instance);
+
+    private Task SeedAsync() => SqlFiles.RunAsync(_db, "fresh-start/reward-tracks.sql", Ct);
 }

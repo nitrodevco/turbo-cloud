@@ -8,6 +8,7 @@ using Turbo.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.History;
 using Turbo.Gamedata.Texts;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -205,7 +206,7 @@ public sealed class GamedataTextTests : IDisposable
         await _texts.SaveAsync("greeting", "Hello", STAFF, Ct);
         await _texts.DeleteAsync("greeting", STAFF, Ct);
 
-        var removal = (await _history.ListAsync(0, Ct)).First();
+        var removal = (await _history.PageAsync(0, [], Ct)).Sets.First();
 
         await _history.RollbackAsync(removal.Id, STAFF, Ct);
 
@@ -273,7 +274,7 @@ public sealed class GamedataTextTests : IDisposable
         await _texts.SaveAsync("greeting", "Hi", STAFF, Ct);
         (await _hotelTexts.GetTextAsync("greeting", Ct)).Should().Be("Hi");
 
-        var edit = (await _history.ListAsync(0, Ct)).First();
+        var edit = (await _history.PageAsync(0, [], Ct)).Sets.First();
         await _history.RollbackAsync(edit.Id, STAFF, Ct);
         (await _hotelTexts.GetTextAsync("greeting", Ct)).Should().Be("Hello");
 

@@ -8,6 +8,7 @@ using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Snapshots.Mapping;
+using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Counters;
@@ -55,6 +56,9 @@ public sealed class RecordedRoom
         var door = entry.GetProperty("door");
 
         Room = new WiredRoom(
+            // What an ice block leaves is Habbo's draw: here, and as convert.py writes them,
+            // none leaves anything.
+            roomConfig: new RoomConfig { FreezePowerUpWeights = [1] },
             model: new RoomModelSnapshot
             {
                 Id = 1,
@@ -181,6 +185,10 @@ public sealed class RecordedRoom
                 CanSell = true,
                 UsagePolicy = FurnitureUsageType.Everybody,
                 ExtraData = null,
+                // The times the game timers are reset through, as Habbo's furnidata gives them.
+                CustomParams = type[0].GetString() is "bb_counter" or "es_counter"
+                    ? "30,60,120,180,300,600"
+                    : null,
                 Directions = Directions(type),
             },
         };
@@ -193,16 +201,17 @@ public sealed class RecordedRoom
 
         var context = new RoomFloorItemContext(Room.Harness.Room, item);
 
-        // A game counter runs the room's game where stacks are replayed; it keeps the recorded
-        // size, as any furni that is not a box.
+        // What runs the room's game or shows it does so where stacks are replayed; it keeps the
+        // recorded size, as any furni that is not a box.
         item.SetLogic(
-            _boxHeights
-            && type[0].GetString()!.StartsWith("wf_game_upcounter", StringComparison.Ordinal)
-                ? new FurnitureGameCounterLogic(Room.StuffData, context)
-                : new FurnitureFloorLogic(Room.StuffData, context)
+            (_boxHeights ? GameLogic(type[0].GetString()!, context) : null)
+                ?? new FurnitureFloorLogic(Room.StuffData, context)
         );
         if (row.GetArrayLength() > at + 7 && row[at + 7].ValueKind == JsonValueKind.Number)
             item.Logic.StuffData.SetState(row[at + 7].GetInt32().ToString());
+        // A counter reads the time it rests at from the state it is loaded with.
+        if (item.Logic is FurnitureClockLogic clock)
+            clock.OnAttachAsync(default).GetAwaiter().GetResult();
 
         Room.Harness.State.ItemsById.Add(item);
         map.AddItem(item);
@@ -218,6 +227,25 @@ public sealed class RecordedRoom
             "bb_patch1" when _boxHeights => typeof(FurnitureBattleBanzaiTileLogic),
             FurnitureWiredLinkLogic.CLASSNAME when _boxHeights => typeof(FurnitureWiredLinkLogic),
             _ => WiredBoxLogic(classname),
+        };
+
+    private FurnitureFloorLogic? GameLogic(string classname, RoomFloorItemContext context) =>
+        classname switch
+        {
+            "bb_counter" or "es_counter" => new FurnitureGameTimerLogic(Room.StuffData, context),
+            "bb_apparatus" => new FurnitureBattleBanzaiSphereLogic(Room.StuffData, context),
+            "es_tile" => new FurnitureFreezeTileLogic(Room.StuffData, context),
+            "es_box" => new FurnitureFreezeBlockLogic(Room.StuffData, context),
+            "es_exit" => new FurnitureFreezeExitLogic(Room.StuffData, context),
+            _ when classname.StartsWith("wf_game_upcounter", StringComparison.Ordinal) =>
+                new FurnitureGameCounterLogic(Room.StuffData, context),
+            _ when GameFurniture.TryParseGate(classname, out _, out _) =>
+                new FurnitureTeamGateLogic(Room.StuffData, context),
+            _ when GameFurniture.TryParseScore(classname, out _) => new FurnitureTeamScoreLogic(
+                Room.StuffData,
+                context
+            ),
+            _ => null,
         };
 
     // The directions the furni can face, from Habbo's asset file of it (convert.py); a type

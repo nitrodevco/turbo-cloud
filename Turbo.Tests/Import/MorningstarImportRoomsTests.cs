@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Turbo.Database.Entities.Navigator;
 using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Guilds.Forums.Enums;
 using Turbo.Primitives.Navigator.Enums;
@@ -326,6 +327,45 @@ public class MorningstarImportRoomsTests
             );
 
         return ms;
+    }
+
+    /// <summary>Habbo's own categories have a hidden namesake ahead of the one players pick.</summary>
+    [Fact]
+    public async Task A_room_goes_to_the_category_of_its_name_that_players_can_pick()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var ms = Hotel();
+        using var target = new SqliteDb();
+        SeedGroups(target);
+
+        foreach (
+            var (id, name, visible) in new[]
+            {
+                (13, "CHAT AND DISCUSSION", false),
+                (14, "Chat and discussion", true),
+            }
+        )
+            target.Insert(
+                new NavigatorFlatCategoryEntity
+                {
+                    Id = id,
+                    Name = name,
+                    Visible = visible,
+                    Automatic = false,
+                    StaffOnly = false,
+                    MinRank = 1,
+                    OrderNum = 0,
+                }
+            );
+
+        await ImportAsync(ms, target);
+
+        await using var db = await target.CreateDbContextAsync(ct);
+
+        Assert.Equal(
+            14,
+            (await db.Rooms.SingleAsync(x => x.Id == 100, ct)).NavigatorCategoryEntityId
+        );
     }
 
     [Fact]

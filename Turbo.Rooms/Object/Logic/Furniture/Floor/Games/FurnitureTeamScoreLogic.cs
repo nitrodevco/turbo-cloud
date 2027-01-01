@@ -28,6 +28,12 @@ public class FurnitureTeamScoreLogic(IStuffDataFactory stuffDataFactory, IRoomFl
 
     public override FurnitureUsageType GetUsagePolicy() => FurnitureUsageType.Nobody;
 
+    /// <summary>
+    /// Wired cannot change it: neither Toggle Furni State nor a write to <c>@state</c> did
+    /// (official client capture 2026-12-25, qlab-ctx35).
+    /// </summary>
+    public override bool CanChangeState() => false;
+
     public async Task<bool> OnGameChangedAsync(RoomGameChange change, CancellationToken ct)
     {
         if (change is not (RoomGameChange.Started or RoomGameChange.Score))

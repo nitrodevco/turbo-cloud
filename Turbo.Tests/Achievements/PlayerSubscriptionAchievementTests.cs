@@ -4,6 +4,7 @@ using Turbo.Achievements;
 using Turbo.Database.Achievements;
 using Turbo.Database.Entities.Players;
 using Turbo.Players.Grains.Subscriptions;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Grains.Subscriptions;
 using Turbo.Primitives.Rooms.Enums;
@@ -41,7 +42,12 @@ public sealed class PlayerSubscriptionAchievementTests : IDisposable
     {
         var grain = NewGrain();
 
-        await grain.ExtendPurchasedAsync(SubscriptionType.HabboClub, 31, Ct);
+        await grain.ExtendPurchasedAsync(
+            SubscriptionType.HabboClub,
+            31,
+            MovementCause.New(MovementCauses.CATALOG_PURCHASE, 1),
+            Ct
+        );
         await grain.ExtendAsync(SubscriptionType.HabboClub, 10, Ct);
 
         await using var db = await _db.CreateDbContextAsync(Ct);

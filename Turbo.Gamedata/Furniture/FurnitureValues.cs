@@ -155,9 +155,11 @@ internal static class FurnitureValues
     }
 
     // A number parsed from a file and one made in code (JsonValue<int>) convert differently;
-    // as JSON text they read alike.
+    // as JSON text they read alike. One from a file is read where it is, without writing it out.
     private static double Number(JsonNode value) =>
-        double.Parse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture);
+        value is JsonValue number && number.TryGetValue<JsonElement>(out var element)
+            ? element.GetDouble()
+            : double.Parse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture);
 
     private static JsonValueKind Kind(JsonNode? value) =>
         value?.GetValueKind() ?? JsonValueKind.Undefined;

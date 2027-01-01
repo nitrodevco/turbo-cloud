@@ -32,7 +32,15 @@ public sealed class WiredEnumParamRule<TEnum> : WiredParamRule
     /// </summary>
     public bool ClampsOutOfRange { get; init; }
 
-    public override bool IsValid(int value) => ClampsOutOfRange || _allowed.Contains(value);
+    /// <summary>
+    /// Whether a value outside the allowed ones is stored as the default instead of refusing the
+    /// save, as Habbo does for some boxes (Adjust Counter Time's type 9 and -1 are both stored as 0;
+    /// official client capture 2026-12-24).
+    /// </summary>
+    public bool DefaultsOutOfRange { get; init; }
+
+    public override bool IsValid(int value) =>
+        ClampsOutOfRange || DefaultsOutOfRange || _allowed.Contains(value);
 
     public override int Sanitize(int value) =>
         _allowed.Contains(value) ? value

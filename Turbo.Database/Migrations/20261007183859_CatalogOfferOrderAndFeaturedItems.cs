@@ -20,8 +20,7 @@ namespace Turbo.Database.Migrations
                 defaultValue: 0
             );
 
-            // The offers a page had were listed by id; numbering them by id keeps that order.
-            migrationBuilder.Sql("UPDATE catalog_offers SET `sort_order` = `id`;");
+            // The offers a page had stay in the order of their ids, which ties are listed by.
 
             migrationBuilder
                 .CreateTable(

@@ -24,6 +24,8 @@ using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.HandItems;
+using Turbo.Habbo.Client;
+using Turbo.Habbo.Client.Theme;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -40,13 +42,14 @@ namespace Turbo.Gamedata.Habbo.Client;
 /// typing and muted bubbles, the idle Zs, the numbers) on one sheet under the names the renderer asks
 /// for them by, and the tables it starts from - geometry, part sets, the placeholder figure, the
 /// built-in animations, the action offsets and the animations - converted from the library's XML;</item>
-/// <item><c>habbo-room-object-visualization-lib</c> (<c>server/renderer-assets.ts</c>): the Variable
-/// FX bitmaps on one sheet, with <c>variable-fx-tables.json</c> - each icon's offset and the renderer
+/// <item><c>habbo-room-object-visualization-lib</c> (<c>server/renderer-assets.ts</c>): its bitmaps,
+/// the Variable FX's above all, on one sheet, with <c>variable-fx-tables.json</c> - each icon's offset and the renderer
 /// each id draws with.</item>
 /// <item><c>habbo-localization-com</c>: the client's embedded texts, a
 /// <c>DefaultLocalizations_&lt;lang&gt;.json</c> per language;</item>
-/// <item>a window template bundle for each library with a layout, the UI theme in the window
-/// manager's (<see cref="ClientTemplates"/>, <see cref="Theme.ClientTheme"/>).</item>
+/// <item><c>habbo-sound-manager-flash10-com</c>: the client's own sounds, an mp3 each;</item>
+/// <item>a window template bundle for every other library of the client's with a layout or a bitmap,
+/// the UI theme in the window manager's (<see cref="ClientTemplates"/>, <see cref="ClientTheme"/>).</item>
 /// </list>
 /// A bundle is stamped with the library's hash, so a release that leaves a library as it was builds
 /// nothing again; one the hotel uploaded itself is left alone. The window templates are the
@@ -56,7 +59,7 @@ namespace Turbo.Gamedata.Habbo.Client;
 /// last build read, left out and could not pack is kept beside the releases
 /// (<c>.habbo-client/build.json</c>).
 /// </summary>
-internal sealed partial class ClientBundleBuilder(
+internal sealed class ClientBundleBuilder(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IAssetBundleStore store,
     HabboClientService client,
@@ -66,49 +69,18 @@ internal sealed partial class ClientBundleBuilder(
 ) : IHabboClientBuilds
 {
     private const string BUILD_FILE = "build.json";
-    public const string AVATAR_LIBRARY = "habbo-avatar-render-lib";
-    public const string VISUALIZATION_LIBRARY = "habbo-room-object-visualization-lib";
-    public const string VARIABLE_FX_TABLES = "variable-fx-tables.json";
-    public const string LOCALIZATION_LIBRARY = "habbo-localization-com";
 
     /// <summary>Changed when a bundle is built differently, so every one is built again.</summary>
-    private const string BUILD = "1";
+    private const string BUILD = "2";
 
     /// <summary>A template bundle's revision: this, its build, and the hash of the release's libraries.</summary>
     private const string TEMPLATES_PREFIX = "templates:";
 
     /// <summary>Changed when the templates are packed differently, so every one is built again.</summary>
-    private const string TEMPLATES_BUILD = "2";
-
-    /// <summary>The libraries with a bundle of their own, built from what the hotel keeps of them: never packed as templates.</summary>
-    private static readonly HashSet<string> OWN_BUILDS =
-    [
-        with(StringComparer.Ordinal),
-        AVATAR_LIBRARY,
-        VISUALIZATION_LIBRARY,
-        LOCALIZATION_LIBRARY,
-        ChatStyles.ChatStyleService.LIBRARY,
-    ];
+    private const string TEMPLATES_BUILD = "3";
 
     /// <summary>The stamp of an avatar render bundle built without Habbo's avatar actions.</summary>
     private const string NO_ACTIONS = "no-actions";
-
-    private const string VARIABLE_FX_PREFIX = "variablefx_";
-
-    /// <summary>The built-in animations, by their asset in the avatar render library.</summary>
-    private static readonly string[] BUILT_IN_ANIMATIONS = ["dance_sixseven_animation"];
-
-    /// <summary>The action offsets, by action and their asset in the avatar render library.</summary>
-    private static readonly (string Action, string Asset)[] ACTION_OFFSETS =
-    [
-        ("lay", "action_offset_lay"),
-        ("swim", "action_offset_swim"),
-    ];
-
-    private static readonly JsonSerializerOptions JSON = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
 
     /// <summary>The side of a comparison that has no bundle: a library added, or gone from the release.</summary>
     private static readonly IReadOnlyDictionary<string, byte[]> NO_FILES = ImmutableDictionary<
@@ -174,11 +146,12 @@ internal sealed partial class ClientBundleBuilder(
             Func<HabLibrary, Dictionary<string, byte[]>> Build
         )[]
         {
-            (AVATAR_LIBRARY, actionsStamp, hab =>
-                AvatarRender(hab, actions, movedEffects, movedCarried)
+            (ClientLibraries.AVATAR, actionsStamp, hab =>
+                ClientLibraries.AvatarRender(hab, actions, movedEffects, movedCarried)
             ),
-            (VISUALIZATION_LIBRARY, string.Empty, Visualization),
-            (LOCALIZATION_LIBRARY, string.Empty, Localization),
+            (ClientLibraries.VISUALIZATION, string.Empty, ClientLibraries.Visualization),
+            (ClientLibraries.LOCALIZATION, string.Empty, ClientLibraries.Localization),
+            (ClientLibraries.SOUNDS, string.Empty, ClientLibraries.Sounds),
         };
 
         foreach (var (library, stamp, build) in builds)
@@ -283,15 +256,13 @@ internal sealed partial class ClientBundleBuilder(
                 if (await chatStyles.RebuildAsync(ct).ConfigureAwait(false))
                 {
                     built++;
-                    log(
-                        $"Built {ChatStyles.ChatStyleService.LIBRARY} from the hotel's chat styles."
-                    );
+                    log($"Built {ClientLibraries.CHAT} from the hotel's chat styles.");
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException)
             {
                 logger.LogWarning(ex, "The chat styles' bundle could not be built");
-                Note($"{ChatStyles.ChatStyleService.LIBRARY} could not be built: {ex.Message}");
+                Note($"{ClientLibraries.CHAT} could not be built: {ex.Message}");
             }
         }
 
@@ -311,7 +282,7 @@ internal sealed partial class ClientBundleBuilder(
             .Where(x => x.Kind == AssetBundleKind.Template)
             .ToListAsync(ct)
             .ConfigureAwait(false);
-        var names = new HashSet<string>(OWN_BUILDS, StringComparer.Ordinal);
+        var names = new HashSet<string>(ReleaseTemplates.OWN_BUILDS, StringComparer.Ordinal);
 
         names.UnionWith(last?.Templates ?? []);
         names.UnionWith(
@@ -348,10 +319,11 @@ internal sealed partial class ClientBundleBuilder(
     private static string KindOf(string library) =>
         library switch
         {
-            AVATAR_LIBRARY => "avatar",
-            VISUALIZATION_LIBRARY => "variable-fx",
-            LOCALIZATION_LIBRARY => "texts",
-            ChatStyles.ChatStyleService.LIBRARY => "chat",
+            ClientLibraries.AVATAR => "avatar",
+            ClientLibraries.VISUALIZATION => "variable-fx",
+            ClientLibraries.LOCALIZATION => "texts",
+            ClientLibraries.SOUNDS => "sounds",
+            ClientLibraries.CHAT => "chat",
             ClientTemplates.WINDOW_MANAGER => "window-manager",
             _ => "template",
         };
@@ -430,22 +402,6 @@ internal sealed partial class ClientBundleBuilder(
         Dictionary<string, string>? Hashes
     );
 
-    /// <summary>The libraries of a release, by path, in order.</summary>
-    private static List<KeyValuePair<string, string>> Habs(HabboClientRelease release) =>
-        [
-            .. release
-                .FileHashes.Where(x => x.Key.EndsWith(".hab", StringComparison.Ordinal))
-                .OrderBy(x => x.Key, StringComparer.Ordinal),
-        ];
-
-    /// <summary>The hash of a release's libraries a template bundle's revision ends with.</summary>
-    private static string TemplatesHash(List<KeyValuePair<string, string>> habs) =>
-        Convert.ToHexStringLower(
-            SHA256.HashData(
-                Encoding.UTF8.GetBytes(string.Join("\n", habs.Select(x => $"{x.Key}={x.Value}")))
-            )
-        )[..32];
-
     /// <summary>The hotel's template bundles built from the client, of every template row.</summary>
     private static List<AssetBundleEntity> BuiltTemplates(IEnumerable<AssetBundleEntity> rows) =>
         [
@@ -457,10 +413,11 @@ internal sealed partial class ClientBundleBuilder(
 
     /// <summary>
     /// What building the templates from <paramref name="release"/> would change of the hotel's:
-    /// each library whose hash is not the one the templates were built from
-    /// (<paramref name="taken"/>; none known makes every one changed) that has a bundle, or has a
-    /// layout and no bundle yet, and each bundle whose library the release lacks. The hotel's own
-    /// uploads and the libraries with a bundle of their own are nobody's change.
+    /// each library with a bundle whose hash is not the one the templates were built from
+    /// (<paramref name="taken"/>; none known makes every one changed), each with something to pack
+    /// (<see cref="ClientTemplates.HasContent"/>) and no bundle yet, changed or not, and each bundle
+    /// whose library the release lacks. The hotel's own uploads and the libraries not packed as
+    /// templates (<see cref="ReleaseTemplates.IsPacked"/>) are nobody's change.
     /// </summary>
     private static List<HabboClientTemplateUpdate> TemplateChanges(
         HabboClientRelease release,
@@ -474,11 +431,11 @@ internal sealed partial class ClientBundleBuilder(
 
         foreach (var (path, sha256) in habs)
         {
-            var name = LibraryNamePattern().Replace(path, "");
+            var name = ReleaseTemplates.LibraryOf(path);
 
             seen.Add(name);
 
-            if (OWN_BUILDS.Contains(name) || taken.GetValueOrDefault(path) == sha256)
+            if (!ReleaseTemplates.IsPacked(path))
                 continue;
 
             var row = rows.GetValueOrDefault(name);
@@ -488,7 +445,10 @@ internal sealed partial class ClientBundleBuilder(
 
             if (row is not null)
             {
-                changes.Add(new() { Library = name, Change = HabboClientTemplateChange.Update });
+                if (taken.GetValueOrDefault(path) != sha256)
+                    changes.Add(
+                        new() { Library = name, Change = HabboClientTemplateChange.Update }
+                    );
 
                 continue;
             }
@@ -498,10 +458,7 @@ internal sealed partial class ClientBundleBuilder(
 
             try
             {
-                if (
-                    name == ClientTemplates.WINDOW_MANAGER
-                    || ClientTemplates.HasLayouts(HabLibrary.Read(data, name))
-                )
+                if (ClientTemplates.HasContent(HabLibrary.Read(data, name)))
                     changes.Add(new() { Library = name, Change = HabboClientTemplateChange.Add });
             }
             catch (AssetFormatException)
@@ -544,9 +501,9 @@ internal sealed partial class ClientBundleBuilder(
             .Where(x => x.Kind == AssetBundleKind.Template)
             .ToDictionaryAsync(x => x.Name, ct)
             .ConfigureAwait(false);
-        var habs = Habs(release);
+        var habs = ReleaseTemplates.Habs(release);
         var ours = BuiltTemplates(rows.Values);
-        var suffix = ":" + TemplatesHash(habs);
+        var suffix = ":" + ReleaseTemplates.HashOf(habs);
 
         return new HabboClientTemplatesPreview
         {
@@ -573,12 +530,13 @@ internal sealed partial class ClientBundleBuilder(
             return [];
 
         var unread = new Dictionary<string, string>(StringComparer.Ordinal);
-        var packed = PackTemplates(
+        var packed = ReleaseTemplates.Pack(
             release,
             waiting.Select(x => x.Library).ToHashSet(StringComparer.Ordinal).Contains,
             (library, problem) => unread[library] = problem,
-            _ => { }
-        ) ?? throw new InvalidOperationException(NoWindowManager(release));
+            _ => { },
+            logger
+        ) ?? throw new InvalidOperationException(ReleaseTemplates.NoWindowManager(release));
         var compared = ImmutableArray.CreateBuilder<HabboClientTemplateComparison>(waiting.Length);
 
         foreach (var (library, change) in waiting.Select(x => (x.Library, x.Change)))
@@ -638,12 +596,14 @@ internal sealed partial class ClientBundleBuilder(
             return null;
 
         if (!current)
-            return PackTemplates(
-                await OpenReleaseAsync(ct).ConfigureAwait(false),
-                x => x == library,
-                (_, _) => { },
-                _ => { }
-            )
+            return ReleaseTemplates
+                .Pack(
+                    await OpenReleaseAsync(ct).ConfigureAwait(false),
+                    x => x == library,
+                    (_, _) => { },
+                    _ => { },
+                    logger
+                )
                 ?.Bundles.GetValueOrDefault(library)
                 ?.GetValueOrDefault(entry);
 
@@ -670,77 +630,8 @@ internal sealed partial class ClientBundleBuilder(
         );
 
     /// <summary>
-    /// A release's template bundles, the UI theme in the window manager's, none of them kept: one for
-    /// each library with a layout, and the window manager's, of those <paramref name="wanted"/>. A
-    /// library packs the same alone as with the others. <paramref name="unread"/> is told each
-    /// library that could not be read, and why. Null when the release has no window manager, which
-    /// every library draws from (<see cref="NoWindowManager"/>).
-    /// </summary>
-    private ClientTemplates.Packed? PackTemplates(
-        HabboClientRelease release,
-        Func<string, bool> wanted,
-        Action<string, string> unread,
-        Action<string> note
-    )
-    {
-        var libraries = new List<(string Name, HabLibrary Hab)>();
-        HabLibrary? windowManager = null;
-
-        foreach (var (path, _) in Habs(release))
-        {
-            var name = LibraryNamePattern().Replace(path, "");
-
-            if (
-                OWN_BUILDS.Contains(name)
-                || (name != ClientTemplates.WINDOW_MANAGER && !wanted(name))
-                || release.Read(path) is not { } data
-            )
-                continue;
-
-            HabLibrary hab;
-
-            try
-            {
-                hab = HabLibrary.Read(data, name);
-            }
-            catch (AssetFormatException ex)
-            {
-                unread(name, $"{path} could not be read: {ex.Message}");
-
-                continue;
-            }
-
-            if (name == ClientTemplates.WINDOW_MANAGER)
-                windowManager = hab;
-
-            if (
-                wanted(name)
-                && (name == ClientTemplates.WINDOW_MANAGER || ClientTemplates.HasLayouts(hab))
-            )
-                libraries.Add((name, hab));
-        }
-
-        if (windowManager is null)
-            return null;
-
-        var packed = ClientTemplates.Pack(release.Version, libraries, windowManager);
-
-        if (
-            wanted(ClientTemplates.WINDOW_MANAGER)
-            && packed.Bundles.GetValueOrDefault(ClientTemplates.WINDOW_MANAGER)
-                is { } windowManagerFiles
-        )
-            WithTheme(windowManagerFiles, windowManager, note);
-
-        return packed;
-    }
-
-    private static string NoWindowManager(HabboClientRelease release) =>
-        $"Habbo's HTML client {release.Version} has no window manager library: the templates are not built.";
-
-    /// <summary>
     /// The window template bundles (<see cref="ClientTemplates"/>): one for each library of the
-    /// release with a <c>&lt;layout&gt;</c>, and the window manager's, which every one draws from. All
+    /// client's (<see cref="ReleaseTemplates.IsPacked"/>) with a <c>&lt;layout&gt;</c> or a bitmap. All
     /// are stamped with the release's libraries and built together; a bundle of a library the release
     /// no longer has is taken away, and an uploaded one left alone. The first build takes them by
     /// itself. After it, a release whose libraries would change them (<see cref="TemplateChanges"/>)
@@ -757,8 +648,8 @@ internal sealed partial class ClientBundleBuilder(
         CancellationToken ct
     )
     {
-        var habs = Habs(release);
-        var hash = TemplatesHash(habs);
+        var habs = ReleaseTemplates.Habs(release);
+        var hash = ReleaseTemplates.HashOf(habs);
         var revision = $"{TEMPLATES_PREFIX}{TEMPLATES_BUILD}:{hash}";
         var rows = await dbCtx
             .AssetBundles.Where(x => x.Kind == AssetBundleKind.Template)
@@ -789,11 +680,17 @@ internal sealed partial class ClientBundleBuilder(
             return null;
         }
 
-        var packed = PackTemplates(release, _ => true, (_, problem) => note(problem), note);
+        var packed = ReleaseTemplates.Pack(
+            release,
+            _ => true,
+            (_, problem) => note(problem),
+            note,
+            logger
+        );
 
         if (packed is null)
         {
-            note(NoWindowManager(release));
+            note(ReleaseTemplates.NoWindowManager(release));
 
             return new TemplatesBuilt(0, [], [], null);
         }
@@ -838,62 +735,9 @@ internal sealed partial class ClientBundleBuilder(
             built,
             [.. packed.Bundles.Keys.Order(StringComparer.Ordinal)],
             packed.Problems,
-            habs.Where(x => !OWN_BUILDS.Contains(LibraryNamePattern().Replace(x.Key, "")))
+            habs.Where(x => ReleaseTemplates.IsPacked(x.Key))
                 .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal)
         );
-    }
-
-    /// <summary>
-    /// The UI theme (<see cref="Theme.ClientTheme"/>) put into the window manager's bundle: its
-    /// sheet, the sheet's frames and <c>theme-variants.json</c> beside the templates, and its sprites
-    /// named in the asset data. Each row of the library the theme has no variant for is noted.
-    /// </summary>
-    private void WithTheme(
-        Dictionary<string, byte[]> files,
-        HabLibrary windowManager,
-        Action<string> log
-    )
-    {
-        Theme.ClientThemeFiles? theme;
-
-        try
-        {
-            theme = Theme.ClientTheme.Build(windowManager);
-        }
-        catch (FormatException ex)
-        {
-            logger.LogWarning(
-                ex,
-                "The UI theme could not be built from the window manager library"
-            );
-            log($"The UI theme could not be built: {ex.Message}");
-
-            return;
-        }
-
-        if (theme is null)
-            return;
-
-        foreach (var row in theme.LeftOut)
-            log($"The UI theme has no variant for {row}.");
-
-        var assetFile = $"{ClientTemplates.WINDOW_MANAGER}.json";
-        var assetData = JsonNode.Parse(files[assetFile])!.AsObject();
-        var assets = new JsonArray([
-            .. (assetData["assets"] as JsonArray ?? [])
-                .Where(x =>
-                    x?["name"]?.GetValue<string>().StartsWith("theme-", StringComparison.Ordinal)
-                    == false
-                )
-                .Select(x => x!.DeepClone()),
-            .. theme.AssetNames.Select(x => (JsonNode)new JsonObject { ["name"] = x }),
-        ]);
-
-        assetData["assets"] = assets;
-        files[assetFile] = Json(assetData);
-
-        foreach (var (name, data) in theme.Files)
-            files[name] = data;
     }
 
     /// <summary>A bundle written through the store, and its row kept as one the hotel built.</summary>
@@ -942,245 +786,6 @@ internal sealed partial class ClientBundleBuilder(
     }
 
     /// <summary>
-    /// The avatar render library's bundle: its avatar additions (<c>user_typing_png</c> as
-    /// <c>avatar_addition_user_typing</c>) and the tables. Its <c>h_std_*</c> bitmaps are a default
-    /// figure's parts, which the figure libraries carry. <paramref name="movedEffects"/> is the
-    /// hotel's number for each of Habbo's effects that has another than Habbo's, and
-    /// <paramref name="movedCarried"/> the same for the parts hand items are drawn from: the
-    /// actions table is written in the hotel's numbers.
-    /// </summary>
-    internal static Dictionary<string, byte[]> AvatarRender(
-        HabLibrary hab,
-        string? actions,
-        IReadOnlyDictionary<int, int>? movedEffects = null,
-        IReadOnlyDictionary<int, int>? movedCarried = null
-    )
-    {
-        var additions = hab
-            .Entries.Where(x =>
-                x.MimeType == "image/png" && x.Name.EndsWith("_png", StringComparison.Ordinal)
-            )
-            .Select(x => ($"avatar_addition_{x.Name[..^4]}", hab.Get(x)))
-            .ToList();
-        var files =
-            additions.Count > 0
-                ? Atlas(AVATAR_LIBRARY, additions)
-                : new Dictionary<string, byte[]>(StringComparer.Ordinal)
-                {
-                    [$"{AVATAR_LIBRARY}.json"] = Json(new JsonObject { ["type"] = AVATAR_LIBRARY }),
-                };
-
-        string Xml(string name) =>
-            hab.GetXml(name)
-            ?? throw new FormatException($"The avatar render library has no {name}.");
-
-        files["geometry.json"] = Json(AvatarTablesMapper.Geometry(Xml("HabboAvatarGeometry")));
-        files["part-sets.json"] = Json(AvatarTablesMapper.PartSets(Xml("HabboAvatarPartSets")));
-        files["figure-data.json"] = FigureDataFile.Write(
-            FigureDataFile.Parse(Encoding.UTF8.GetBytes(Xml("HabboAvatarFigure")))
-        );
-        files["built-in-animations.json"] = Json(
-            new JsonArray([
-                .. BUILT_IN_ANIMATIONS.Select(x =>
-                    (JsonNode)AvatarTablesMapper.BuiltInAnimation(Xml(x))
-                ),
-            ])
-        );
-        files["action-offsets.json"] = Json(
-            new JsonArray([
-                .. ACTION_OFFSETS.Select(x =>
-                    (JsonNode)AvatarTablesMapper.ActionOffsets(x.Action, Xml(x.Asset))
-                ),
-            ])
-        );
-
-        if (actions is not null)
-            files["actions.json"] = Json(
-                AvatarTablesMapper.Actions(actions, movedEffects, movedCarried)
-            );
-
-        if (hab.GetXml("HabboAvatarAnimation") is { } animations)
-            files["animations.json"] = Json(AvatarTablesMapper.Animations(animations));
-
-        return files;
-    }
-
-    /// <summary>
-    /// The localization library's bundle: the client's embedded texts as nitro-studio reads them
-    /// (<c>clientLocalizations</c>) - <c>default_localizations</c> with each language's
-    /// <c>default_localizations_&lt;lang&gt;</c> over it - one <c>DefaultLocalizations_&lt;lang&gt;.json</c>
-    /// per language. <c>development_localizations</c> is there too, but Flash never loads it.
-    /// </summary>
-    internal static Dictionary<string, byte[]> Localization(HabLibrary hab)
-    {
-        var texts = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
-
-        foreach (var entry in hab.Entries)
-        {
-            var match = LocalizationEntryPattern().Match(entry.Name);
-
-            if (match.Success)
-                texts[match.Groups[1].Value] = LocalizationTexts(
-                    Encoding.UTF8.GetString(hab.Get(entry))
-                );
-        }
-
-        if (!texts.TryGetValue(string.Empty, out var @base))
-            throw new FormatException("The localization library has no default_localizations.");
-
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal)
-        {
-            [$"{LOCALIZATION_LIBRARY}.json"] = Json(
-                new JsonObject { ["type"] = LOCALIZATION_LIBRARY, ["assets"] = new JsonArray() }
-            ),
-        };
-
-        foreach (
-            var (language, own) in texts
-                .Where(x => x.Key.Length > 0)
-                .OrderBy(x => x.Key, StringComparer.Ordinal)
-        )
-        {
-            var merged = new JsonObject();
-
-            foreach (var (key, value) in @base)
-                merged[key] = value;
-
-            foreach (var (key, value) in own)
-                merged[key] = value;
-
-            files[$"DefaultLocalizations_{language}.json"] = Json(merged);
-        }
-
-        return files;
-    }
-
-    /// <summary>
-    /// Flash's <c>CoreLocalizationManager.parseLocalizationData</c>: one <c>key=value</c> a line, a
-    /// <c>#</c> line a comment, the key ending at the first <c>=</c>, both sides trimmed, a literal
-    /// <c>\n</c> a line break, and an empty value not kept.
-    /// </summary>
-    internal static Dictionary<string, string> LocalizationTexts(string data)
-    {
-        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        foreach (var line in LineSeparatorPattern().Split(data))
-        {
-            if (line.StartsWith('#'))
-                continue;
-
-            var separator = line.IndexOf('=');
-
-            if (separator <= 0)
-                continue;
-
-            var key = line[..separator].Trim();
-            var value = line[(separator + 1)..]
-                .Trim()
-                .Replace("\\n", "\n", StringComparison.Ordinal);
-
-            if (key.Length > 0 && value.Length > 0)
-                texts[key] = value;
-        }
-
-        return texts;
-    }
-
-    /// <summary>The room object visualization library's bundle: its Variable FX bitmaps and their tables.</summary>
-    internal static Dictionary<string, byte[]> Visualization(HabLibrary hab)
-    {
-        var bitmaps = hab
-            .Entries.Where(x =>
-                x.MimeType == "image/png"
-                && x.Name.StartsWith(VARIABLE_FX_PREFIX, StringComparison.Ordinal)
-            )
-            .Select(x => (x.Name, hab.Get(x)))
-            .ToList();
-
-        if (bitmaps.Count == 0)
-            throw new FormatException(
-                "The room object visualization library has no Variable FX bitmaps."
-            );
-
-        var icons = new JsonObject();
-
-        foreach (
-            Match match in IconPattern()
-                .Matches(Uncommented(hab.GetXml("variablefx_icon_metadata")))
-        )
-            icons[match.Groups[1].Value] = new JsonObject
-            {
-                ["x"] = int.Parse(match.Groups[2].Value),
-                ["y"] = int.Parse(match.Groups[3].Value),
-            };
-
-        var renderers = new JsonArray([
-            .. RendererPattern()
-                .Matches(Uncommented(hab.GetXml("variablefx_renderer_mapping")))
-                .Select(match =>
-                    (JsonNode)
-                        new JsonObject
-                        {
-                            ["id"] = int.Parse(match.Groups[1].Value),
-                            ["name"] = match.Groups[2].Value,
-                            ["rendererClass"] = match.Groups[3].Value,
-                        }
-                ),
-        ]);
-        var files = Atlas(VISUALIZATION_LIBRARY, bitmaps);
-
-        files[VARIABLE_FX_TABLES] = Json(
-            new JsonObject { ["icons"] = icons, ["renderers"] = renderers }
-        );
-
-        return files;
-    }
-
-    /// <summary>
-    /// One atlas bundle, as the Studio's <c>atlasBundle</c> writes it: the bitmaps on one sheet named
-    /// after the library, untrimmed - the renderer places each by its own edges - and the asset data
-    /// naming each.
-    /// </summary>
-    private static Dictionary<string, byte[]> Atlas(
-        string library,
-        List<(string Name, byte[] Png)> bitmaps
-    )
-    {
-        var images = new ImageBundle();
-
-        foreach (var (name, png) in bitmaps)
-        {
-            images.Images[name] = RgbaImage.Decode(png);
-            images.Reference(name);
-        }
-
-        var sheet = SpriteSheetPacker.Pack(images, library, trim: false)
-            ?? throw new FormatException($"The bitmaps of {library} could not be packed.");
-
-        return new Dictionary<string, byte[]>(StringComparer.Ordinal)
-        {
-            [$"{library}.json"] = Json(
-                new JsonObject
-                {
-                    ["type"] = library,
-                    ["assets"] = new JsonArray([
-                        .. images
-                            .Referenced.Order(StringComparer.Ordinal)
-                            .Select(name => (JsonNode)new JsonObject { ["name"] = name }),
-                    ]),
-                }
-            ),
-            [$"{library}_spritesheet.json"] = Json(sheet.Frames),
-            [$"{library}.png"] = sheet.Sheet.EncodePng(),
-        };
-    }
-
-    private static string Uncommented(string? xml) =>
-        CommentPattern().Replace(xml ?? string.Empty, "");
-
-    private static byte[] Json(JsonNode node) => JsonSerializer.SerializeToUtf8Bytes(node, JSON);
-
-    /// <summary>
     /// What the moved numbers add to the avatar render bundle's stamp, so it is built again when
     /// one of Habbo's effects, or a part a hand item is drawn from, is given another number;
     /// nothing while none has.
@@ -1203,22 +808,4 @@ internal sealed partial class ClientBundleBuilder(
                 SHA256.HashData(Encoding.UTF8.GetBytes($"{Pairs(effects)};{Pairs(carried)}"))
             )[..8];
     }
-
-    [GeneratedRegex(@"<icon\s+name=""([^""]+)""\s+x=""(-?\d+)""\s+y=""(-?\d+)""")]
-    private static partial Regex IconPattern();
-
-    [GeneratedRegex(@"<renderer\s+id=""(\d+)""\s+name=""([^""]+)""\s+rendererClass=""([^""]+)""")]
-    private static partial Regex RendererPattern();
-
-    [GeneratedRegex("<!--[\\s\\S]*?-->")]
-    private static partial Regex CommentPattern();
-
-    [GeneratedRegex("^default_localizations(?:_([a-z]{2}))?$")]
-    private static partial Regex LocalizationEntryPattern();
-
-    [GeneratedRegex(@"\n\r+|\n+|\r+")]
-    private static partial Regex LineSeparatorPattern();
-
-    [GeneratedRegex(@"^.*/|\.hab$")]
-    private static partial Regex LibraryNamePattern();
 }

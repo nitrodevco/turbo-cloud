@@ -19,9 +19,13 @@ public sealed class UserPositionVariable(RoomGrain roomGrain) : UserPlacementVar
     // Habbo declares a text connector with no labels for it, as for a furni's @position.
     protected override WiredVariableFlags Flags => base.Flags | WiredVariableFlags.HasTextConnector;
 
-    protected override (int X, int Y) ApplyTile(IRoomAvatar avatar, int value) =>
+    protected override (int X, int Y) ApplyTile(int x, int y, int value) =>
         ((value >> 8) & 0xFF, value & 0xFF);
 
-    protected override WiredVariableValue GetValueForAvatar(IRoomAvatar avatar) =>
-        WiredVariableValue.Parse((avatar.X << 8) | avatar.Y);
+    protected override WiredVariableValue GetValueForAvatar(IRoomAvatar avatar)
+    {
+        var (x, y) = MapModule.TileXYOf(avatar);
+
+        return WiredVariableValue.Parse((x << 8) | y);
+    }
 }

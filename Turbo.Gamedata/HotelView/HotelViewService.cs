@@ -19,6 +19,9 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
+using Turbo.Habbo.Files;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Competition;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -139,7 +142,7 @@ internal sealed class HotelViewService(
             StringComparer.Ordinal
         );
         var reception = theirs.Where(x => IsReceptionKey(x.Key));
-        var onLibrary = HotelViewPictures.OntoLibrary(HabboAssetUrls.Library(assets.Value, domain));
+        var addresses = new HabboLibraryAddresses(assets.Value.Urls());
 
         if (!everything)
             reception = CurrentView(theirs, reception, ours);
@@ -153,7 +156,7 @@ internal sealed class HotelViewService(
                 return new HotelViewHabboEntry
                 {
                     Key = x.Key,
-                    Value = JsonOf(onLibrary(x.Value), current),
+                    Value = JsonOf(addresses.OntoLibrary(x.Value), current),
                     Current = current,
                 };
             })
@@ -210,14 +213,23 @@ internal sealed class HotelViewService(
     /// </summary>
     private ImmutableArray<string> MissingPictures(ImmutableArray<HotelViewHabboEntry> variables)
     {
-        var had = store.NamesOnDisk(AssetBundleKind.LibraryImage);
+        // The library's pictures are kept by more than one kind, each listed once.
+        var had = new Dictionary<AssetBundleKind, IReadOnlySet<string>>();
 
         return
         [
             .. variables
                 .SelectMany(x => HotelViewPictures.Of(x.Key, ExternalVariablesFile.TextOf(x.Value)))
-                .Where(x => store.IsValidName(AssetBundleKind.LibraryImage, x) && !had.Contains(x))
                 .Distinct(StringComparer.Ordinal)
+                .Where(x =>
+                {
+                    var (kind, name) = ImageLibraryPaths.OwnerOf(x);
+
+                    if (!had.TryGetValue(kind, out var names))
+                        had[kind] = names = store.NamesOnDisk(kind);
+
+                    return store.IsValidName(kind, name) && !names.Contains(name);
+                })
                 .Order(StringComparer.Ordinal),
         ];
     }

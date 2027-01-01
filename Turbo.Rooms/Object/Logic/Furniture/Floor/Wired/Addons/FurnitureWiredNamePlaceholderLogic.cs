@@ -33,26 +33,21 @@ public abstract class FurnitureWiredNamePlaceholderLogic(
 
     protected override IReadOnlyList<WiredTextField> GetTextFields() => PlaceholderTextFields;
 
-    /// <summary>
-    /// The name, and the delimiter with "show all", are refused as Habbo refuses them
-    /// (<see cref="WiredNameRules.PlaceholderError"/>), and so is a name another placeholder of
-    /// this kind on the stack has (<see cref="WiredPlaceholderText.IsNameTakenOnStack"/>).
-    /// </summary>
+    /// <summary>Checked and stored as <see cref="WiredPlaceholderText.CheckSave"/> says.</summary>
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
         UpdateWiredMessage update,
         CancellationToken ct
     ) =>
-        WiredNameRules.PlaceholderError(update.StringParam, showsAll: update.IntParams is [1, ..])
-            is { } error
-            ? throw new WiredSaveRefusedException(error)
-        : WiredPlaceholderText.IsNameTakenOnStack(
-            this,
-            FurniModule.GetFloorItemsOnTile(_ctx.GetTileIdx()),
-            update.StringParam
-        )
-            ? throw new WiredSaveRefusedException(WiredSaveErrors.CAPTURE_DESTINATION_CONFLICT)
-        : base.ApplyWiredUpdateAsync(ctx, update, ct);
+        base.ApplyWiredUpdateAsync(
+            ctx,
+            WiredPlaceholderText.CheckSave(
+                this,
+                FurniModule.GetFloorItemsOnTile(_ctx.GetTileIdx()),
+                update
+            ),
+            ct
+        );
 
     /// <summary>The names of what the add-on's source selects.</summary>
     protected abstract List<string> GetNames(IWiredExecutionContext ctx);

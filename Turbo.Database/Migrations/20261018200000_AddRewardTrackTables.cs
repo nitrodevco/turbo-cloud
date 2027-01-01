@@ -9,10 +9,8 @@ namespace Turbo.Database.Migrations
     /// <summary>
     /// Reward tracks move from configuration into tables of their own (tracks with their theme,
     /// premium and dates; tasks, task levels and prizes), so staff can change them in the panel
-    /// without a restart. A track the hotel configured under <c>Turbo:RewardTracks:Tracks</c> is
-    /// moved in by the server when it starts. This migration put Habbo's Introduction and
-    /// Habboween 2026 tracks in as well, until a hotel's default data became content staff
-    /// install (<c>docs/packs.md</c>): they are the <c>habbo-reward-tracks</c> pack now.
+    /// without a restart. A track the hotel configured under <c>Turbo:RewardTracks:Tracks</c> is moved
+    /// in by the server when it starts.
     /// </summary>
     public partial class AddRewardTrackTables : Migration
     {

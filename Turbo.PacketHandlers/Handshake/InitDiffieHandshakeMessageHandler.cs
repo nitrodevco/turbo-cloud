@@ -33,6 +33,16 @@ public class InitDiffieHandshakeMessageHandler(
             return;
         }
 
+        // Only a client built with this hotel's key starts the exchange, and it cannot go on
+        // without one, so it is told by the closed connection rather than left waiting.
+        if (!_diffieService.HasKey)
+        {
+            await ctx.CloseSessionAsync("Diffie handshake started on a hotel without a key pair")
+                .ConfigureAwait(false);
+
+            return;
+        }
+
         _telemetry.RecordLoginStep(ctx.SessionKey, ctx.PlayerId, ClientLoginSteps.HANDSHAKE_START);
 
         var prime = _diffieService.GetSignedPrime();

@@ -1,0 +1,15 @@
+"""What an open trade sets aside: an auto-multiplier the chest cannot follow, the count its variable reads meanwhile, everything asked of a chest whose furni are all set aside, and a donation."""
+from lab_tx import *
+place.extend([["D", "lamp_armas", 20, 11], ["TD", "wf_trg_click_furni", 22, 13], ["ED", "wf_act_give_furni", 22, 13], ["CD", "wf_contract_payment", 24, 11]])
+CONTRACTS.append("CD")
+contract("CT", TRADE, 1, 2); steps.append(["contract", "CD", PAYMENT, 0, 0, 0])
+common(); trg("TD", "D")
+save("UpdateAction", "ED", [1, 1, 0, -20, 0, 1], "", ["CH"], [0], [100, 200], [0, 200], ["0"])
+def free(n): steps.append(["offerfree", n])
+steps.append(["put", "CH", 0, 1, 2]); steps.append(["lock", "CH", False])
+init("CT", mode=2, n=3); note("f1 a trade up to three times, three held: one offered, then another"); click("A", 700); free(1); steps.append(["readf", "CH"]); free(1); me()
+note("f2 the funds taken out"); steps.append(["withdrawall", "CH"])
+init("CD"); note("f3 a donation of two"); click("A", 700); free(2); me(); steps.append(["accept", 3300]); steps.append(["confirm", 1000])
+init("CT"); note("f4 everything asked for while both are set aside"); click("A", 700); click("D", 1000); steps.append(["canceltrade"])
+note("z0 emptied and locked"); steps.append(["withdrawall", "CH"]); steps.append(["lock", "CH", True])
+write("ctx59", INTERNAL, existing=CHEST)

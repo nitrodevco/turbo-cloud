@@ -29,17 +29,30 @@ It lives in `Turbo.Gamedata`, with its admin API in `Turbo.Admin/Api/GamedataEnd
 pages under **Gamedata** in the panel's menu (Sync & publish, Library, Texts & variables), beside the
 asset bundles (`docs/asset-bundles.md`).
 
-The page's **Furniture** tab lists every floor and wall definition with its tags
+Each of those pages waits on `GET /api/admin/gamedata`: Habbo's newest versions, whether you may change
+the gamedata, and where clients load the files from. It builds no file. The files themselves, with the
+variables that carry their addresses, are `GET /api/admin/gamedata/files`, which builds each that
+changed since it was last asked for (all of them after a restart), so only **Sync & publish →
+Gamedata** asks for it.
+
+The Library's **Furniture** tab lists every floor and wall definition with its tags
 (`FurnitureStatusIndex`): `hotel-own` (Habbo's newest release has no such item), `habbo-update`
 (that release changes fields the hotel left alone), `edited` (it holds values of the hotel's own),
 `no-bundle`, `bundle-failed`, `bundle-outdated` (Habbo names a newer revision of its asset), and
 `not-sold` (no visible offer on a reachable page sells it, alone or in a pack, in either catalog),
 `logic-mismatch` (below), and `custom-params-missing` (its logic reads the definition's custom
 params, a step, an effect or a set of clothes, and it has none: the logic does nothing; nothing
-refuses the save). The list is filtered by words, kind and tag, with each tag counted,
-and shows each definition's server logic; the tags are worked out once and kept until a
-definition, a bundle, an asset file, Habbo's release, a published catalog or the registered logics
-change.
+refuses the save). The list is filtered by words, kind and tag (the **State** drop-down, with each
+tag counted, and the furniture bundles no definition uses), and shows each definition's server
+logic; the tags are worked out once and kept until a definition, a bundle, an asset file, Habbo's
+release, a published catalog or the registered logics change.
+
+**Changing many at once.** Tick rows, the box over them for the page, or **Select all** for
+everything the search and filters find, on every page. The selection stays while you search, filter
+and turn pages. The bar along the bottom then acts on the furniture selected and nothing else:
+**Use Habbo's values**, **Set logic** (each its matching logic, or one logic for all) and **Repair
+vending**, each described below. `GET /api/admin/gamedata/furniture/list/ids?q=&type=&tag=` returns
+the ids of everything a search finds, in the list's order.
 
 Each definition has a **matching logic**: the one a new definition of it would get, the logic the
 server registers under its classname (colour variants: their base item's), else the one the
@@ -58,10 +71,10 @@ floats and the water as plain multistate. An import gives a new definition that 
 registered, where it has a matching one is tagged `logic-mismatch`: definitions made before
 matching by classname existed (a group forum terminal sold as plain furniture opens no forum),
 or whose logic a plugin later registered. A registered logic staff chose over the matching
-one is left alone. The panel's Overview counts them, and `POST /api/admin/gamedata/furniture/logic`
+one is left alone. The library's **Wrong logic** filter lists them, and `POST /api/admin/gamedata/furniture/logic`
 fixes them: `{}` gives every tagged definition its matching logic, `{ "ids": [...] }` those
 definitions theirs, and `{ "ids": [...], "logic": "..." }` those definitions one registered logic
-(the panel's picked rows). A definition also gets what an installed pack says a furni on its
+(the panel's **Set logic**, on the furniture selected). A definition also gets what an installed pack says a furni on its
 new logic does (a crackable's states, usage and contents; a vending machine's hand items; a
 crafting table's recipes: [below](#what-a-pack-says-a-furni-does)) and an effect provider's
 usage, and each field it changed is in the history. Each call is one change set, rolled back as
@@ -84,11 +97,11 @@ custom IDs that the current catalogue does not list. Invalid JSON or section dat
 in the raw field before the picker can edit it. The catalogue describes available hand items;
 staff still confirm which items a particular machine gives.
 
-**Repair vending** previews, for existing floor definitions whose hand items are missing, the
-list an installed pack has for them ([What a pack says a furni does](#what-a-pack-says-a-furni-does)). Nothing is
-selected automatically. Review the proposed items, animation and logic, then apply the selected
-rows. Saved access policies stay as they are unless **Use default access** is explicitly checked
-for a row; saved animation, extension fields and unrelated JSON sections are retained. Configured
+**Repair vending** previews, for the floor definitions selected in the list whose hand items are missing, the
+list an installed pack has for them ([What a pack says a furni does](#what-a-pack-says-a-furni-does)).
+Those it can repair are ticked: review the proposed items, animation and logic, untick any to leave
+alone, then apply. Saved access policies stay as they are unless a row's **Change it to the
+default** is ticked; saved animation, extension fields and unrelated JSON sections are retained. Configured
 custom item lists, wall furniture, machines no pack lists and custom logics are not overwritten.
 Malformed sections and conflicting duplicate fields require manual correction in Behaviour.
 
@@ -97,9 +110,10 @@ changed, was removed or is no longer eligible, the entire batch is rejected; ref
 it again. Repairs and their history commit together, and roll back through the existing history.
 Loaded rooms pick up definition changes when they reload. There is no automatic startup repair.
 
-`GET /api/admin/gamedata/furniture/vending-repair?page=0` lists the preview in pages of at most 100.
-`POST` to the same path accepts at most 100 distinct `{id, version, useDefaultUsagePolicy}`
-selections under `items`. The preview requires `admin.gamedata.view`; apply also requires
+`POST /api/admin/gamedata/furniture/vending-repair/preview` with `{ "ids": [...], "page": 0 }` lists
+the preview of those definitions, or of every one without `ids`, in pages of at most 100.
+`POST /api/admin/gamedata/furniture/vending-repair` accepts at most 100 distinct
+`{id, version, useDefaultUsagePolicy}` selections under `items`. The preview requires `admin.gamedata.view`; apply also requires
 `gamedata.manage`. Stale selections return 409 and invalid selections return 400.
 
 `GET /api/admin/gamedata/hand-items` returns the local catalogue and its revision, whole: what a vending
@@ -124,11 +138,11 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
 
 ## How it works
 
-- **Habbo's releases.** Every `ReleaseCheckMinutes`, and when staff press **Check now**, Turbo reads
-  `www.habbo.<HabboDomain>/gamedata/external_variables/0` for the revision (the
+- **Habbo's releases.** Every `ReleaseCheckMinutes`, and when staff press **Check Habbo**, Turbo
+  reads `www.habbo.<HabboDomain>/gamedata/external_variables/0` for the revision (the
   `flash-assets-<revision>` of `flash.client.url`). It then downloads `furnidata_json/0`. New
   furniture data is kept in `habbo_releases`, gzipped, by its SHA-1. Nothing is taken in until
-  staff do it.
+  staff do it, except the first time on a hotel with [`FillNewHotel`](first-hotel.md#taking-habbos-data-in) on.
 - **Habbo's hashes.** Each check first reads `www.habbo.<HabboDomain>/gamedata/hashes` (the same
   shape as the hotel's own, without the figure and effect maps the hotel builds itself), and each
   version it keeps of the furniture data, product data, texts, variables and figure data
@@ -211,10 +225,12 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   - `states` and `directions` merge like any other field. A hotel's own `total_states` stays when
     Habbo's file changes, and **Use Habbo's values** puts the file's back.
   - A first import reads every file Habbo has, about 18,000. The panel shows its progress.
-- **Using Habbo's values.** On **Furniture**, staff choose fields (`canputstuffon`, `recyclable`,
-  `states`, `directions`, ...) and replace the hotel's values with those of Habbo's newest release, taken in or
-  not, for every furniture Habbo has. Each field shows how many definitions differ first. It is one change set (`habbo values`)
-  that rolls back as one. The hotel's own furniture and the fields not chosen are left alone.
+- **Using Habbo's values.** On **Furniture**, staff select furniture, choose among the fields where
+  any of it differs from Habbo (`canputstuffon`, `recyclable`, `states`, `directions`, ...), each
+  with how many do, and replace the hotel's values with those of Habbo's newest release, taken in or
+  not. `POST /api/admin/gamedata/furniture/habbo-values` takes `{ "fields": [...], "ids": [...] }`,
+  every furniture Habbo has without `ids`, and `.../habbo-values/preview` counts what it would
+  change. It is one change set (`habbo values`) that rolls back as one. The hotel's own furniture and the fields not chosen are left alone.
   The editor also offers **Use Habbo's** beside each field of one definition that differs.
 - **Furniture of the hotel's own** is made from its bundle. Once a furniture bundle is uploaded
   (see `docs/asset-bundles.md`), `GET /api/admin/gamedata/furniture/draft/{bundle}` reads what its own
@@ -301,7 +317,8 @@ code, the client shows the furniture's own name.
 
 Each check of Habbo also downloads its `productdata_json`, and keeps a new version in
 `habbo_product_versions`.
-- **Taking in:** **Gamedata → Products** reviews a version and takes it in, in the background.
+- **Taking in:** **Sync & publish → From Habbo** (Product data) reviews a version and takes it
+  in, in the background.
   Each product's name and description are compared three ways, as a text is. The hotel keeps a
   field it changed, and a product it removed. A product Habbo drops stays.
 - **Editing:** staff search products by code, name or description, edit them, add the hotel's
@@ -318,8 +335,8 @@ Codes are case-sensitive: Habbo has codes that differ only in case. Habbo's one 
 ## External texts
 
 Each check of Habbo also downloads its `external_flash_texts`, and keeps a new version in
-`habbo_text_versions`. **Gamedata → Texts** reviews one and takes it in, in the background. Each
-key is compared three ways, as a furniture field is:
+`habbo_text_versions`. **Sync & publish → From Habbo** (Texts) reviews one and takes it in, in the
+background. Each key is compared three ways, as a furniture field is:
 - Habbo's new value, Habbo's value when last taken in (`habbo_texts`), and the hotel's
   (`gamedata_texts`).
 - The hotel keeps the texts it changed or removed.
@@ -339,7 +356,7 @@ to `TextCacheSize` keys. A text that is only another's key (`${widget.memenu.dan
 up to `TextKeyDepth` steps.
 - A wired variable's names are read by family (`fx_`, `handitem`, the editor's dance and sign
   keys), once per room, and only the keys the hotel has come back.
-- An import, edit or rollback forgets what was kept, and so does `:reload texts`. Another silo sees
+- An import, edit or rollback forgets what was kept, and so does `:refresh texts`. Another silo sees
   the change within `TextCacheSeconds`.
 
 ## Figure data
@@ -358,7 +375,8 @@ Each check of Habbo also downloads its `figuredata` (XML), and keeps a new versi
   `palette/id`), a kind (by its type) and a piece (by its number) as one record: its fields as
   JSON, by the names Habbo's file gives them. A record is how a row is shown and compared, not how
   it is kept.
-- **Taking in:** **Gamedata → Figures** reviews a version and takes it in, in the background. Each
+- **Taking in:** **Sync & publish → From Habbo** (Figure data) reviews a version and takes it in,
+  in the background. Each
   field is compared three ways, as a product's are; a piece's parts and hidden layers are each one
   field. Habbo's last record of each is in `habbo_figure_records`, with the row it became
   (`figure_id`).
@@ -411,7 +429,7 @@ release is matched by.
 
 The client finds the library a clothing part or an avatar effect is drawn from in its figure map
 (`figuremap.url`) and effect map (`effectmap.url`). Both are the hotel's own, built from its
-bundles (`Turbo.Gamedata/Assets/ClientMaps.cs`) rather than Habbo's files:
+bundles (`Turbo.Habbo/Libraries/ClientMaps.cs`) rather than Habbo's files:
 
 - **FigureMap.json:** every clothing bundle with a file, with its revision and the parts
   `figure_parts` lists under it (`listed`). A part has one library, so no two list the same part.
@@ -438,8 +456,8 @@ bundles (`Turbo.Gamedata/Assets/ClientMaps.cs`) rather than Habbo's files:
   See [Effect and pet numbers](#effect-and-pet-numbers).
 
 A bundle kept, changed or removed - by a sync, an upload or a delete - builds the map again at the
-next request, and the external variables with its new address. The migration `AddClientMaps`
-points `figuremap.url` and `effectmap.url` at the maps; **Sync & publish → Gamedata** lists them.
+next request, and the external variables with its new address. A new hotel's
+`figuremap.url` and `effectmap.url` point at the maps; **Sync & publish → Gamedata** lists them.
 
 ### Effect and pet numbers
 
@@ -517,9 +535,9 @@ A figure is fitted, not refused:
 The client is told the look that was kept. Players with `figure.any` wear anything as they give
 it. Until Habbo's figure data is taken in, figures are not checked.
 
-Owned pieces are given and taken under **Gamedata → Figures → Clothing for sale**. Taking a piece
-takes it off the player at once. The client has no way yet to redeem a clothing furni into owned
-pieces.
+Owned pieces are given and taken on a player's **Inventory** tab, under **Clothing for sale**.
+Taking a piece takes it off the player at once. A player also owns the pieces of a clothing furni
+they use (`FurniturePurchasableClothingLogic`): the furni is used up and bound to them.
 
 ## Reading asset files (`Turbo.Assets`)
 
@@ -559,9 +577,21 @@ studio's converter ported to C#, and writes what that converter wrote:
 
 It was checked against the studio's converter on 79 of Habbo's libraries (furniture, pets,
 clothing), and on all 252 of Habbo's effect libraries: the asset data is byte for byte the same, and
-every frame has the same name, trim and pixels (for the effects, the same name, trim and size). Not
-ported: `room_visualization`, which only the room library has. The sheets pack differently, which
-the client does not see.
+every frame has the same name, trim and pixels (for the effects, the same name, trim and size). The
+room library's `room_visualization` is mapped too, as the studio's converter maps it
+(`AssetDataMapper.Room.cs`). The sheets pack differently, which the client does not see.
+
+## Reading Habbo (`Turbo.Habbo`)
+
+`Turbo.Habbo` is what reads Habbo and builds from it without a database: the lists of its libraries
+and their addresses (`Libraries/`), its gamedata files (`HabboGamedataClient`, `Files/`), the
+releases of its HTML client (`HabboClientSource` asks for one, downloads and checks it;
+`HabboClientService` keeps them for the hotel) and what is built from one (`Client/`: the
+libraries, the window templates, the UI theme and the chat bubbles). nitro-studio's server builds
+with the same project, so both build the same files. It has no settings of its own: the addresses
+are `HabboUrls` and the client's folder `HabboClientOptions`, which `Turbo.Gamedata` fills from
+`Turbo:Gamedata` and `Turbo:Assets`. What the hotel keeps, and when it is built, stays in
+`Turbo.Gamedata`.
 
 ## Serving the files
 
@@ -578,11 +608,25 @@ public APIs. It serves the files the way Habbo serves its own:
 | `/gamedata/figuremap_json/0` and `/<sha1>` | The figure map, as the client's FigureMap.json (see [The figure and effect maps](#the-figure-and-effect-maps)). |
 | `/gamedata/effectmap_json/0` and `/<sha1>` | The effect map, as the client's EffectMap.json. |
 | `/gamedata/external_variables/0` and `/<sha1>` | The client's configuration, the JSON object Nitro loads (see [External variables](#external-variables)). |
-| `/gamedata/hashes` | Each file's current hash, in Habbo's shape: `{"hashes":[{"name":"furnidata","url":".../gamedata/furnidata_json","hash":"..."}, {"name":"external_texts", ...}]}`. The url is the file's address without its hash, built on `PublicUrl` (or the address the request came to). |
+| `/gamedata/hashes` | Each file's current hash, in Habbo's shape: `{"hashes":[{"name":"furnidata","url":".../furnidata_json","hash":"..."}, {"name":"external_texts", ...}]}`. The url is the file's address without its hash, built on `PublicUrl` (or the address the request came to). |
+
+Those are the addresses on the web host. Clients know the files by the hotel's public address for them,
+`Turbo:Gamedata:PublicUrl`, which a reverse proxy passes on to `/gamedata`. It is used exactly as it is
+set, and need not end in `/gamedata` itself: with `https://gamedata.example.com` the furniture data is at
+`https://gamedata.example.com/furnidata_json/0`, with `https://example.com/gamedata` at
+`https://example.com/gamedata/furnidata_json/0`.
 
 Builds are kept in `gamedata_builds`: the current one and the `KeepBuilds` before it, so a client
 that loaded an address before a rebuild still finds it. The same content hashes the same on every
 silo.
+
+The furniture data, product data, texts and figure data are kept with what they were made from
+(`made_from`): the change sets, what their table holds (MySQL's `CHECKSUM TABLE`), the catalog's
+offers or the texts of plugins that aren't loaded, and the server's code. A server started again
+serves the build it finds while that is the same, instead of reading the whole table to make it once
+more. Anything that changed while it was stopped, a row edited by hand or an import, builds the file
+again, and so does the first start of a new version. The other files are small and are built at each
+start.
 
 An edit builds the file again at once on the silo it was made on. Every silo also asks the database
 whether a file's rows changed, at most every `FileCheckSeconds`: the newest change set (every
@@ -596,7 +640,7 @@ turned off or uninstalled with its data kept never points clients at files no lo
 Point the client at the redirect, through a reverse proxy in front of the host:
 
 ```json
-"furnituredata.url": "https://gamedata.example.com/gamedata/furnidata_json/0"
+"furnituredata.url": "https://example.com/gamedata/furnidata_json/0"
 ```
 
 When a catalog publish changes the furnidata (an item's offers moved), the `CatalogPublished`
@@ -615,14 +659,15 @@ longer publishes them.
 
 - **The rows** are in `gamedata_variables`: a key, and its value as JSON (`"text"` in quotes,
   `true`, `120`, `[1, 2]`). Keys are case-sensitive, as they are to the client.
-- **Staff** edit them under **Gamedata > Variables**: search, add, change and remove a variable, or
-  **Import** a whole config (paste or upload a `nitro-config.json`). An import adds the keys the
-  hotel lacks and changes those that differ; the hotel's other variables stay, unless **Remove the
-  hotel's variables the config doesn't have** is ticked: then those are removed too, listed in the
-  review first. A variable that follows a setting or a file is never removed, nor the reception's
-  (`landing.view.*` and the others the Hotel view page keeps), and a config with no keys can't
-  remove anything. `renderer.petTypes` is the hotel's own, as the file addresses are: a publish
-  writes it from the pet bundles, and an import neither sets nor removes it. Every edit and import is a change set and rolls back like any other.
+- **Staff** edit them under **Texts & variables → Variables**: search, add, change and remove a
+  variable, or **Import** a whole config (paste or upload a `nitro-config.json`). An import adds
+  the keys the hotel lacks and changes those that differ; the hotel's other variables stay,
+  unless **Remove the hotel's variables the config doesn't have** is ticked: then those are
+  removed too, listed in the review first. A variable that follows a setting or a file is never
+  removed, nor the reception's (`landing.view.*` and the others the Hotel view page keeps), and a
+  config with no keys can't remove anything. `renderer.petTypes` is the hotel's own, as the file
+  addresses are: a publish writes it from the pet bundles, and an import neither sets nor removes
+  it. Every edit and import is a change set and rolls back like any other.
 - **A variable can follow something** instead of holding a value of its own. **Link** it on the
   Variables tab, and the file writes what it follows, built again whenever that changes:
   - **a server setting** (`Turbo:Web:HotelName`, say): its value configured now, so saving the
@@ -630,19 +675,20 @@ longer publishes them.
     others once they read the panel's overrides again, within `Turbo:Settings:CheckSeconds`
     (`docs/settings.md`). A secret setting can't be followed: the variables are public.
   - **a gamedata file's address**, as Habbo's external variables give theirs:
-    `<PublicUrl>/gamedata/<file>/<sha1>` of the file's current build (FurnitureData, product data,
+    `<PublicUrl>/<file>/<sha1>` of the file's current build (FurnitureData, product data,
     the external texts or the figure data). The client then loads exactly that build, cached for
     good, with no redirect. When the file is built anew (a catalog published, a text edited), the
     variables are too. Without `PublicUrl` the variable's own value is written instead.
-- **The client's four gamedata addresses follow their files** from the start: the migration that
-  brought links in (`AddServerSettings`) links `furnituredata.url`, `productdata.url`,
-  `figuredata.url` and `gamedata.urls.externalTexts` to theirs, keeping any value they had as the
-  one written while there is no `PublicUrl`, and adding them at `/gamedata/<file>/0` when they were
-  missing. To serve one from elsewhere (a CDN), give it a value of its own.
-- **A file's client setting can be changed** on **Gamedata > Overview**, under **Files the client
-  loads**, for a client that reads its address under another key: the key chosen follows the file
-  (added if the hotel lacks it), and the key that did before is unlinked, keeping the file's `/0`
-  address. One change set, rolled back as one (`PUT /api/admin/gamedata/files/<file>/key`).
+- **The client's gamedata addresses follow their files** from the start: a new hotel
+  has `furnituredata.url`, `productdata.url`, `figuredata.url` and `gamedata.urls.externalTexts`
+  linked to theirs, with `/gamedata/<file>/0` as the value written while there is no `PublicUrl`
+  (`scripts/sql/fresh-start/client-addresses.sql`; `upgrade-old-rows.sql` links an old hotel's, keeping the value each
+  had). To serve one from elsewhere (a CDN), give it a value of its own.
+- **A file's client setting can be changed** on **Sync & publish → Gamedata**, under **Files the
+  client loads**, for a client that reads its address under another key: the key chosen follows
+  the file (added if the hotel lacks it), and the key that did before is unlinked, keeping the
+  file's `/0` address. One change set, rolled back as one
+  (`PUT /api/admin/gamedata/files/<file>/key`).
 - **Following stops** when a variable is given a value of its own, or on **Unlink**, which keeps
   what it was: a setting's value, or a file's `/0` address (it redirects to the current build; an
   address by hash is pruned in time). An import leaves a variable that follows something alone.
@@ -665,19 +711,23 @@ longer publishes them.
 
 The reception players land in is built by the client from its `landing.view.*` external variables,
 and the words on it from the external texts. The panel's **Hotel view** page edits both, as the
-client reads them (nitro-react's `HotelViewWidgets.ts`, after Flash's `WidgetContainerLayout`):
+client reads them (nitro-react's `HotelViewWidgets.ts`, after the official client's
+`WidgetContainerLayout`), on four tabs: **Reception**, **Promos and news** (Promos, Articles),
+**Campaigns** (Community goals, Bonus rare, Expiring pages) and **Advanced** (All variables).
+Each of Promos to Expiring pages starts with the slots that show its widget, or a slot to put it
+in.
 
-| Tab | What it edits |
+| View | What it edits |
 | --- | --- |
-| **Preview** | Nothing: the reception on a 1600 by 900 window at the time chosen, and what each slot shows then. A slot clicked opens it. |
-| **Slots** | The five widget slots (`landing.view.dynamic.slot.<n>.*`): the widget each holds; for a container (`widgetcontainer`), the schedule of promos it shows (`.conf`, `date,code;...`); for a promo of its own (`generic`), that promo; the headings over slots 4 and 5, and whether slots 2 and 3 line up. And the bottom slot 6, beside the avatar, which takes only the layout's fixed widgets: the expiring catalogue page, the community goal and the next limited rare. |
+| **Reception** | The reception on a 1600 by 900 window at the time chosen, beside a list of its parts: the backgrounds, slots 1 to 6 and the look. The part chosen there, or by a click on the preview, is edited under both, as below. |
+| **Reception: slots** | The five widget slots (`landing.view.dynamic.slot.<n>.*`): the widget each holds; for a container (`widgetcontainer`), the schedule of promos it shows (`.conf`, `date,code;...`); for a promo of its own (`generic`), that promo; the headings over slots 4 and 5, and whether slots 2 and 3 line up. And the bottom slot 6, beside the avatar, which takes only the layout's fixed widgets: the expiring catalogue page, the community goal and the next limited rare. |
+| **Reception: backgrounds** | The six background layers (`landing.view.<layer>.uri` and `.visible`) and sets of them under a code that `landing.view.bgtiming` switches to from a time on. A set's layer left empty keeps the picture of the set before it, as the client does. Each set's moving objects too (`landing.view.[<code>.]bgobject.<1-20>`, `<picture>;<type>;<numbers>`): along a line, wandering, in a spiral, or an animation, as nitro-next's `movingBackgroundObjects.ts` reads them. |
+| **Reception: look** | The colour and etching of every widget's text (`landing.view.common.*`), the panes' widths and the bonus rare's picture. What the fixed widgets read besides their slot: the next limited rare's switch (`next.limited.rare.countdown.widget.disabled`, the one variable the page saves outside `landing.view.`), the community goal's catalogue button and the page it opens (`landing.view.community.interactive`, `.catalog.target`), and the catalogue promo's and room hopper's targets, pictures and words, ready for when Nitro draws them. Each goal also shows its meter art (`reception/meter_level_<0-3>_<goal>.png`). |
 | **Promos** | The promos schedules name, each under a code (`landing.view.<code>.widget`, `.conf`, `.layout`): its picture and where it and the column sit, and the column's headings, text, buttons, links and countdowns. Each element's words are an external text, edited beside it. Promos are made, copied and removed here; removing one takes it out of the schedules. |
 | **Articles** | The promo articles a slot holding the **Promo articles** widget (`promoarticle`) shows: title, text, a picture under the image library, a button to a web page or a client link, and the dates they show between. Kept in `promo_articles`, saved at once (not with the variables), and sent in order, ten at most (`Turbo:Catalog:Reception:PromoArticleLimit`). Another silo sees an edit within `CacheSeconds`. |
 | **Community goals** | Campaigns the hotel plays together, shown by a slot holding a community goal widget (`communitygoal`, `communitygoalvsmode`, `communitygoalvsmodevote`). The last one started is played. Each item bought from its catalogue page is a point; a versus goal has a page per side, and a voting one lets every player vote once, for a point to a side. Its levels (one to three scores, or how far a side must lead), prize bands, dates and words (`landing.view.community.headline.<code>`, ...) are edited here, with the standing and the best contributors. Kept in `community_goals` and `community_goal_contributions`. |
 | **Bonus rare** | The bonus rare campaigns: the furniture given for every so many credits a player brings in (bought, or spent in the catalogue), and recording credits bought outside the client. See `docs/reception.md`. |
 | **Expiring pages** | The catalogue pages the expiring page widget (`expiringcatalogpage`, `expiringcatalogpagesmall`) counts down to, in `catalog_page_expiries`: it shows the one that runs out first among those still to come (`GetCatalogPageWithEarliestExpiry`), by the page's name, with its words (`landing.view.pageexpiry.page.<name>.header` / `.desc`) and the image library's `reception/catalog_teaser_<name>.png`. The page stays in the catalogue; the widget only promotes it. A page needs a name to be counted down to, and its expiry goes with it when it is deleted. Saved at once. |
-| **Backgrounds** | The six background layers (`landing.view.<layer>.uri` and `.visible`) and sets of them under a code that `landing.view.bgtiming` switches to from a time on. A set's layer left empty keeps the picture of the set before it, as the client does. Each set's moving objects too (`landing.view.[<code>.]bgobject.<1-20>`, `<picture>;<type>;<numbers>`): along a line, wandering, in a spiral, or an animation, as nitro-next's `movingBackgroundObjects.ts` reads them. |
-| **Look and widgets** | The colour and etching of every widget's text (`landing.view.common.*`), the panes' widths and the bonus rare's picture. What the fixed widgets read besides their slot: the next limited rare's switch (`next.limited.rare.countdown.widget.disabled`, the one variable the page saves outside `landing.view.`), the community goal's catalogue button and the page it opens (`landing.view.community.interactive`, `.catalog.target`), and the catalogue promo's and room hopper's targets, pictures and words, ready for when Nitro draws them. Each goal also shows its meter art (`reception/meter_level_<0-3>_<goal>.png`). |
 | **All variables** | Every `landing.view.*` variable as JSON, for what the other tabs have no form for. |
 
 - **Times** in schedules are UTC, as the server reads them (`ReceptionSchedule`): from each time on,
@@ -735,20 +785,21 @@ client reads them (nitro-react's `HotelViewWidgets.ts`, after Flash's `WidgetCon
 
 ## Setting it up in production (Ploi)
 
-The files are served under `/gamedata/` on a site that already has a domain and a certificate,
-such as the public site (`https://example.com/gamedata/...`). No new Ploi site is needed: that
-site's nginx sends `/gamedata/` to the hotel's web host on loopback. The host's paths start with
-`/gamedata/` and its redirect is relative, so nothing is rewritten.
+The address is yours to choose. The steps below serve the files under `/gamedata/` on a site that
+already has a domain and a certificate, such as the public site (`https://example.com/gamedata/...`), so
+no new Ploi site is needed: that site's nginx sends `/gamedata/` to the hotel's web host on loopback.
+[An address of their own](#an-address-of-their-own) says what changes for
+`https://gamedata.example.com`.
 
 1. **On the Turbo site,** add to the **Environment** tab, then deploy:
 
    ```
    TURBO_GAMEDATA_ENABLED=true
-   TURBO_GAMEDATA_PUBLIC_URL=https://example.com
+   TURBO_GAMEDATA_PUBLIC_URL=https://example.com/gamedata
    ```
 
-   `TURBO_GAMEDATA_PUBLIC_URL` is the site's address without `/gamedata`. The files are served by
-   the hotel's web host, on `http://127.0.0.1:8090` (`TURBO_WEBAPI_URL`). The log says
+   `TURBO_GAMEDATA_PUBLIC_URL` is the whole address of the files; Turbo adds nothing to it but their
+   names. They are served by the hotel's web host, on `http://127.0.0.1:8090` (`TURBO_WEBAPI_URL`). The log says
    `Web host listening on ..., serving the gamedata files` when it starts.
 2. **On the site that serves them,** add the `location /gamedata/` block from
    `scripts/ploi/nginx-gamedata.conf` to its NGINX configuration (Site > Manage > Edit NGINX
@@ -758,15 +809,16 @@ site's nginx sends `/gamedata/` to the hotel's web host on loopback. The host's 
 3. **Check it** from anywhere:
 
    ```bash
-   curl -sI https://example.com/gamedata/furnidata_json/0   # 307 to /gamedata/furnidata_json/<sha1>
-   curl -s https://example.com/gamedata/hashes              # urls on https://example.com
+   curl -sI https://example.com/gamedata/furnidata_json/0   # 307 to <sha1>, beside it
+   curl -s https://example.com/gamedata/hashes              # urls under https://example.com/gamedata
    ```
 
 4. **Take in Habbo's files first.** Under **Gamedata** in the panel, check Habbo and take in the
    furniture, texts, products and figures. Each file is built only from what the hotel has. Until
    the figure data is taken in, for example, its file has no clothing.
-5. **Take in the client's config.** Under **Gamedata > Variables**, **Import** the client's current
-   `nitro-config.json`. Its gamedata addresses are skipped: they follow the hotel's files.
+5. **Take in the client's config.** Under **Texts & variables → Variables**, **Import** the
+   client's current `nitro-config.json`. Its gamedata addresses are skipped: they follow the
+   hotel's files.
 6. **Point the client at the variables** in its page (`index.html`), in place of its
    `nitro-config.json`:
 
@@ -780,7 +832,23 @@ site's nginx sends `/gamedata/` to the hotel's web host on loopback. The host's 
    own after the hotel's. The client loads the variables, and the files they name, from its own
    subdomain. The host allows that for any site, so the client's host needs no change.
 
-**Behind Cloudflare:** the files go through the site's Cloudflare settings like the rest of it.
+### An Address of Their Own
+
+For `https://gamedata.example.com`, set `TURBO_GAMEDATA_PUBLIC_URL=https://gamedata.example.com`, give
+that domain a site with a certificate, and pass all of it on to `/gamedata/` on the web host. In
+`scripts/ploi/nginx-gamedata.conf` that is these two lines, the rest as it is:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8090/gamedata/;
+```
+
+The last `/` matters: with it nginx puts `/gamedata/` where the `/` it matched was. The addresses in the
+steps above are then `https://gamedata.example.com/furnidata_json/0`, and so on.
+
+### Behind Cloudflare
+
+The files go through the site's Cloudflare settings like the rest of it.
 A build's address never changes and is sent `immutable`, so Cloudflare may cache it for good; a
 cache rule on `/gamedata/*/` addresses is optional. Don't let Cloudflare cache `/0` or
 `/gamedata/hashes` longer than their own `max-age` (`CurrentMaxAgeSeconds`), or clients keep
@@ -791,9 +859,10 @@ loading the old build after a change.
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `Enabled` | `false` | Whether the gamedata files are served, under `/gamedata` on the hotel's web host (`Turbo:WebApi:Url`, default `http://127.0.0.1:8090`; keep it on loopback, behind a reverse proxy). The files are built and Habbo is checked either way. |
-| `PublicUrl` | empty | Where clients reach the host, for the addresses `/gamedata/hashes` lists and those written into the external variables. Empty takes the address a request came to, and writes none into the variables. |
+| `PublicUrl` | empty | Where clients find the files, whole: `https://example.com/gamedata` or `https://gamedata.example.com`. Every address the client is given starts with it, those `hashes` lists and those written into the external variables. Empty takes the address a request came to, and writes none into the variables. |
 | `HabboDomain` | `com` | The Habbo hotel updates come from. |
 | `ReleaseCheckMinutes` | `30` | How often Habbo is checked. `0` checks only when staff ask. |
+| `FillNewHotel` | `false` | Whether a hotel that never took in Habbo's furniture, texts, product data or figure data [takes in the first it finds by itself](first-hotel.md#taking-habbos-data-in). |
 | `HabboTimeoutSeconds` | `120` | How long a request to Habbo may take. |
 | `ClientEnvironment` | `auto` | Which environment's HTML client the client libraries are built from: `production`, `sandbox`, or `auto` (the first with a release). Live: the next build reads it. See `docs/asset-bundles.md`. |
 | `ClientKeepReleases` | `5` | Releases of Habbo's HTML client kept, besides any an environment is on. |
@@ -811,7 +880,7 @@ loading the old build after a change.
 | `TextCacheSeconds` | `300` | How long a text the server read is kept before it is read again. |
 | `TextCacheSize` | `5000` | Texts kept at most; past it, what was kept is forgotten. |
 | `TextKeyDepth` | `8` | Steps a text that is only another's key is followed. |
-| `FigureCacheSeconds` | `300` | How long the figure data figures are checked against is kept before it is read again. |
+| `FigureCacheSeconds` | `300` | How often the figure data figures are checked against is compared with the database, and read again when it changed: how soon another server's edit reaches this one. An edit made here applies at once. |
 | `CurrentMaxAgeSeconds` | `60` | How long `/0` may be cached. |
 
 ## Permissions
@@ -825,8 +894,9 @@ loading the old build after a change.
 ## Known limits
 
 - `stack_height` keeps four decimals, as Habbo's heights have (`1.1125`, `0.0001`), so the file
-  carries them as Habbo wrote them. Rooms still stack by the definition snapshot, which rounds to
-  two decimals and never goes below its minimum height, and a placed item's `z` keeps three.
+  carries them as Habbo wrote them, and so does the definition snapshot rooms stack by (never
+  below its minimum height). A placed item's `z` is rounded to two decimals in the room
+  (`RoomObject.SetPositionZ`), and its column keeps three.
 - An item Habbo gives no `name` is written with its classname.
 - A player's club running out takes their club clothing off at their next login or look change, not
   the moment it runs out.

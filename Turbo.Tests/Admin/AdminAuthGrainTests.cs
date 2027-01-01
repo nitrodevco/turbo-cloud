@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Configuration;
+using Turbo.Admin.Links;
 using Turbo.Database.Entities.Admin;
 using Turbo.Database.Entities.Players;
 using Turbo.Primitives.Admin.Enums;
@@ -19,8 +20,8 @@ namespace Turbo.Tests.Admin;
 /// <summary>
 /// The admin panel's short-lived steps: a setup link works once and only for its hours, a passkey
 /// ceremony is taken once and only as what it was started for, a session ends when it should, and
-/// nobody piles up sessions without bound. A session outlives a restart (a fresh activation over
-/// the same database) and one that ended stays ended.
+/// nobody piles up sessions without bound. A session and an open setup link outlive a restart (a
+/// fresh activation over the same database); one that ended or was spent stays so.
 /// </summary>
 public sealed class AdminAuthGrainTests : IDisposable
 {
@@ -174,12 +175,66 @@ public sealed class AdminAuthGrainTests : IDisposable
     }
 
     [Fact]
+    public async Task TheOwnersLinkIsNobodys_UntilOnePlayerMakesItTheirs()
+    {
+        var link = await Links().CreateAsync(AdminSetupLinks.NOBODY_YET, Ct);
+        var late = await Links().CreateAsync(AdminSetupLinks.NOBODY_YET, Ct);
+        var grain = Grain();
+
+        (await grain.GetSetupPlayerAsync(link.Token, Ct)).Should().Be(AdminSetupLinks.NOBODY_YET);
+        (await grain.RedeemSetupTokenAsync(link.Token, Ct)).Should().BeNull("nobody finished it");
+
+        (await grain.ClaimSetupTokenAsync(link.Token, ALICE, Ct)).Should().BeTrue();
+        (await grain.ClaimSetupTokenAsync(link.Token, BOB, Ct)).Should().BeFalse();
+        (await grain.ClaimSetupTokenAsync("no such link", BOB, Ct)).Should().BeFalse();
+        (await grain.RedeemSetupTokenAsync(link.Token, Ct)).Should().Be(ALICE);
+
+        _time.Advance(TimeSpan.FromHours(new AdminConfig().SetupLinkHours));
+
+        (await grain.ClaimSetupTokenAsync(late.Token, BOB, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task ASetupLinkIsNotASession()
     {
         var grain = Grain();
         var link = await grain.CreateSetupTokenAsync(ALICE, Ct);
 
         (await grain.GetSessionAsync(link.Token, Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ASetupLinkOutlivesARestart_AndStillWorksOnce_ForItsHours()
+    {
+        var link = await Grain().CreateSetupTokenAsync(ALICE, Ct);
+        var late = await Grain().CreateSetupTokenAsync(BOB, Ct);
+
+        var restarted = await RestartAsync();
+
+        (await restarted.GetSetupPlayerAsync(link.Token, Ct)).Should().Be(ALICE);
+        (await restarted.RedeemSetupTokenAsync(link.Token, Ct)).Should().Be(ALICE);
+        (await (await RestartAsync()).RedeemSetupTokenAsync(link.Token, Ct))
+            .Should()
+            .BeNull("it was spent before the restart");
+
+        _time.Advance(TimeSpan.FromHours(new AdminConfig().SetupLinkHours));
+
+        (await restarted.RedeemSetupTokenAsync(late.Token, Ct))
+            .Should()
+            .BeNull("a restart does not stretch a link");
+    }
+
+    [Fact]
+    public async Task TheTableHoldsNoUsableSetupLink()
+    {
+        var link = await Grain().CreateSetupTokenAsync(ALICE, Ct);
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        var row = await db.AdminSetupLinks.AsNoTracking().SingleAsync(Ct);
+
+        row.TokenHash.Should().NotContain(link.Token).And.HaveLength(64);
+        (await Grain().RedeemSetupTokenAsync(row.TokenHash, Ct))
+            .Should()
+            .BeNull("the stored hash is not a token");
     }
 
     [Fact]
@@ -303,16 +358,20 @@ public sealed class AdminAuthGrainTests : IDisposable
         return grain;
     }
 
+    /// <summary>The links as <c>Turbo.Main setup</c> makes them, beside the server.</summary>
+    private AdminSetupLinks Links() => new(_db, Options.Create(new AdminConfig()), _time);
+
     private IAdminAuthGrain Grain(AdminConfig? config = null)
     {
         var type = typeof(AdminConfig).Assembly.GetType("Turbo.Admin.Grains.AdminAuthGrain")!;
+        var options = Options.Create(config ?? new AdminConfig());
 
         return (IAdminAuthGrain)
             Activator.CreateInstance(
                 type,
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                 binder: null,
-                [_db, Options.Create(config ?? new AdminConfig()), _time],
+                [_db, options, new AdminSetupLinks(_db, options, _time), _time],
                 culture: null
             )!;
     }

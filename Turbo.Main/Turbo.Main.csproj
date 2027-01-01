@@ -40,6 +40,13 @@
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       <DependentUpon>appsettings.json</DependentUpon>
     </Content>
+    <!-- What a new hotel starts with, which `Turbo.Main setup` fills in (docs/database.md). -->
+    <Content
+      Include="../scripts/sql/fresh-start/*.sql"
+      Link="sql/fresh-start/%(Filename)%(Extension)"
+    >
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
     <Content Include="../tools/camera-renderer/render.mjs" Link="tools/camera-renderer/render.mjs">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

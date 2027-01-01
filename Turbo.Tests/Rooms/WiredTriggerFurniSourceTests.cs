@@ -70,8 +70,10 @@ public sealed class WiredTriggerFurniSourceTests
             .Be(fires);
     }
 
+    // A box on 0:05 with a Banzai counter picked was saved, and fired as the counter had five
+    // seconds left (official client capture 2026-12-24, qlab-ctx32 s6). It was refused.
     [Fact]
-    public async Task Counter_reaches_time_takes_no_game_timer_which_counts_down()
+    public async Task Counter_reaches_time_takes_a_game_timer_which_counts_down()
     {
         _room.AddFloorItem(FIRST, 3, 3, "bb_counter", createLogic: (factory, ctx) =>
             new FurnitureGameTimerLogic(factory, ctx)
@@ -90,7 +92,7 @@ public sealed class WiredTriggerFurniSourceTests
             )
         )
             .ErrorKey.Should()
-            .Be("wiredfurni.error.require_counter_furni");
+            .BeNull();
     }
 
     [Theory]

@@ -109,9 +109,9 @@ public Task StopAsync(CancellationToken ct)
 `docs/examples/client-modules/hello` is a complete plugin: `HelloPlugin.cs`, its `manifest.json`,
 `client/src/index.ts` (a toolbar icon, a me menu entry and the `hello/open` link opening a window, and
 a small bar over the player's own avatar), its icon `wwwroot/src/hello.png`, and the texts and variables (the bar's colour and width) it brings. `Turbo.Tests` (`HelloExamplePluginTests`) builds and loads it
-as a hotel would, so it keeps working as the server changes. Build it with
-`dotnet build docs/examples/client-modules/hello/Hello.csproj` and copy `bin/Debug/net11.0/` to
-`plugins/hello/`, or name that folder in `Turbo:Plugin:DevPluginPaths`, with its `client/src/` beside it.
+as a hotel would, so it keeps working as the server changes. Copy the folder to `plugins/hello/`
+(a plugin folder holds no assembly, so leave out any `bin/` and `obj/`), or name it in
+`Turbo:Plugin:DevPluginPaths`: the server compiles its source.
 
 ### How the server builds a module
 
@@ -176,9 +176,9 @@ dotnet new turbo-plugin -n Skills --key skills --turbo <turbo-cloud> --nitro <ni
 cd Skills && npm run dev
 ```
 
-`npm run dev` builds the server half and copies `client/src/` into `dist/skills/` and keeps it
-current; name that folder once in `Turbo:Plugin:DevPluginPaths` and run the server in Development.
-A saved `.cs` file is rebuilt and the plugin reloaded; a saved client file is copied and the plugin
+`npm run dev` copies both halves' sources into `dist/skills/` and keeps it current; name that
+folder once in `Turbo:Plugin:DevPluginPaths` and run the server in Development. A saved `.cs` file
+is copied, and the hotel compiles the plugin again and reloads it; a saved client file is copied and the plugin
 reloaded, which builds the module again, so clients are sent its new address and run it without a
 page reload (measured before the server built modules: about 2.5-3 s from saving a server line,
 1.5 s from saving a client line, to the change in a player's open client).
@@ -190,8 +190,9 @@ the template keeps working as the server changes; the generated `README.md` has 
 
 `npm run make <kind> <name>` adds one piece in the shape the server and the client find by
 themselves (`tools/make.mjs`; the README's "Recipes" table): `command`, `message` (with its fields,
-and its handler or client listener), `logic`, `listener`, `setting`, `route`, `window`, `patch`
-and `migration` (the plugin's tables and `dotnet ef migrations add`, no design-time factory).
+and its handler or client listener), `logic`, `wired`, `listener`, `setting`, `route`, `mcp-tool`,
+`window`, `patch`, `migration` (the plugin's tables and `dotnet ef migrations add`, no design-time
+factory), `schedule` and `policy`.
 `PluginTemplateTests` runs every kind on a copy of the template and loads the result.
 `npm run clean-sample` takes the template's sample out, leaving an empty plugin that loads.
 
@@ -204,14 +205,13 @@ The hosts a plugin uses are off by default. One block for the server's
 {
   "Turbo": {
     "Plugin": { "DevPluginPaths": [ "<plugin folder>/dist/<key>" ] },
-    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8090" },
+    "Gamedata": { "Enabled": true, "PublicUrl": "http://127.0.0.1:8090/gamedata" },
     "Web": {
       "Enabled": true,
       "ClientUrl": "http://localhost:5173/?sso={ticket}",
       "PluginRoutes": { "PublicUrl": "http://127.0.0.1:8090" }
     },
-    "Admin": { "Enabled": true, "PanelUrl": "http://localhost:5174" },
-    "Owner": { "Name": "<your player name>" }
+    "Admin": { "Enabled": true, "PanelUrl": "http://localhost:5174" }
   }
 }
 ```
@@ -225,8 +225,9 @@ The hosts a plugin uses are off by default. One block for the server's
   runs (passkeys are bound to it), here on 5174 beside the client (`yarn dev --port 5174` in
   turbo-admin). Scripts call the API with the panel's session token (`docs/admin-panel.md`,
   "Calling the admin API").
-- `Owner:Name` makes your player the owner: the `admin` group, and a setup link for your panel
-  passkey in the log at the next start (`docs/admin-panel.md`, "The first admin").
+
+Your player gets into the panel, and holds every permission, as the hotel's owner: the link that
+`Turbo.Main setup` prints makes them that, with their passkey (`docs/installation.md`, "Set up the hotel").
 
 ## 2. The protocol: `client.modules` (version 1)
 
@@ -242,8 +243,8 @@ The hosts a plugin uses are off by default. One block for the server's
   version.
 - **`key`** is the plugin's key. **`version`** is its manifest's version, for people to read.
 - **`url`** is the entry file's address, ending in `?v=` and the first 16 characters of its hash, so
-  every version has its own address. It is absolute when the hotel set `Turbo:Gamedata:PublicUrl`
-  (`https://gamedata.example.com/gamedata/plugins/hello/hello.js?v=...`), and site-relative
+  every version has its own address. It is absolute when the hotel set `Turbo:Gamedata:PublicUrl`,
+  under that address (`https://gamedata.example.com/plugins/hello/hello.js?v=...`), and site-relative
   (`/gamedata/plugins/hello/hello.js?v=...`) when the gamedata host is reached on the client's own
   site.
 - **`sha256`** is the lowercase hex SHA-256 of the entry file as it is served. A client checks the
@@ -254,7 +255,7 @@ The presence drops the packet for a session that did not accept the extension, s
 never asks is never sent one, the later changes included.
 
 **`TurboClientExtensionReportMessage`** is the client telling the server what it found running the
-plugins' client halves, for the extension inspector (`docs/extensions.md` roadmap step 5). `owner`
+plugins' client halves, for the extension inspector (`docs/extensions.md` §3). `owner`
 is a plugin key; `kind` is `module.refused` (reason `host`, `hash`, `load`, `url` or `exports`),
 `module.failed` (`activate` threw), `patch.unmatched` (subject the template, reason the element key),
 `patch.ineffective` (an op that matched but changes nothing the window draws: its code setting that
@@ -277,8 +278,10 @@ variables), or serve plugin files from the client's own origin.
 The gamedata host (`Turbo:Gamedata`, `docs/gamedata.md`) serves what every loaded plugin's
 `wwwroot/` gives clients, whether or not it registers a module: a theme or data-only plugin whose
 variables name its files (`asset.bundles.templates.overrides` pointing at its template libraries)
-needs no module, and clients are sent none for it. Under `/gamedata/`, so the reverse proxy that
-already passes the gamedata on passes the modules too. Two things of the folder are served, and
+needs no module, and clients are sent none for it. They are under the hotel's gamedata address, so the
+reverse proxy that already passes the gamedata on passes the modules too. The addresses below are those
+on the web host; `Turbo:Gamedata:PublicUrl` stands for their `/gamedata`, so never write one into a
+plugin: name a file by its path. Two things of the folder are served, and
 nothing else (`PluginFileAddresses`):
 
 ```
@@ -353,7 +356,7 @@ short (`api.version` 1):
   widgets on the server sends them in a named message and the module adds one per slot), `http.get/post/put/patch/delete` (the plugin's own web routes, signed in as
   the player: `docs/plugin-web-routes.md`), `notifications.registerLayout` and `notifications.add` (a bubble that may `stay` up
   until the module takes it down).
-- Since 1.1 a module reads the client without its internals: `state` (the own user - id, name,
+- A module reads the client without its internals: `state` (the own user - id, name,
   figure, gender, motto, security level - their club, credits and activity points, and the room they
   are in, read-only, with `use(selector)` for components and `hasPermission(node, level?)`, which
   asks the permission nodes the server sent: `docs/permissions-client-gates.md`), `events.on`
@@ -437,7 +440,7 @@ plugin is turned off).
   load and builds its module from `client/src/` before it starts (`PluginClientBuilder`, with the
   esbuild and SDK `ClientBuild/ClientBuild.targets` puts beside the server); the seeding before a
   plugin starts, and the handle that sends its own while it is loaded.
-- `Turbo.Protocol`: `TurboClientModulesMessageComposer`, header 19909 by default.
+- `Turbo.Protocol`: `TurboClientModulesMessageSerializer`, header 19909 by default.
 
 ## 7. Tests
 
@@ -467,8 +470,6 @@ plugin is turned off).
 
 ## 8. Open
 
-- **The panel** lists a plugin's data by kind; it shows variables and texts once it names the two new
-  kinds (`variable`, `text`). Until then the uninstall still removes them and its summary counts them.
 - **More than one module per plugin.** One entry file covers what a plugin needs today (it bundles
   the rest); a plugin that wants two independent modules can be split, or the registry can take a
   module name beside the key when one needs it.

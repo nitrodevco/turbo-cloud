@@ -7,29 +7,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Turbo.Database.Migrations
 {
     /// <summary>
-    /// Daily task definitions and the tasks given to players. The seed holds only official tasks
-    /// (codes from the hotel's <c>dailytask.&lt;code&gt;.*</c> texts):
-    /// <list type="bullet">
-    /// <item>1734011389107_G "Backpackers Delight", enabled: an explore task of 10 rooms. Its name
-    /// and completion text are those of the older <c>quests.daily.EXPLORE</c>, whose hint says
-    /// "you must explore 10 different rooms". Its reward is not shown anywhere; 10 duckets is the
-    /// amount most official tasks show (inference).</item>
-    /// <item>The three tasks of the official daily tasks capture (2026-10-09), with the duckets it
-    /// shows: 1735033170628_G "Ramped Up" x10, 1736419911400_G "I, Spider" x20 and
-    /// 1742379817871_G "Rest Your Feet!" x10. Their hints name a skate ramp, a spider and a bed,
-    /// but not which furni, so they are disabled with no target until a hotel names them.</item>
-    /// </list>
-    /// INSERT IGNORE on the code, so a hotel's own rows stay.
+    /// Adds the daily task definitions, whose codes are the hotel's <c>dailytask.&lt;code&gt;.*</c>
+    /// texts, and the tasks given to players.
     /// </summary>
     public partial class AddDailyTasks : Migration
     {
-        private const string SEED =
-            "INSERT IGNORE INTO daily_task_definitions (code, quest_type, target, required_repeats, image_version, catalog_name, is_bonus, enabled, reward_product_type, reward_type_id, reward_amount, created_at) VALUES "
-            + "('1734011389107_G', 'explore', '', 10, '', '', 0, 1, 8, '0', 10, UTC_TIMESTAMP()), "
-            + "('1735033170628_G', 'find_furni', '', 1, '', '', 0, 0, 8, '0', 10, UTC_TIMESTAMP()), "
-            + "('1736419911400_G', 'find_furni', '', 1, '', '', 0, 0, 8, '0', 20, UTC_TIMESTAMP()), "
-            + "('1742379817871_G', 'find_furni', '', 1, '', '', 0, 0, 8, '0', 10, UTC_TIMESTAMP());";
-
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -175,8 +157,6 @@ namespace Turbo.Database.Migrations
                 table: "player_daily_tasks",
                 columns: new[] { "player_id", "day_starts_at" }
             );
-
-            migrationBuilder.Sql(SEED);
         }
 
         /// <inheritdoc />

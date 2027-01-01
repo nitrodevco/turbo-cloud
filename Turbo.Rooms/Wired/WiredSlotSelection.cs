@@ -69,10 +69,10 @@ public static class WiredSlotSelection
             switch (sourceType)
             {
                 case WiredPlayerSourceType.TriggeredUser:
-                case WiredPlayerSourceType.ReachedUser:
                     set.SelectedAvatarIds.UnionWith(ctx.Selected.SelectedAvatarIds);
                     break;
                 case WiredPlayerSourceType.ClickedUser:
+                case WiredPlayerSourceType.ReachedUser:
                     set.SelectedAvatarIds.UnionWith(ctx.EventTargets.SelectedAvatarIds);
                     break;
                 case WiredPlayerSourceType.SelectorUsers:

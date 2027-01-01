@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
 using Turbo.Database.Entities;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Gamedata.Figures;

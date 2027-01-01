@@ -227,7 +227,7 @@ public sealed class RoomVariableFxSystem(RoomGrain roomGrain)
         foreach (var binding in found.Values.Where(x => x.OverLimit))
         {
             if (!_overLimitIds.Contains(binding.Box.ObjectId))
-                WiredSystem.RecordError(WiredErrorKind.VariableFxLimit, NowMs());
+                WiredMonitorSystem.RecordError(WiredErrorKind.VariableFxLimit, NowMs());
         }
 
         _overLimitIds.Clear();

@@ -31,37 +31,73 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   reads the count again, so `Summary` never keeps what the chest held before.
 - The calls go one way: the room awaits the chest grain; the chest grain awaits inventories
   and wallets, never a room. The player's trade window is `IWiredTradeGrain` (keyed by player);
-  the room only tells it, and it awaits the room, which carries the deposit out
-  (`DepositIntoWiredChestAsync`).
+  the room and the chest grain only tell it, and it awaits the chests, where it sets the
+  reward aside, and the room, which carries the deposit out (`DepositIntoWiredChestAsync`).
+- **What an open contract trade gives is set aside in the chest** (`IWiredChestGrain.HoldAsync`,
+  one hold per player, memory only, released however the trade ends). Whatever wired hands out
+  passes over it: count with `RoomWiredTransactionSystem.FreeContentsAsync`, never with
+  `Summary`, which is what the chest holds and what the variables and conditions read. The
+  trade's own withdrawal says `FromHold`. Whoever takes held furni all the same (the owner)
+  cancels the trade. Without the hold a give emptied the chest under a trade the player had
+  already accepted.
 - **Only the chest's owner and the room's owner lock a chest, and only its owner unlocks it**
   (`wiredchests.lock_info.rule_6`, and the window enables the checkbox for those two). The
   right to modify wired lets a player use an unlocked wired chest, not lock it: the lock had
   been open to them because it reused the check for using the chest.
+- **What a chest shows goes with its state.** `SetStateAsync` writes `visuals` with the state it
+  sets, so the window, a wired toggle and the appearance setting all send the one update Habbo
+  sends. Read what it shows through `ShownItems`, never `Summary.Preview`: the preview is there
+  while the chest is closed, and a scan of "previewed items only" had counted it. The state is
+  all a chest announces as changed (`OnStateChangedAsync`): its contents, lock and settings are
+  stuff data too, and "Furni State Is Changed" had fired on every deposit.
 - The settings (lock, capacity, name, appearance, notifications) are the chest furni's map
   stuff data under the client's keys (`WiredChestData`), and the logic
   (`FurnitureWiredChestLogic`) decides who may do what. It mirrors the grain's counts into
   `Summary`, which conditions read without awaiting. Capacities and upgrade prices are
   `WiredChestConfig`, shipped as the client's own config defaults; change both together.
-- Credits given by the give-currency box go to the wallet. The client files them under an
-  earnings category to claim later; this server has no earnings to claim.
+- What a chest tells its owner goes through `RoomWiredChestSystem.TellOwner`, which nobody waits
+  for. The room's chests share one queue that sends the notices one at a time: for an owner who is
+  offline a notice is a database write, two of them at once can be kept in either order (a give
+  that empties a chest says "empty", then "wired"), and each trims the same older rows. The queue
+  is bounded (`WiredChestConfig.MaxPendingNotices`), and an unloading room finishes it. The room
+  tick had waited for every one of these writes. `LogAndForget` alone is for a call whose order
+  does not matter, or that goes to an active grain.
+- Credits given by the give-currency box or a reward contract wait under its earnings category
+  until the player claims them (`IIncomeRewardService.DepositQuietlyAsync`: the reward window tells
+  them, so no earnings notice does); a trade's go to the wallet.
+- A contract's payment goes into a full chest, whatever its kind, and the overflow to the chest's
+  owner (`FurnitureWiredChestLogic.OverflowToOwnerAsync`): what holds for one kind of chest holds
+  for the other, and the credit chest had been left out of three of these rules.
 - A contract (`wired_contract_payment` / `_trade` / `_reward`) is its furni's extra data
-  (`WiredContractData`), checked against the editor's limits when saved. Initiate Transaction
-  pays a reward out at once (`RoomWiredTransactionSystem.RewardAsync`); a payment or trade
-  opens the player's `IWiredTradeGrain`, which holds the offer to the contract
-  (`WiredContractOffers`, the client's own counting) and, on confirm, has the room take the
-  payment into the chests and pay the reward out of them
-  (`IRoomGrain.CompleteWiredContractTradeAsync`). The room checks the chests can cover the
-  reward before it takes the payment. The payment goes in chest by chest and the reward comes
-  out node by node, each its own transaction, so a step can still fail after the payment went
-  in: whatever was paid is then given back (`ReturnPaymentAsync`: the newest furni of the
-  chest, or the credits to the purse), and a part of the reward already handed over stays
-  with the player. A new step that can fail after the payment goes inside that same return.
-  Every end, good or bad, is a
+  (`WiredContractData`), checked against the editor's limits when saved. Initiate Transaction starts
+  it only with a usable chest of each kind it uses, in any option and on either side
+  (`WiredContractOffers.ChestKinds`), and pays
+  a reward out at once (`RoomWiredTransactionSystem.RewardAsync`); a payment or trade opens the
+  player's `IWiredTradeGrain`, which holds the offer to the contract (`WiredContractOffers`,
+  Habbo's counting: options add up in their order, and an offer that is not used up does not do)
+  and, on confirm, has the room take the whole offer into the chests and pay the reward out of them
+  (`IRoomGrain.CompleteWiredContractTradeAsync`). The room checks the chests can cover the reward
+  before it takes the payment. The payment goes in chest by chest and the reward comes out node by
+  node, each its own transaction, so a step can still fail after the payment went in: whatever was
+  paid is then given back (`ReturnPaymentAsync`: the newest furni of the chest, or the credits to
+  the purse), and a part of the reward already handed over stays with the player. A new step that
+  can fail after the payment goes inside that same return. Every end, good or bad, is a
   `WiredTransactionCompletedEvent` / `WiredTransactionFailedEvent` for the triggers.
 - Cancel Transaction only marks the trade; it ends after `WiredChestConfig.CancelGraceMs`, so
   an Initiate Transaction on the same stack replaces it without the window closing, which is
-  what the box's usage text promises. A second Initiate while a trade is open is refused as
-  "already trading".
+  what the box's usage text promises. The grace is as long as a stack takes, and a marked trade
+  takes no confirm. A second Initiate or a deposit while a trade is open is refused as "already
+  trading", so a trade must end when its player leaves the room
+  (`RoomWiredTransactionSystem.PlayerLeft`). The trade grain reports where it is to the room for a
+  deposit as for a contract (`SetProgress`), and that report is what the room knows of an open
+  trade: the deposits had a second list of their own.
+- A transaction that failed goes through `RoomWiredTransactionSystem.FailAsync`, which tells the
+  player and fires Transaction Failed. A give or a withdrawal is no transaction: it calls
+  `TellFailure`. Both count the room's error and write its log line for the reasons the chests are
+  to blame for, so do not call `ReportMisconfigured` with them; it is for a box that tells nobody.
+- **Every monitor error goes through `RoomWiredMonitorSystem.RecordError`**, which counts, logs and shows
+  one per `WiredConfig.ErrorNoticeCooldownMs` for each kind. Only the execution cap had waited; the
+  others counted every time, where Habbo counted the one its bubble showed.
 - A custom contract addon puts itself on the policy (`IWiredPolicy.CustomContract`); the
   Initiate box builds the contract from it at run time, and the transaction is then the box's,
   which is what the triggers select.
@@ -96,8 +132,8 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   rule to the editor's values, look for a save of that box in the lab replay
   (`official-wired-lab-replay.json`). Change Variable's operand high word was narrowed to the
   editor's 0 or -1, and the replay showed Habbo taking 1 and 2147483647.
-- Int params follow the Flash client editor exactly; declare them with `GetIntParamRules()` and
-  read them with `GetIntParamOrDefault`, as the type the rule declares: a
+- Int params follow the official client's editor exactly; declare them with
+  `GetIntParamRules()` and read them with `GetIntParamOrDefault`, as the type the rule declares: a
   `WiredEnumParamRule<T>` param is read as `T` (fallback `T.Member`), a bool rule as `bool`.
   Reading an enum param as `int` and casting throws inside the accessor, and the fallback
   hides it: `GetTargetType` did that, so every box with a variable target ignored the target
@@ -180,8 +216,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   `IRoomAvatar.WiredEffectId` through `RoomAvatarModule.SetAvatarWiredEffectAsync`; the room
   is shown `ShownEffectId` (the wired one while there is one, else `EffectId`), and 0 uncovers
   what was worn. It lives on the avatar only, so nothing saves it and a leaver takes it along.
-  Everything that asks what an avatar *wears* (a game team, a freeze, the costume hopper,
-  `@effect`) keeps reading `EffectId`. The ids of `@wired_effect` and `@is_camera_controlled`
+  Swimming, a trap, a freeze and a teleport are shown over it: what put the effect on decides
+  (`IRoomAvatar.EffectSource`), not which one it is (a teleport's 4 covers, a star shower's 4 does
+  not). An
+  effect that goes on or off unseen is not sent. Everything that asks what an avatar *wears* (a
+  game team, a freeze, the costume hopper) reads `EffectId`; `@effect` and "User Has Effect" read
+  `ShownEffectId`, as Habbo's do (2026-12-23). The ids of `@wired_effect` and `@is_camera_controlled`
   in `HabboVariableIds` are the next free ones, not recorded from Habbo.
 - **A permanent variable's store is written once per execution.** The store is one extra data
   section, serialized whole; `RoomWiredSystem.StorageChanged` holds the write until the
@@ -191,7 +231,7 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   500 again.
 - Anything that happens over time is an event the system consumes: signals
   (`WiredSignalEvent`, antennas are picked furni), stack calls (`WiredStackCalledEvent`), clocks (`WiredClockTickEvent` from
-  `FurnitureCounterClockLogic`), games and scores (`RoomGameSystem` events), variable writes
+  `FurnitureClockLogic`), games and scores (`RoomGameSystem` events), variable writes
   (`WiredVariableChangedEvent`), avatar actions (`AvatarPerformsActionEvent`) and item use
   (`RoomItemUsedEvent`). Periodic and "at given time" triggers are paced by
   `RoomWiredSystem.Timers` from the tick, not by an event.
@@ -309,10 +349,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   or a pet could also do, and keep a `PlayerEvent` for what only an account can.
 - **How a player got into the room is the room's to remember, not the client's.**
   `OpenFlatConnection` carries no reason (its third field is always -1), so a furni that sends
-  someone elsewhere says so first: it puts a `RoomEntrySnapshot` on their presence against the
-  room it is forwarding them to (`SetPendingRoomEntryAsync`), and the room applies it as the
-  avatar is made and drops it. It is kept against one room id, so a forward the player never
-  followed cannot colour a later entry, and anything else is `RoomEntryMethodType.Default`.
+  someone elsewhere says so as it sends them: it hands a `RoomEntrySnapshot` to
+  `IGrainFactory.ForwardPlayerToRoomAsync`, which puts it on their presence against the room it
+  is forwarding them to, and the room applies it as the avatar is made and drops it. It is kept
+  against one room id, so a forward the player never followed cannot colour a later entry, and
+  anything else is `RoomEntryMethodType.Default`.
   `wf_act_teleport_to_room` tells the two apart by the `RoomLinkerData` it followed: a fixed
   `RoomId` is a room network, a paired `ItemId` is a teleporter arrival and the player arrives at
   that half, which is what `@room_entry.teleport_id` reports. It follows room linkers
@@ -321,25 +362,17 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   and follows one at random. It takes no text: with no linker it sends nobody.
 - **A text connector carries a word, not a key.** The editor writes it into its table as
   `12 (Bubble Juice)`, and the client only localises a string that *begins* with `${`, so a key
-  would be shown as a key. The hotel's own texts come from the client's `ExternalTexts.json`,
-  named by `Turbo:Texts:ExternalTextsPath` — either a path on disk or an `http`/`https` address,
-  because the file is usually served beside the rest of the client's assets. It is empty by
-  default, in which case the editor simply shows the number. `IHotelTextProvider.ReloadAsync`
-  reads it, called from `TurboEmulator.StartAsync` with the other providers rather than from a
-  constructor, so the fetch is awaited and a hotel that names something unreadable is logged and
-  started anyway: no names is cosmetic, refusing to boot is not. How long to wait on the address
-  is `Turbo:Texts:FetchTimeoutSeconds`, because a timeout is a setting and not a constant. The
-  request sends a `User-Agent`
-  because asset hosts answer 403 to a request that names none, and `HttpClient` sends none of its
-  own. `WiredTextConnectors` names hand items
-  (`handitem{id}`), effects (`fx_{id}`), dances and signs by the client's own keys, following a
-  text that is only a reference to another one. The provider sits in the room module because
-  wired is its only caller; move it when a second module wants texts.
+  would be shown as a key. The hotel's own texts are `IHotelTextProvider`'s
+  (`Turbo.Gamedata/Texts/`), read from `gamedata_texts` by key, and a text that is only a
+  reference to another one is followed to its end; for an id the hotel has no text for, the
+  editor simply shows the number. `WiredTextConnectors` names hand items (`handitem{id}`),
+  effects (`fx_{id}`), dances and signs by the client's own keys, and the room reads a
+  variable's family of texts (`TextPrefix`) before the variable is first described.
 - **A variable with no value is held or not, never a zero.** `WiredVariableFlags.HasValue` is
   what says a variable carries a number. Without it the client only draws who holds one, and
   "has variable" is the only question anything asks of it, so an avatar or furni it is false
   for must answer that it holds nothing. `@is_hc`, `@has_rights`, `@is_owner`, `@is_frozen`,
-  `@is_muted`, `@is_trading`, `@is_idle` and `@projectile.animation.is_traveling` each reported
+  `@is_muted`, `@is_trading`, `@is_idle` and `@projectile.animation.is_travelling` each reported
   `0` instead, which put every avatar and every furni in the room on the holder list and left
   each flag saying nothing at all. The user and furni families answer this the same way and
   have the same three shapes: `TryGetValueForAvatar` / `TryGetValueForItem` for a variable that
@@ -381,18 +414,27 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   - One rule per int param, the narrowest that fits: `WiredEnumParamRule<T>`,
     `WiredFlagsParamRule<T>` (a set of checkboxes), `WiredBoolParamRule`, `WiredRangeParamRule`,
     or a shared one from `WiredRules` (`VariableTarget`, `HandItem`, `TileOffset`,
-    `NonNegative`, `ThreeWayComparison`, `Team`, `UserTypes`). `WiredRules.AnyInt`
+    `NonNegative`, `ThreeWayComparison`, `Team`, `UserType`). `WiredRules.AnyInt`
     is only for values with no bound at all (half of a 64-bit value, a bit mask, a variable's
     value). A radio or dropdown the editor numbers is an enum in
     `Turbo.Primitives/Rooms/Enums/Wired/` with an enum rule, read as that enum, not a range
     rule and `private const int` names in the box: the three-way comparison radio is the first
     three members of `WiredComparisonType` (six boxes had a `0, 2` range and a second compare
-    method beside `WiredComparison.Compare`), the "User type" mask is `WiredUserTypeFlags`
-    through `WiredUsers.TypeOf` (two boxes each named 1, 2 and 4), the four teams are
+    method beside `WiredComparison.Compare`), the "User type" radio is one `WiredUserTypeFlags`
+    kind compared with `WiredUsers.TypeOf` (two boxes each named 1, 2 and 4, and Triggerer
+    Matches read it as a mask, which matched a Habbo on 3), the four teams are
     `GameTeams.All` (three boxes listed them), and easing and the highlight's type and
     animation are enums the snapshots carry. Never cast an unchecked int to an enum, and never
     use a client int as a loop bound or an array index; rectangles go through `WiredArea`,
     which cuts them to the map and to `WiredConfig.SelectorMaxAreaSize`.
+  - A value out of range is stored or refused as Habbo's server does it, which is per box and
+    seen only by saving it there: a box that pulls it in (Time Utilities' unit 5 stored as 2,
+    User Direction's 511 as 255) takes `WiredClampParamRule`; one that stores its default (Adjust
+    Counter Time's type 9 as 0) an enum rule with `DefaultsOutOfRange`; one that refuses it a range
+    or enum rule with the hotel's key as its `ErrorKey` (Set Highlight's `invalid_type`,
+    `invalid_strength`, `invalid_color`). Without a key a refusal answers server error 1, which
+    Habbo never sent for these. Ints past a box's rules are taken and dropped, as Habbo took
+    Show Message's fourth (`TryNormalizeIntParams`); a box refused them until 2026-12-21.
   - The key a refused save answers with is a constant in `WiredSaveErrors`, with the hotel's
     text as its summary. Twenty-one of them sat in the boxes and the Link helpers, six of
     those second copies of keys `WiredSaveErrors` already had under another name.
@@ -434,9 +476,10 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
     room load after a save. Sources are read through `ResolvedSources` for the same reason.
     A new kind of stored list gets its normaliser in the base class, not a `try` at each
     reader.
-- A box that creates value outside the room (`wf_act_give_reward`: badges, furniture) raises
+- A box that creates value outside the room (`wf_act_give_reward`: badges, furniture; the two
+  reward track boxes: a track's prizes) raises
   `MinimumControllerLevelToSave`, so holding the room's wired permission is not enough to
-  configure it.
+  configure it. A box only staff may save is also listed in `RoomCopyWiring.STAFF_BOXES`.
 - The wired menu changes variables through two packets. `WiredSetObjectVariableValue` works on
   one furni or user that is in the room right now, and its last field says what to do
   (`WiredVariableMenuOperationType`: edit a value, give the variable, take it away); each
@@ -468,6 +511,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   trigger's third mode is "Match all text": the client disables the keyword box, so the trigger
   fires on anything said. Reading it as "every word of the keyword must appear" meant it never
   fired, because the keyword is empty.
+- **A wired timezone is looked up through `WiredTimeZones`** (`Find`, `IsKnown`), never through
+  `TimeZoneInfo` itself. Which names a host knows differs: Ubuntu moved the tz database's old ones
+  (`US/Central`, `America/Argentina/ComodRivadavia`) to `tzdata-legacy` and Windows has no `EET`,
+  so a box saved with one lost it there and followed the room's zone. `LegacyLinks` holds all of
+  them, not only those Habbo's list offers.
 - **A sentinel is a value the rule has to allow.** The condition-evaluation addon writes -1 in
   its mode param when the player picks one of the counted modes, and puts which one in the next
   param and the number after that. A rule of `0..6` refused the save outright, and the modes
@@ -477,12 +525,12 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   editor, so "apply furni to set conditions" (`ApplySnapshot`, which re-captures a box's furni
   snapshot through `FurnitureWiredLogic.ApplyFurniSnapshot`) answers nothing at all: the client
   expects no reply and keeps the editor open.
-- Which boxes the server still lacks is measured too: `python scripts/wiredgap.py` (the
-  deobfuscated client is found through `HABBO_CLIENT`) lists every wired code the client has an
+- Which boxes the server still lacks is measured too: `python scripts/wiredgap.py` (the official
+  client, habbo-js, is found through `HABBO_JS`) lists every wired code the client has an
   editor for and no box returns. The client knows codes, never furni names; the furni a code
   belongs to is looked up in the hotel's `furniture_definitions`. Do not write a box for a code
   no furni in the hotel carries: nobody can place it, and its param layout goes untested.
-  On 2026-11-22 it found a box for every code and no code claimed by two
+  On 2026-12-21 it found a box for every code and no code claimed by two
   ([What the room system is still missing](../room-gaps.md)).
 - What an editor class does not say is in two other places, and both are read before a box is
   written or called unknowable. The hotel's texts and furnidata
@@ -492,13 +540,13 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   (22, the code table's JUMP_STRENGTH); neither name gives it away. And the editor's pictures:
   the projectile's four directional systems are explained only by
   `wired_misc_directional_system_N.png`, and `WiredDirections` was read off those tile by tile.
-- The projectile addon is partly done, and says so on the class: turning a projectile to its
-  flight direction, a curved trajectory and overshooting are in; scaling the animation time
-  with distance, the shooter's cosmetic direction and bunny hop, and the seven internal
-  variables are not, because nothing the server can read says how they work. Its nineteen
-  params are all declared anyway, so a save comes back as it was made. It speaks only for the
-  furni it picked as projectiles (`WiredProjectileSettings.ProjectileIds`), unlike the rest of
-  the policy, which covers the whole stack.
+- The projectile addon is partly done: turning a projectile to its flight direction, a curved
+  trajectory, overshooting, turning the shooter and the seven `@projectile.animation.*`
+  variables (`WiredProjectileFlight`) are in; scaling the animation time with distance and the
+  bunny hop are not, because nothing the server can read says how they work. Its nineteen
+  params are all declared anyway, so a save comes back as it was made. It speaks only for its
+  projectiles (`WiredProjectileSettings.ProjectileIds`, or every furni the stack moves when
+  that is its source, `AllMoved`), unlike the rest of the policy, which covers the whole stack.
 - Variable ids that mean something by position (fx: override min, override max, audience;
   place furni: spawn variable, value variable; projectile: time, distance; highest/lowest
   filters: sorted by, amount) set `HasPositionalVariableIds`. The base then keeps every slot
@@ -526,11 +574,34 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - What a box does only in the client is sent to the selected players and nothing is kept:
   `wf_act_click_conf` sends `WiredClickSettings`, the client applies it and forgets it on
   leaving the room. It goes out with `LogAndForget`, like everything a box sends from the tick.
+- A box that awaits a send stops at one that fails, not only at one that is slow. Give Reward
+  awaited "you got nothing" before it took the claim back, so a message that failed left the user
+  with a claim and no prize, and nobody after them was served. A hide followed by a show needs no
+  `await` between them: calls to an active grain arrive in the order they are made, and a presence
+  with a session stays active. Calls to a grain that is not active yet do not (Orleans 10.4.2, 300
+  runs of 200 calls each: always in order when it was active, never when it was not).
+- Count the messages Habbo sends, not only what is in them. Its camera operations of one
+  execution reach a user as one `CinematicWired`, so `RoomWiredCinematicSystem` holds them while
+  `RoomWiredSystem.IsExecuting` and sends them when the execution ends; a box that sent its own
+  message each time played the same operations as four messages where Habbo sent one.
 - A variable box described again takes its dependents with it. `ProcessVariableBoxesAsync`
   rebuilds the boxes that changed and then `DependentBoxIds`: the sub-variable add-ons whose
   variables hang on one of them or that stand on its tile, and the echoes of it. A box that
   describes itself from another box's variable is added there; rebuilt alone, a renamed box
-  left `old.year` in the room's list.
+  left `old.year` in the room's list. Within one pass an echo comes after every other box, and
+  a box that throws is logged and skipped: one lost reference had taken a room's variables.
+- **`RoomWiredSystem` is the engine**: stacks, triggers, timers, delays and the variable boxes.
+  What only reads or serves it is a system of its own: `RoomWiredMonitorSystem` (errors, notices,
+  logs), `RoomWiredVariableAccessSystem` (Web API, Variable Management),
+  `RoomWiredSharedVariableSystem` and `RoomWiredVisualizationSystem`. A new feature of that kind
+  gets its own, not another partial of the engine.
+- **An event is one visit of a stack.** Its triggers are asked in turn until one takes the event,
+  and it is counted and charged once. Whom the event is about is seeded in
+  `SeedSelectionFromEvent`, before the selectors run, never in a trigger's `CanTriggerAsync`.
+- **A delayed run holds its box as it was fired**, snapshots included (`WiredHeldConfig`), and
+  never cleans up or writes what the box has saved since.
+- A write to a user goes through `UserVariable.TryGetAvatarToChange`, which finds only who is in the
+  room. Reading a leaver is fine; writing one put a ghost on a tile.
 - An add-on that stores a value before its stack's effects run (the capturer, the chest
   scanner) calls `RoomWiredSystem.StoreValueAsync`, which asks the variable's flags and flushes
   what the write moved. It does not call `SetValueAsync` / `GiveValueAsync` on a context of its
@@ -564,9 +635,20 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   through and `CanTriggerAsync` asks `ctx.GetSelection(this)`, the selectors having run by
   then. Counter Reaches Time, the transaction triggers and Bot Reaches Furni asked
   `GetStuffIds()` whatever the source, so a selector's counter or contract never fired them.
-  Counter Reaches Time picks only the counters that count up (`FurnitureCounterClockLogic`): a
-  game timer counts down and never reaches an elapsed time. Control Counter and Adjust Counter
-  take every `IWiredClock`.
+  Counter Reaches Time, Control Counter and Adjust Counter all take every `IWiredClock`, one
+  that counts down too: "picks only the counters that count up" stood here and was a guess.
+- **A furni a system owns the state of answers no to `CanChangeState`**, and Toggle Furni State
+  and a write to `@state` then leave it alone: counters, and the tiles, blocks, gates,
+  scoreboards, exits and sphere of the room's game. Toggle Furni State starts a counter that does
+  not run, through `IWiredClock.ControlAsync`. A written state the furni does not have becomes 0
+  (`FurnitureStateVariable`), and an antenna takes neither ([Room Games](../room-games.md)).
+- **Whether a furni is an antenna is asked of `WiredAntennas`** (`TakesAsAntenna` for a signal
+  box's picks, `IsListedAntenna` for the furni itself), not of its logic or its class name.
+- **What wired shows a player over their head counts against a limit**
+  (`RoomWiredSystem.Messages`, `WiredConfig.MessagesPerBurst` and `MessagesPerWindow`): 10 in 5
+  seconds and 40 in 30. A recording that asks something through whispers has to stay under it.
+- **A Link reaches loaded rooms only**, with no setting to change that: a room that is not
+  loaded gets nothing, then or when somebody enters.
 - **What a stack does beside other boxes is asked of Habbo with a stack built for the
   question, and kept as a recording** ([Wired Stacks at Runtime](../wired-stacks.md)). Opening
   every editor said nothing of what a saved box does when it runs, and four rules here were
@@ -582,6 +664,25 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   `WiredOfficialLabReplayTests.Stacks_do_what_Habbo_does`; a scenario saves every box it
   relies on, resets what it reads before each probe, and reads every holder that could have
   been reached (an antenna that was never reset looked like a triggering furni for a run).
+- **An option that acts on a user is recorded on a walking user too.** The lab's Habbo stood still
+  for every probe until 2026-12-27, so what a box does to a walk was a guess, and the tests said
+  what the guess said. Three of four were wrong: Control User Camera let the walk go on, Move User To
+  Furni slid a walker and measured "closer" in its own way, and Teleport To ended the walk at the
+  wrong cycle. Fire the box with `clickon`, which clicks at the same point of a step each time. When
+  a scenario leaves something out (a walk, a bot, a second user), write it down in the docs as not
+  recorded.
+- **Where a user is to wired is `MapModule.TileXYOf(avatar)`**, never `avatar.X`/`Y`: in the middle
+  of a step that is the tile they step onto. The area and neighbourhood selectors and `@position` read
+  the tile being left, so an area picked a user who had stepped out of it (`qlab-ctx82`, `ctx85`).
+- **A box that moves a user moves them through `ProcessUserPushAsync`**, which knows a walker from a
+  standing user and says whether the walk goes on. `@position` and Carry Users called
+  `ProcessUserMovementAsync` themselves, and each ended the walk Habbo lets go on.
+- **A refusal is asked of Habbo's room, not read off the client.** An editor's "allow" switch may be
+  the client's alone: the room refused walking and using furni under a controlled camera, and
+  answered the clicks on users and furni its client does not let through (`qlab-ctx74`).
+- **A probe answers with something the room shows whoever triggered it.** A Show Message to a bot
+  says nothing, so a trigger that heard the bot looked like one that did not (`qlab-ctx73`); toggle
+  a lamp beside it.
 - "Users" in a box is `GetUsers` (players and bots) or `GetAvatars` (pets too), whichever the
   official box means; `GetPlayers` is for what only a player has (a session, an inventory).
   With bots dropped, an "all users" quantifier passed with nobody asked.
@@ -600,6 +701,11 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
 - Two placeholder addons that differ in whose names they print share
   `FurnitureWiredNamePlaceholderLogic`. A furni's name on the server is its definition name;
   the localised name is the client's.
+- **"In a group" is any group the user is in** (`IRoomPlayer.GuildMemberships`), not the one they
+  wear. The Group Member condition and Users In Group compared the favourite, so a member wearing
+  another badge failed both.
+- **A box that uses one of several picks draws it anew each run.** Play Trax Sound took the first
+  pack, which a few plays on Habbo do not tell from a draw; count about a hundred.
 - **An effect that moves several furni takes them in a drawn order**
   (`GetFloorPicksInRandomOrder`), as Habbo's does: Match To Snapshot and Furni To Furni went
   through their picks in pick order, so of two furni wanting one tile the same one always won.
@@ -623,7 +729,9 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   the two were both seen.
 - **An event names its triggering user where it is seeded** (`SeedSelectionFromEvent` and the
   switch beside it in `RoomWiredSystem`). Bot Reaches Furni named its furni and no user, so a
-  box on the triggering user did nothing.
+  box on the triggering user did nothing. Bot Reaches User named the user reached, where Habbo
+  names the bot; whoever else an event concerns goes in `EventTargets`, which a source of its
+  own reads ("The reached user", "The clicked user"), never in the triggering user's place.
 
 ## Variable fx
 - A variable fx draws a wired variable over whoever holds it: a bar, hearts, a level badge or a
@@ -657,9 +765,9 @@ the room. A plugin's box is hosted by core's own kinds, so these hold for it too
   exception in the client, not a missing bar. All of it was read from the AS3 (the Christmas 2026
   styles and icons from client build 116) and is kept in
   `VariableFxStyles` / `VariableFxIcons`, the team colours of the "delegated colour" included
-  (`VariableFxStyles.GetTeamColor`) and the bounds of what an fx editor may save
-  (`STYLE_MAX`, `COLOR_MAX`, `WIDTH_MAX`, `RENDERER_MAX`: the fx base box kept its own copies
-  of those and of three colour ids); the system and the boxes hold no client table of their own:
+  (`VariableFxStyles.GetTeamColor`); the system and the boxes hold no client table of their own.
+  A save is refused for none of it: Habbo stores the look the style has
+  (`FurnitureWiredVariableFxLogic.StoreLook`):
   - a (category, style) pair outside the style table loses the whole config message;
   - a renderer must be one the style registers, a number display needs its `design` extra, an
     icon must be one the client has an asset for;
@@ -685,7 +793,7 @@ Wired touches everything, so it is where systems bleed into each other first. Th
 out of pulling it apart; they hold for any system that grows the same way.
 - **Wired lives in its own tree.** `Turbo.Rooms/Wired/**` (runtime, rules, variable storage),
   `Turbo.Rooms/Object/Logic/Furniture/Floor/Wired/**` (every `wf_*` furni, the counters
-  included), `RoomWiredSystem*.cs`, `RoomGrain.Wired.cs` / `IRoomGrain.Wired.cs`, and the
+  included), `RoomWired*System*.cs`, `RoomGrain.Wired.cs` / `IRoomGrain.Wired.cs`, and the
   `.../Wired/` folders in `Turbo.Primitives`. A wired-only type anywhere else is misplaced,
   however neutral its name: the variable stores sat in `Grains/Storage`, two wired events in
   the events root, the wired grain methods in the floor-furniture partials.
@@ -710,8 +818,8 @@ out of pulling it apart; they hold for any system that grows the same way.
 - **What wired drives is not wired's.** Teams, scores and the running game are
   `RoomGameSystem` (`GameTeamType`, `GameStartedEvent`, `GameEndedEvent`,
   `GameScoreChangedEvent`, `GameTeamChangedEvent`; the tag games' `TagHandedEvent` is no part of it and fires no wired): a counter furni starts a game, wired boxes
-  join teams and give points, wired triggers listen, and banzai or freeze furni will use the
-  same system. Joining or leaving a team is also what tells the client it is playing
+  join teams and give points, wired triggers listen, and the Battle Banzai and Freeze furni use
+  the same system. Joining or leaving a team is also what tells the client it is playing
   (`YouArePlayingGame`), so that is sent from the game system and nowhere else; the variable fx
   system learns of team changes from the event, not from whoever moved the player. Frozen is
   avatar state (`IRoomAvatar.SetFrozen(isFrozen, thawsOnTeleport)`), not a set kept by whoever
@@ -740,8 +848,9 @@ out of pulling it apart; they hold for any system that grows the same way.
 - **Wired reads the room through the modules, not through `_state`.** The avatar and furni
   modules have a read surface for everyone who is not them: `RoomAvatarModule.Avatars` /
   `Players` / `TryGetAvatar` / `GetAvatarsOnTile` / `HasAvatarOnTile` / `GetAvatarsOnItem` /
-  `TryGetNearestPlayer`, `RoomFurniModule.Items` / `TryGetItem` / `TryGetFloorItem` /
-  `GetFloorItemsOnTile` / `IsHighestOnTile`, `RoomMapModule.IsTileDisabled`. They are
+  `TryGetNearestAvatar`, `RoomFurniModule.Items` / `TryGetItem` / `TryGetFloorItem` /
+  `GetFloorItemsOnTile` / `IsHighestOnTile`, `RoomMapModule.IsTileDisabled` / `IsEntryTile`,
+  `RoomSecurityModule.IsGroupAdmin`, `RoomAvatarTickSystem.NextCycleAtMs`. They are
   bounds-safe, so a caller does not repeat the `InBounds` check or index a tile array. The only
   `_state` members wired code still touches are `RoomSnapshot` (its own masks and timezone) and
   `NextWiredBoundaryMs` (set with the other tick boundaries). Before reading `_state` from

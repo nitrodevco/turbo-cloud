@@ -43,7 +43,6 @@ public sealed record RoomDetailResponse(
     int IdleAutokickTimeoutSeconds,
     bool MuteAllPets,
     bool StaffPick,
-    bool HiddenByBuildersClub,
     int Score,
     DateTime CreatedAtUtc,
     DateTime LastActiveUtc,

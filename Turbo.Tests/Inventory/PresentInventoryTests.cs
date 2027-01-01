@@ -5,18 +5,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Extensions;
-using Turbo.Furniture.Providers;
-using Turbo.Inventory.Factories;
-using Turbo.Inventory.Grains;
-using Turbo.Inventory.Grains.Modules;
+using Turbo.Furniture;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.ExtraData;
-using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Inventory;
-using Turbo.Primitives.Inventory.Factories;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Rooms.Enums;
@@ -87,6 +82,58 @@ public sealed class PresentInventoryTests : IDisposable
         rows.Single(x => x.FurnitureDefinitionEntityId == CHAIR)
             .ChestItemEntityId.Should()
             .Be(rows.Single(x => x.FurnitureDefinitionEntityId == PRESENT).Id);
+    }
+
+    [Fact]
+    public async Task AGiftedMembership_IsKeptInThePresent_WithNoItemInside()
+    {
+        var gift = Gift();
+
+        await NewInventory(RECEIVER)
+            .ReceivePresentAsync(
+                gift with
+                {
+                    ProductCode = "habbo_club_1_month",
+                    Product = gift.Product with
+                    {
+                        ProductType = ProductType.HabboClub,
+                        FurniDefinitionId = 0,
+                        SpriteId = 0,
+                        SubscriptionType = SubscriptionType.HabboClub,
+                        SubscriptionDays = 31,
+                    },
+                },
+                TestCustody.Cause(),
+                Ct
+            );
+
+        var row = (await Rows()).Should().ContainSingle("a membership is no furniture").Subject;
+        row.FurnitureDefinitionEntityId.Should().Be(PRESENT);
+
+        var storage = FurnitureExtraDataSections.Read<PresentStorage>(
+            new ExtraData(row.ExtraData),
+            PresentStorage.SECTION,
+            NullLogger.Instance
+        );
+        storage!
+            .Membership.Should()
+            .Be(
+                new PresentMembership
+                {
+                    Subscription = SubscriptionType.HabboClub,
+                    Days = 31,
+                    ProductCode = "habbo_club_1_month",
+                }
+            );
+
+        var present = (await NewInventory(RECEIVER).GetAllItemSnapshotsAsync(Ct)).Single();
+        present.Extra.Should().Be(3005);
+        present
+            .StuffData.Should()
+            .BeOfType<MapStuffSnapshot>()
+            .Which.Data.Should()
+            .Contain(PresentData.PRODUCT_CODE, "habbo_club_1_month")
+            .And.Contain(PresentData.PURCHASER_NAME, "buyer");
     }
 
     [Fact]
@@ -322,6 +369,7 @@ public sealed class PresentInventoryTests : IDisposable
             PurchaserName = "buyer",
             PurchaserFigure = "hd-180-1",
             BuyerName = "buyer",
+            ProductCode = "chair",
         };
 
     private void AddPlayer(int id, string name) =>
@@ -363,33 +411,6 @@ public sealed class PresentInventoryTests : IDisposable
         _db.Insert(definition);
     }
 
-    /// <summary>
-    /// A player's inventory grain, freshly activated, with its real furniture section: the
-    /// loader and stuff data as the host builds them, over this database.
-    /// </summary>
-    private IInventoryGrain NewInventory(int playerId)
-    {
-        var grain = GrainHarness.Create<InventoryGrain>(_fakes, _db, playerId);
-        var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
-        var loader = new InventoryFurnitureLoader(
-            _db,
-            definitions,
-            new StuffDataFactory(NullLogger<IStuffDataFactory>.Instance),
-            NullLogger<IInventoryFurnitureLoader>.Instance
-        );
-        var module = new InventoryFurniModule(
-            grain,
-            GrainHarness.Get<InventoryLiveState>(grain),
-            _db,
-            TestCustody.Over(_db),
-            loader,
-            definitions,
-            _fakes.Create<Turbo.Primitives.Catalog.ICatalogService>(),
-            NullLogger.Instance
-        );
-
-        GrainHarness.Replace<InventoryFurniModule>(grain, module);
-
-        return (IInventoryGrain)grain;
-    }
+    private IInventoryGrain NewInventory(int playerId) =>
+        TestInventory.Create(_fakes, _db, playerId);
 }

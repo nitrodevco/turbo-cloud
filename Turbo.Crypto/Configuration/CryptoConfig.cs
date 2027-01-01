@@ -3,18 +3,24 @@ using Turbo.Primitives.Settings;
 namespace Turbo.Crypto.Configuration;
 
 /// <summary>
-/// The RSA key pair the handshake is built on. These are the one kind of option that is
-/// <c>required</c>: there is no sensible default for a hotel's keys, so they carry none and have
-/// to be set: in <c>appsettings.json</c>, the environment, or the admin panel.
+/// Encrypting the game connection (<c>Turbo:Crypto</c>, <c>docs/packet-ids.md</c>): whether
+/// clients are given the key to do it, and which way it goes. The key pair itself is kept with the
+/// packet ids and changes with them.
 /// </summary>
 public class CryptoConfig
 {
     public const string SECTION_NAME = "Turbo:Crypto";
 
-    public required string KeySize { get; init; }
-    public required string PublicKey { get; init; }
+    /// <summary>
+    /// Whether clients are given the hotel's public key, and so encrypt their connection. It
+    /// takes effect with the next client published. Clients without the key still connect,
+    /// unencrypted, and clients that have it stay encrypted after this is turned off.
+    /// </summary>
+    [LiveSetting]
+    public bool Enabled { get; init; }
 
-    [SecretSetting]
-    public required string PrivateKey { get; init; }
-    public required bool EnableServerToClientEncryption { get; init; }
+    /// <summary>
+    /// Whether the server encrypts what it sends too. What an encrypting client sends always is.
+    /// </summary>
+    public bool EnableServerToClientEncryption { get; init; } = true;
 }

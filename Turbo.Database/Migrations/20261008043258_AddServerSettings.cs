@@ -9,15 +9,6 @@ namespace Turbo.Database.Migrations
     /// <inheritdoc />
     public partial class AddServerSettings : Migration
     {
-        /// <summary>The variable each gamedata file's address is read from, as Nitro reads it.</summary>
-        private static readonly (string Key, string File)[] GAMEDATA_ADDRESSES =
-        [
-            ("furnituredata.url", "furnidata_json"),
-            ("productdata.url", "productdata_json"),
-            ("gamedata.urls.externalTexts", "external_flash_texts"),
-            ("figuredata.url", "figuredata_json"),
-        ];
-
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -40,20 +31,6 @@ namespace Turbo.Database.Migrations
                     nullable: true
                 )
                 .Annotation("MySql:CharSet", "utf8mb4");
-
-            // The client's addresses of the hotel's gamedata files follow each file, as the hotel
-            // wrote them by hash before variables could follow anything. A variable already there
-            // keeps its value, written while the hotel has no public address; one that isn't
-            // starts at the file's address that never changes.
-            foreach (var (key, file) in GAMEDATA_ADDRESSES)
-            {
-                migrationBuilder.Sql(
-                    $"UPDATE `gamedata_variables` SET `linked_file` = '{file}' WHERE `variable_key` = '{key}';"
-                );
-                migrationBuilder.Sql(
-                    $"INSERT IGNORE INTO `gamedata_variables` (`variable_key`, `value`, `linked_file`) VALUES ('{key}', '\"/gamedata/{file}/0\"', '{file}');"
-                );
-            }
 
             migrationBuilder
                 .CreateTable(

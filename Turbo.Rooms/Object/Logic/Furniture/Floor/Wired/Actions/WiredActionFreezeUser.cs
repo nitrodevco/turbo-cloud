@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -66,7 +67,12 @@ public class WiredActionFreezeUser(IStuffDataFactory stuffDataFactory, IRoomFloo
             if (effectId > 0)
                 RunAtNextAvatarCycle(token =>
                     IsInRoom(player) && player.IsFrozen && player.EffectId == worn
-                        ? AvatarModule.SetAvatarEffectAsync(player.ObjectId, effectId, token)
+                        ? AvatarModule.SetAvatarEffectAsync(
+                            player.ObjectId,
+                            effectId,
+                            AvatarEffectSource.Freeze,
+                            token
+                        )
                         : Task.FromResult(false)
                 );
 

@@ -21,19 +21,17 @@ namespace Turbo.Gamedata.Assets.Publishing;
 
 /// <summary>
 /// <see cref="IAssetPublishService"/>: targets kept in <c>asset_publish_targets</c> with their
-/// passwords sealed (<see cref="AssetPasswordSealer"/>), and publishes run as asset jobs
+/// passwords sealed (<see cref="PublishTargetAccess"/>), and publishes run as asset jobs
 /// (<see cref="AssetPublishRun"/>).
 /// </summary>
 internal sealed class AssetPublishService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IAssetBundleStore store,
     IAssetJobs jobs,
-    AssetPasswordSealer sealer,
-    PublishConnections connections,
+    PublishTargetAccess access,
     PublishedPets pets,
     PublishedFurnitureIcons icons,
     PublishedAddresses addresses,
-    CloudflarePurge cloudflare,
     IOptions<AssetBundleConfig> config,
     TimeProvider time,
     ILogger<AssetPublishService> logger
@@ -67,34 +65,16 @@ internal sealed class AssetPublishService(
         return await SnapshotsAsync(dbCtx, targets, ct).ConfigureAwait(false);
     }
 
-    public async Task<AssetPublishTargetSnapshot?> GetTargetAsync(
-        int targetId,
-        CancellationToken ct
-    )
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var target = await dbCtx
-            .AssetPublishTargets.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.Id == targetId, ct)
-            .ConfigureAwait(false);
-
-        return target is null
-            ? null
-            : (await SnapshotsAsync(dbCtx, [target], ct).ConfigureAwait(false))[0];
-    }
-
     public async Task<AssetPublishTargetSnapshot> CreateTargetAsync(
-        AssetPublishTargetEdit edit,
+        PublishTargetEdit edit,
         CancellationToken ct
     )
     {
-        Validate(edit);
+        PublishTargetAccess.Validate(edit, store.Root);
 
         var target = new AssetPublishTargetEntity { Name = "", Protocol = edit.Protocol };
 
-        Apply(target, edit);
+        access.Apply(target, edit);
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
@@ -114,11 +94,11 @@ internal sealed class AssetPublishService(
 
     public async Task<AssetPublishTargetSnapshot?> UpdateTargetAsync(
         int targetId,
-        AssetPublishTargetEdit edit,
+        PublishTargetEdit edit,
         CancellationToken ct
     )
     {
-        Validate(edit);
+        PublishTargetAccess.Validate(edit, store.Root);
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
@@ -130,7 +110,7 @@ internal sealed class AssetPublishService(
         if (target is null)
             return null;
 
-        Apply(target, edit);
+        access.Apply(target, edit);
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
         logger.LogInformation(
@@ -417,7 +397,7 @@ internal sealed class AssetPublishService(
     }
 
     private TargetReader ReaderOf(AssetPublishTargetEntity target) =>
-        new(_copies, connections, dbCtxFactory, logger, target, PasswordOf(target));
+        new(_copies, access, logger, target, access.PasswordOf(target));
 
     /// <summary>
     /// Reads copies from a target for comparing, kept in <see cref="_copies"/>: it connects on the
@@ -425,8 +405,7 @@ internal sealed class AssetPublishService(
     /// </summary>
     private sealed class TargetReader(
         TargetCopies copies,
-        PublishConnections connections,
-        IDbContextFactory<TurboDbContext> dbCtxFactory,
+        PublishTargetAccess access,
         ILogger logger,
         AssetPublishTargetEntity target,
         string password
@@ -449,11 +428,8 @@ internal sealed class AssetPublishService(
             {
                 try
                 {
-                    _connection = await connections
+                    _connection = await access
                         .ConnectAsync(target, password, ct)
-                        .ConfigureAwait(false);
-                    await AssetPublishRun
-                        .TrustHostKeyAsync(dbCtxFactory, logger, target, _connection.HostKey, ct)
                         .ConfigureAwait(false);
                 }
                 catch (Exception ex)
@@ -502,47 +478,10 @@ internal sealed class AssetPublishService(
         }
     }
 
-    public async Task<AssetPublishTestResult?> TestAsync(int targetId, CancellationToken ct)
-    {
-        var target = await FindAsync(targetId, ct).ConfigureAwait(false);
-
-        if (target is null)
-            return null;
-
-        try
-        {
-            var password = PasswordOf(target);
-            var connection = await connections
-                .ConnectAsync(target, password, ct)
-                .ConfigureAwait(false);
-
-            await using (connection.ConfigureAwait(false))
-            {
-                var names = await connection.ListAsync("", ct).ConfigureAwait(false);
-
-                await AssetPublishRun
-                    .TrustHostKeyAsync(dbCtxFactory, logger, target, connection.HostKey, ct)
-                    .ConfigureAwait(false);
-
-                return new AssetPublishTestResult(
-                    true,
-                    $"Connected to {PublishConnections.Where(target)}: {names.Count} entries there."
-                );
-            }
-        }
-        catch (Exception ex)
-            when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            logger.LogWarning(
-                ex,
-                "Testing publish target {TargetId} ({Where}) failed",
-                target.Id,
-                PublishConnections.Where(target)
-            );
-
-            return new AssetPublishTestResult(false, ex.Message);
-        }
-    }
+    public async Task<PublishTestResult?> TestAsync(int targetId, CancellationToken ct) =>
+        await FindAsync(targetId, ct).ConfigureAwait(false) is { } target
+            ? await access.TestAsync(target, ct).ConfigureAwait(false)
+            : null;
 
     public async Task<AssetJobSnapshot?> PublishAsync(
         int targetId,
@@ -558,12 +497,12 @@ internal sealed class AssetPublishService(
             return null;
 
         // Refused here rather than in the job, so a password to enter again is said at once.
-        var password = PasswordOf(target);
-        var purge = PurgeOf(target);
+        var password = access.PasswordOf(target);
+        var purge = access.PurgeOf(target);
         var run = new AssetPublishRun(
             dbCtxFactory,
             store,
-            connections,
+            access,
             time,
             logger,
             target,
@@ -610,7 +549,7 @@ internal sealed class AssetPublishService(
     }
 
     /// <summary>
-    /// Points the client's picture addresses at the target a publish sent everything to
+    /// Points the client's addresses at the target a publish sent everything to
     /// (<see cref="PublishedAddresses"/>), saying in the job's log what it did. The files were sent
     /// either way, so a failure to point them is logged rather than failing the publish.
     /// </summary>
@@ -625,44 +564,47 @@ internal sealed class AssetPublishService(
         if (!run.Complete)
         {
             progress.Log(
-                "Some files were not sent, so the client's picture addresses are left as they are until a publish sends them all."
+                "Some files were not sent, so the client's addresses are left as they are until a publish sends them all."
             );
 
             return;
         }
 
-        try
-        {
-            if (await addresses.ApplyAsync(target, player, ct).ConfigureAwait(false) is { } done)
-                progress.Log(done);
-        }
-        catch (Exception ex)
-            when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-        {
-            logger.LogWarning(
-                ex,
-                "Pointing the client's picture addresses at publish target {TargetId} failed",
-                target.Id
-            );
-            progress.Log($"The client's picture addresses could not be pointed here: {ex.Message}");
-        }
-    }
-
-    public async Task<bool> ForgetHostKeyAsync(int targetId, CancellationToken ct)
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var changed = await dbCtx
-            .AssetPublishTargets.Where(x => x.Id == targetId)
-            .ExecuteUpdateAsync(x => x.SetProperty(t => t.HostKey, (string?)null), ct)
+        // Apart, as the folders' and the bundles' may need Habbo to answer and the rest never do.
+        await PointAsync("picture", () => addresses.ApplyAsync(target, player, ct))
+            .ConfigureAwait(false);
+        await PointAsync("named picture", () => addresses.PointPicturesAsync(player, ct))
+            .ConfigureAwait(false);
+        await PointAsync("picture folder", () => addresses.PointFoldersAsync(target, player, ct))
+            .ConfigureAwait(false);
+        await PointAsync("bundle", () => addresses.AddBundlesAsync(target, ct))
             .ConfigureAwait(false);
 
-        if (changed > 0)
-            logger.LogInformation("Publish target {TargetId} forgot its host key", targetId);
-
-        return changed > 0;
+        async Task PointAsync(string kind, Func<Task<string?>> point)
+        {
+            try
+            {
+                if (await point().ConfigureAwait(false) is { } done)
+                    progress.Log(done);
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning(
+                    ex,
+                    "Pointing the client's {Kind} addresses at publish target {TargetId} failed",
+                    kind,
+                    target.Id
+                );
+                progress.Log(
+                    $"The client's {kind} addresses could not be pointed here: {ex.Message}"
+                );
+            }
+        }
     }
+
+    public Task<bool> ForgetHostKeyAsync(int targetId, CancellationToken ct) =>
+        access.ForgetHostKeyAsync<AssetPublishTargetEntity>(targetId, ct);
 
     public async Task<IReadOnlyList<AssetPublishSnapshot>?> GetHistoryAsync(
         int targetId,
@@ -688,119 +630,6 @@ internal sealed class AssetPublishService(
 
         return [.. rows.Select(x => x.ToSnapshot())];
     }
-
-    /// <summary>Refuses a target that could not be saved or reached as entered.</summary>
-    private static void Validate(AssetPublishTargetEdit edit)
-    {
-        var name = edit.Name.Trim();
-
-        if (name.Length == 0)
-            throw new ArgumentException("Give the target a name.");
-
-        if (name.Length > AssetPublishTargetEntity.NAME_MAX_LENGTH)
-            throw new ArgumentException(
-                $"A name can be at most {AssetPublishTargetEntity.NAME_MAX_LENGTH} characters."
-            );
-
-        if (!Enum.IsDefined(edit.Protocol))
-            throw new ArgumentException("That protocol isn't one this server knows.");
-
-        if (edit.Protocol == AssetPublishProtocol.Folder)
-        {
-            if (!Path.IsPathFullyQualified(edit.RemotePath.Trim()))
-                throw new ArgumentException(
-                    "A folder target needs the folder's full path on this server."
-                );
-        }
-        else if (edit.Host.Trim().Length == 0)
-            throw new ArgumentException("Give the server's host name.");
-
-        if (edit.Port is < 0 or > ushort.MaxValue)
-            throw new ArgumentException($"A port is between 0 and {ushort.MaxValue}.");
-
-        if (edit.Host.Trim().Length > AssetPublishTargetEntity.HOST_MAX_LENGTH)
-            throw new ArgumentException(
-                $"A host can be at most {AssetPublishTargetEntity.HOST_MAX_LENGTH} characters."
-            );
-
-        if (edit.User.Trim().Length > AssetPublishTargetEntity.USER_MAX_LENGTH)
-            throw new ArgumentException(
-                $"A user can be at most {AssetPublishTargetEntity.USER_MAX_LENGTH} characters."
-            );
-
-        if (
-            edit.RemotePath.Trim().Length > AssetPublishTargetEntity.PATH_MAX_LENGTH
-            || edit.PublicUrl.Trim().Length > AssetPublishTargetEntity.PATH_MAX_LENGTH
-        )
-            throw new ArgumentException(
-                $"A path or address can be at most {AssetPublishTargetEntity.PATH_MAX_LENGTH} characters."
-            );
-
-        var zone = edit.CloudflareZoneId.Trim();
-
-        if (zone.Length > 0)
-        {
-            if (!IsZoneId(zone))
-                throw new ArgumentException(
-                    "A Cloudflare zone id is the 32 letters and digits (0-9, a-f) its dashboard shows."
-                );
-
-            if (edit.PublicUrl.Trim().Length == 0)
-                throw new ArgumentException(
-                    "Purging Cloudflare needs the public URL, to know the addresses to purge."
-                );
-        }
-    }
-
-    private static bool IsZoneId(string zone) =>
-        zone.Length == 32 && zone.All(char.IsAsciiHexDigit);
-
-    private void Apply(AssetPublishTargetEntity target, AssetPublishTargetEdit edit)
-    {
-        var host = edit.Protocol == AssetPublishProtocol.Folder ? "" : edit.Host.Trim();
-
-        // Pointed somewhere else, it trusts the key it is shown there afresh.
-        if (
-            target.Protocol != edit.Protocol
-            || !string.Equals(target.Host, host, StringComparison.OrdinalIgnoreCase)
-            || target.Port != edit.Port
-        )
-            target.HostKey = null;
-
-        target.Name = edit.Name.Trim();
-        target.Protocol = edit.Protocol;
-        target.Host = host;
-        target.Port = edit.Port;
-        target.User = edit.User.Trim();
-        target.RemotePath = edit.RemotePath.Trim();
-        target.PublicUrl = edit.PublicUrl.Trim();
-        target.AllowSelfSigned = edit.Protocol == AssetPublishProtocol.Ftps && edit.AllowSelfSigned;
-
-        if (edit.Password is { } password)
-            target.Password = password.Length == 0 ? null : sealer.Seal(password);
-
-        var zone = edit.CloudflareZoneId.Trim().ToLowerInvariant();
-
-        target.CloudflareZoneId = zone.Length == 0 ? null : zone;
-
-        if (edit.CloudflareToken is { } token)
-            target.CloudflareToken = token.Trim().Length == 0 ? null : sealer.Seal(token.Trim());
-    }
-
-    /// <summary>
-    /// What the target's publishes ask Cloudflare to purge, when it has a zone and a token; null
-    /// when it purges nothing.
-    /// </summary>
-    private AssetPublishPurge? PurgeOf(AssetPublishTargetEntity target) =>
-        target.CloudflareZoneId is { Length: > 0 } zone
-        && target.CloudflareToken is { Length: > 0 } sealedToken
-        && target.PublicUrl.Length > 0
-            ? new AssetPublishPurge(cloudflare, zone, sealer.Unseal(sealedToken))
-            : null;
-
-    /// <summary>The target's password, unsealed; empty when it has none.</summary>
-    private string PasswordOf(AssetPublishTargetEntity target) =>
-        target.Password is { Length: > 0 } sealedBytes ? sealer.Unseal(sealedBytes) : "";
 
     private async Task<AssetPublishTargetEntity?> FindAsync(int targetId, CancellationToken ct)
     {

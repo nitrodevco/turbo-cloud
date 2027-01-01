@@ -72,7 +72,7 @@ public sealed class CollectGame(IGrainFactory grains) : IRoomGame
 
 | Member | |
 | --- | --- |
-| `GameDefinition` | `GameTypeId` (int, unique, `> 0` for plugins), `Key` (stable, `[a-z0-9_]`, the client's `gamecenter.<key>.*` texts), `LevelName`, `FieldType` (0), `NumberOfTeams` (1 = free for all), `MinPlayers`, `MaxPlayers`. Optional per-game overrides of the settings below: `CountdownSeconds`, `FreeGamesPerDay`. |
+| `GameDefinition` | `GameTypeId` (int, unique, `> 0` for plugins), `Key` (stable, `[a-z0-9_]`, the client's `gamecenter.<key>.*` texts), `LevelName`, `FieldType` (0), `NumberOfTeams` (1 = free for all), `MinPlayers`, `MaxPlayers`. Optional per-game override of the setting below: `CountdownSeconds`. |
 | `OpenArenaAsync(GameLaunch, ct)` | Called once per lobby at the end of its countdown. `GameLaunch` has `GameId`, the `Definition` and `Players` (`PlayerId`, `Name`, `Figure`, `Gender`, `TeamId`; teams are dealt round-robin by join order). Return the room to send the players to. Throwing (or returning `RoomId <= 0`) cancels the game: `Game2StartingGameFailed` to every player, no game is counted. |
 | `OnPlayerLeftAsync(GameLaunch, PlayerId, ct)` | Optional (default does nothing): a player of a started game left it through the game centre. |
 

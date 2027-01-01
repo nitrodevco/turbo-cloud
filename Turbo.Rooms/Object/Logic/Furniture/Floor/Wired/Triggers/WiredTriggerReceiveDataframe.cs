@@ -157,7 +157,7 @@ public class WiredTriggerReceiveDataframe(
         );
 
     public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
-        Task.FromResult(ctx.Event is WiredLinkReceivedEvent);
+        Task.FromResult(WiredLinkBoxes.IsReceivedBy(this, ctx));
 
     /// <summary>The placeholders this box fills, for the message editors of its stack.</summary>
     public IEnumerable<string> PlaceholderNames() =>

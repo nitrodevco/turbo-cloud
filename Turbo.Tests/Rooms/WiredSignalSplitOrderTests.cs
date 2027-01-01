@@ -63,7 +63,45 @@ public sealed class WiredSignalSplitOrderTests
         orders.Should().HaveCountGreaterThan(1);
     }
 
-    private async Task BuildAsync()
+    // Nothing hears a signal sent by a cancelled execution, and a split over a room is a long loop.
+    [Fact]
+    public async Task A_split_send_stops_once_the_execution_is_cancelled()
+    {
+        _room.Harness.Room.UseWiredConfig(
+            new Turbo.Rooms.Configuration.WiredConfig
+            {
+                ExecutionCostPerStack = 1,
+                ExecutionCostPerAction = 0,
+                ExecutionCostPerTarget = 0,
+                ExecutionCostCap = 3.5,
+            }
+        );
+        _room.AddBox<WiredTriggerReceiveSignal>(4, 0, 4, "wf_trg_recv_signal");
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                4,
+                stuffIds: [ANTENNA],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await BuildAsync(_room.Map.ToIdx(0, 4));
+
+        var heard = new SignalListener();
+        using var registration = _room.Harness.EventListeners.Register([heard]);
+
+        await ClickAsync();
+        await TickAsync(1);
+
+        // The sender's stack and two receiving runs are paid for; the third is refused.
+        heard.Users.Should().HaveCount(3);
+    }
+
+    private async Task BuildAsync(params int[] otherStackIds)
     {
         _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
         _room.AddBox<WiredSelectorEntitiesByType>(2, 0, 0, "wf_slc_users_bytype");
@@ -115,7 +153,7 @@ public sealed class WiredSignalSplitOrderTests
             {
                 RoomId = 1,
                 CausedBy = ActionContext.CreateForSystem(1),
-                StackIds = [_room.Map.ToIdx(0, 0)],
+                StackIds = [_room.Map.ToIdx(0, 0), .. otherStackIds],
             },
             Ct
         );

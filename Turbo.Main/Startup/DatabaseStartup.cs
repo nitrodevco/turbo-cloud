@@ -35,6 +35,25 @@ internal static class DatabaseStartup
         CancellationToken ct
     ) => RunAsync(services, null, ct);
 
+    /// <summary>
+    /// The emulator's own tables brought up to date whatever <c>Turbo:Database:Migrate</c> says, for
+    /// a command that was typed to do it (<c>migrate</c>, <c>setup</c>).
+    /// </summary>
+    public static Task<MigrationResult> ApplyAsync(
+        IServiceProvider services,
+        bool allowDestructive,
+        CancellationToken ct
+    ) =>
+        RunAsync(
+            services,
+            new MigrationRunOptions
+            {
+                Mode = MigrationMode.Auto,
+                AllowDestructive = allowDestructive ? true : null,
+            },
+            ct
+        );
+
     /// <summary><c>Turbo.Main migrate</c>. Returns the process exit code.</summary>
     public static async Task<int> RunCommandAsync(
         IServiceProvider services,
@@ -51,16 +70,7 @@ internal static class DatabaseStartup
             if (options.ScriptPath is { } path)
                 return await ScriptAsync(services, path, log, ct).ConfigureAwait(false);
 
-            await RunAsync(
-                    services,
-                    new MigrationRunOptions
-                    {
-                        Mode = MigrationMode.Auto,
-                        AllowDestructive = options.AllowDestructive ? true : null,
-                    },
-                    ct
-                )
-                .ConfigureAwait(false);
+            await ApplyAsync(services, options.AllowDestructive, ct).ConfigureAwait(false);
 
             log.LogInformation(
                 "Plugins' tables are migrated when each plugin loads as the server starts."

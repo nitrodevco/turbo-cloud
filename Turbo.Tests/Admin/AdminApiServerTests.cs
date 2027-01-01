@@ -288,6 +288,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(IDbContextFactory<TurboDbContext>),
                 typeof(IRoomService),
                 typeof(Turbo.Primitives.Rooms.IRoomOwnershipService),
+                typeof(Turbo.Primitives.Rooms.Copies.IRoomCopyService),
                 typeof(IFurnitureDefinitionProvider),
                 typeof(ICatalogEditService),
                 typeof(IGivableEffects),
@@ -331,6 +332,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(Turbo.Primitives.Players.Providers.IChatStyleProvider),
                 typeof(IChatStyleService),
                 typeof(Turbo.Primitives.Settings.IServerSettings),
+                typeof(Turbo.Primitives.ClientReleases.IClientReleaseService),
                 typeof(IPlayerAccountService),
                 typeof(ILoginTicketService),
                 typeof(Turbo.Primitives.Plugins.IPluginAdministration),
@@ -341,6 +343,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(IOptionsMonitor<Turbo.Database.Configuration.ClientTelemetryConfig>),
                 typeof(Microsoft.Extensions.Hosting.IHostApplicationLifetime),
                 typeof(Turbo.Contracts.Approvals.IApprovals),
+                typeof(Turbo.Contracts.Hotel.IHotelPlayers),
             }
         )
             services.AddSingleton(iface, fakes.Create(iface));
@@ -352,6 +355,7 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<AdminLinkPolicy>();
+        services.AddSingleton<Turbo.Admin.Links.AdminOwners>();
         services.AddSingleton<AdminRoomQueries>();
         services.AddSingleton<AdminRoomVisits>();
         services.AddSingleton<AdminRoomBots>();
@@ -378,6 +382,7 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<AdminCatalogQueries>();
         services.AddSingleton<AdminCatalogBuilder>();
         services.AddSingleton<AdminCatalogAudit>();
+        services.AddSingleton<AdminCatalogImport>();
         services.AddSingleton<Turbo.Admin.Api.AdminJobs>();
         services.AddSingleton(Options.Create(new Turbo.Database.Configuration.DatabaseConfig()));
         services.AddSingleton<Turbo.Database.Backups.DatabaseDump>();
@@ -397,6 +402,7 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<Turbo.Admin.Content.AdminPetEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminCurrencyEditor>();
         services.AddSingleton<Turbo.Admin.Catalog.AdminRecyclerEditor>();
+        services.AddSingleton<Turbo.Admin.Content.AdminCurrencyNames>();
         services.AddSingleton<Turbo.Admin.Content.AdminQuestEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminPollEditor>();
         services.AddSingleton<AdminSearchQueries>();
@@ -410,13 +416,6 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<Turbo.Admin.Commands.AdminActionLog>();
         services.AddSingleton(pluginRoutes ?? new Turbo.Plugins.PluginAdminRoutes());
         services.AddSingleton(PacketHarness.NewProtocol(new MemoryPacketManifestStore()));
-        services.AddSingleton<IOptionsMonitor<Turbo.Admin.Configuration.ClientUpdateConfig>>(
-            new TestOptionsMonitor<Turbo.Admin.Configuration.ClientUpdateConfig>(new())
-        );
-        services.AddSingleton<IOptions<Turbo.Admin.Configuration.ClientUpdateConfig>>(
-            Options.Create(new Turbo.Admin.Configuration.ClientUpdateConfig())
-        );
-        services.AddSingleton<Turbo.Admin.ClientUpdates.ClientUpdateService>();
         configure?.Invoke(services);
 
         var logger = new CapturingLogger<Turbo.WebApi.WebApiHost>();

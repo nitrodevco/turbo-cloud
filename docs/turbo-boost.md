@@ -24,7 +24,7 @@ builds against.
 
 | Part | Where | Loaded |
 | --- | --- | --- |
-| **Guideline**: what a plugin is, the rules the hotel enforces (sources only, `TPP001`-`TPP006`, the contracts), the surface by need, where things go, how to test and check, and to look things up with `search_docs` first | `ai/guidelines/turbo-plugin.md` | upfront, in each agent's instructions file |
+| **Guideline**: what a plugin is, the rules the hotel enforces (sources only, `TPP001`-`TPP008`, the contracts), the surface by need, where things go, how to test and check, and to look things up with `search_docs` first | `ai/guidelines/turbo-plugin.md` | upfront, in each agent's instructions file |
 | **Skills**: one per kind of code, each a folder with a `SKILL.md` (Agent Skills format: `name` and `description` front matter) | `ai/skills/<name>/SKILL.md` | on demand: the assistant reads one when its description matches the task |
 | **Dev tools** over MCP: `search_docs`, `read_doc`, `plugin_errors`, `client_errors`, `server_log`, `message_schema`, `plugin_tables`, `plugin_query` | the MCP server plugin (turbo-mcp-plugin) | called by the assistant |
 

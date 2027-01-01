@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Turbo.Contracts.Plugins;
 using Turbo.Players.Accounts;
+using Turbo.Players.Avatars;
 using Turbo.Players.Configuration;
 using Turbo.Players.Figures;
 using Turbo.Players.Messenger;
@@ -17,6 +18,7 @@ using Turbo.Players.Trading;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Accounts;
+using Turbo.Primitives.Players.Avatars;
 using Turbo.Primitives.Players.Messenger;
 using Turbo.Primitives.Players.NameChange;
 using Turbo.Primitives.Players.Notifications;
@@ -64,17 +66,18 @@ public sealed class PlayerModule : IHostPluginModule
                 x => x.AchievementOnlineIntervalSeconds > 0,
                 "Achievement online interval must be positive."
             )
+            .Validate(
+                x => x.Avatars.TicketMinutes > 0,
+                "An avatar switch's login ticket must last at least a minute."
+            )
             .ValidateOnStart();
         services.AddSingleton<IMessengerService, MessengerService>();
+        services.AddHostedService<OpenChargeRecovery>();
         // The clock the permission grains and console read expiry against; tests swap in a fake.
         // Orleans may register one already, so this only fills the gap.
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<IPermissionRegistryProvider, PermissionRegistryProvider>();
         services.AddSingleton<IPermissionEditService, PermissionEditService>();
-        services.Configure<OwnerConfig>(builder.Configuration.GetSection(OwnerConfig.SECTION_NAME));
-        services.AddSingleton<OwnerBootstrap>();
-        services.AddSingleton<IOwnerBootstrap>(sp => sp.GetRequiredService<OwnerBootstrap>());
-        services.AddHostedService<OwnerStartupService>();
         services.AddSingleton<IPlayerNamePolicy, PlayerNamePolicy>();
         services.AddSingleton<IPlayerAccountService, PlayerAccountService>();
         services.AddSingleton<IPlayerSafetyLockService, PlayerSafetyLockService>();
@@ -82,6 +85,7 @@ public sealed class PlayerModule : IHostPluginModule
             builder.Configuration.GetSection(OnboardingConfig.SECTION_NAME)
         );
         services.AddSingleton<IPlayerNameChangeService, PlayerNameChangeService>();
+        services.AddSingleton<IPlayerAvatarService, PlayerAvatarService>();
         services.AddSingleton<IPlayerOnboardingService, PlayerOnboardingService>();
         services.AddSingleton<IAssemblyFeatureProcessor, PermissionNodeFeatureProcessor>();
         services.AddSingleton<IPluginDataOwner, PluginPermissionData>();

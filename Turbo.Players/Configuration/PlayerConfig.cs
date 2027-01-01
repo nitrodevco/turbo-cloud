@@ -44,6 +44,9 @@ public class PlayerConfig
     /// <summary>The paid name change's price and rules.</summary>
     public NameChangeConfig NameChange { get; init; } = new();
 
+    /// <summary>Several avatars for one person, switched between in the client.</summary>
+    public AvatarsConfig Avatars { get; init; } = new();
+
     public int PlayerPresenceTickMs { get; init; } = 5000;
 
     /// <summary>Durable presence interval in seconds; a crash credits only committed intervals.</summary>
@@ -185,6 +188,21 @@ public class PlayerConfig
 
     /// <summary>Consecutive failed writes before buffered room visits are given up.</summary>
     public int NavigatorVisitWriteAttempts { get; init; } = 5;
+
+    /// <summary>
+    /// How often the server looks for purchases it did not finish, to give the price back or hand
+    /// over what is still owed.
+    /// </summary>
+    public int OpenChargeRecoveryIntervalSeconds { get; init; } = 30;
+
+    /// <summary>
+    /// How long a purchase is left alone before the server takes it for unfinished, and the wait
+    /// between two attempts to settle one. Longer than a grain call may take.
+    /// </summary>
+    public int OpenChargeRecoveryDelaySeconds { get; init; } = 120;
+
+    /// <summary>How many unfinished purchases are settled at a time.</summary>
+    public int OpenChargeRecoveryBatchSize { get; init; } = 100;
 
     /// <summary>
     /// The looks the avatar editor's Hot Looks tab offers (GetHotLooks), each with its gender

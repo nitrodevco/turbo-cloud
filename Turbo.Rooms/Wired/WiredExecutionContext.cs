@@ -210,24 +210,23 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
 
                 foreach (var avatar in carried)
                 {
-                    var targetX = avatar.X + dx;
-                    var targetY = avatar.Y + dy;
+                    // Someone stepping onto the furni is on it already and is carried from that
+                    // tile; someone stepping off it is left (official client capture 2026-12-27,
+                    // lab ctx79 and ctx80, 2/2 each).
+                    var (onX, onY) = MapModule.TileXYOf(avatar);
+                    var (targetX, targetY) = (onX + dx, onY + dy);
 
                     if (!MapModule.InBounds(targetX, targetY))
                         continue;
 
                     if (dx == 0 && dy == 0)
                     {
-                        CarryInPlace(avatar);
+                        await CarryInPlaceAsync(avatar);
 
                         continue;
                     }
 
-                    await ProcessUserMovementAsync(
-                        avatar,
-                        MapModule.ToIdx(targetX, targetY),
-                        SlideAvatarMoveType.Slide
-                    );
+                    await CarryUserAsync(avatar, MapModule.ToIdx(targetX, targetY));
                 }
             }
 
@@ -407,9 +406,9 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
             if (!map.InBounds(tileIdx))
                 return false;
 
-            var sourceIdx = map.ToIdx(avatar.X, avatar.Y);
-
-            if (sourceIdx == tileIdx)
+            // Already there, or stepping there: nothing moves and a walk goes on (official client
+            // capture 2026-12-27, lab ctx75 w0ONTO and w2ONTO, Move User To Furni).
+            if (map.TileOf(avatar) == tileIdx)
                 return true;
 
             // A teleport puts the avatar down at once instead of walking it there, so users already
@@ -463,12 +462,17 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
     }
 
     /// <summary>
-    /// A push of a walking user does not end the walk (official client capture, 2026-10-14,
-    /// Move/Rotate User on a walking user): it replaces the step in progress, and the room says
-    /// so as a walk (move type 0) from where the step began, facing the way the user walks. A
-    /// standing user slides as any wired move slides it.
+    /// A wired move of a user who may be walking: a standing user slides, and a walking one is
+    /// moved as a walk (move type 0) from where the step under way began, facing the way they walk.
+    /// The walk goes on from there or ends, as <paramref name="walk"/> says; moved off its last step
+    /// it ends whatever it says (official client capture 2026-10-14, Move/Rotate User; 2026-12-27,
+    /// lab ctx75 to ctx78, ctx81, ctx82, ctx86 and ctx87).
     /// </summary>
-    public async Task<bool> ProcessUserPushAsync(IRoomAvatar avatar, int tileIdx)
+    public async Task<bool> ProcessUserPushAsync(
+        IRoomAvatar avatar,
+        int tileIdx,
+        WiredUserWalkModeType walk = WiredUserWalkModeType.KeepWalkingIfCloser
+    )
     {
         if (avatar is null || !MapModule.InBounds(tileIdx))
             return false;
@@ -476,11 +480,51 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
         if (!avatar.IsWalking)
             return await ProcessUserMovementAsync(avatar, tileIdx, SlideAvatarMoveType.Slide);
 
-        var steppingTo = MapModule.TileOf(avatar);
+        var keepsWalking =
+            avatar.TilePath.Count > 0
+            && avatar.GoalTileId != tileIdx
+            && MapModule.TileOf(avatar) != tileIdx
+            && (
+                walk == WiredUserWalkModeType.KeepWalking
+                || (
+                    walk == WiredUserWalkModeType.KeepWalkingIfCloser
+                    && AvatarModule.IsCloserToGoal(avatar, tileIdx)
+                )
+            );
 
+        return keepsWalking
+            ? await PushOffStepAsync(avatar, tileIdx)
+            : await ProcessUserMovementAsync(avatar, tileIdx, SlideAvatarMoveType.Move);
+    }
+
+    /// <summary>
+    /// Takes a user along with the furni they are on. A walk goes on for one step before it is asked
+    /// whether that is still closer, and ends there when it is not (official client capture
+    /// 2026-12-27, lab ctx79, ctx80, ctx83 and ctx87: carried to where the way was 17.5 they walked
+    /// on, where it was 18 they stood after a step).
+    /// </summary>
+    private async Task CarryUserAsync(IRoomAvatar avatar, int tileIdx)
+    {
+        if (!avatar.IsWalking || avatar.TilePath.Count == 0 || avatar.GoalTileId == tileIdx)
+        {
+            await ProcessUserPushAsync(avatar, tileIdx);
+
+            return;
+        }
+
+        var longestWay = AvatarModule.LongestCloserWay(avatar);
+
+        if (await PushOffStepAsync(avatar, tileIdx))
+            AvatarModule.EndWalkAfterNextStepIfFurther(avatar, tileIdx, longestWay);
+    }
+
+    /// <summary>
+    /// Moves a walking user off the step they are taking, and says so; the walk goes on from there.
+    /// </summary>
+    private async Task<bool> PushOffStepAsync(IRoomAvatar avatar, int tileIdx)
+    {
         if (
-            tileIdx != steppingTo
-            && !MapModule.CanAvatarWalk(
+            !MapModule.CanAvatarWalk(
                 avatar,
                 tileIdx,
                 true,
@@ -490,26 +534,18 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
             return false;
 
         var (sourceX, sourceY, sourceZ) = (avatar.X, avatar.Y, avatar.Z);
-        var walking = avatar.Rotation;
+        var postureOffset = avatar.PostureOffset;
 
         await AvatarModule.PushWalkingAvatarAsync(avatar, tileIdx, CancellationToken);
 
-        UserMoves.Add(
-            new()
-            {
-                ObjectId = avatar.ObjectId,
-                SourceX = sourceX,
-                SourceY = sourceY,
-                SourceZ = sourceZ,
-                TargetX = avatar.X,
-                TargetY = avatar.Y,
-                TargetZ = avatar.Z,
-                MoveType = SlideAvatarMoveType.Move,
-                AnimationTime = GetAnimationTime(),
-                BodyDirection = walking,
-                HeadDirection = avatar.HeadRotation,
-                JumpPower = Policy.JumpStrength ?? avatar.JumpPower,
-            }
+        AddUserMove(
+            avatar,
+            sourceX,
+            sourceY,
+            sourceZ,
+            postureOffset,
+            SlideAvatarMoveType.Move,
+            GetAnimationTime()
         );
 
         return true;
@@ -650,12 +686,33 @@ public sealed class WiredExecutionContext(RoomGrain roomGrain)
     /// A carried avatar whose furni only went up or down rides along on its tile, as one slide
     /// with the furni's animation time (official client capture 2026-10-17T18-25-30: a sitter's
     /// seat raised and lowered by wired, "23,23,0.55 -> 23,23,0.65" slides 14/14); left to the next
-    /// avatar tick it was put at its new height at once, ahead of the furni.
+    /// avatar tick it was put at its new height at once, ahead of the furni. Someone stepping onto
+    /// it is walked the rest of the step to its new height, also when that is the height they came
+    /// from, and their walk goes on (2026-12-27, lab ctx84, 4/4).
     /// </summary>
-    private void CarryInPlace(IRoomAvatar avatar)
+    private async Task CarryInPlaceAsync(IRoomAvatar avatar)
     {
         var (x, y, z) = (avatar.X, avatar.Y, avatar.Z);
         var postureOffset = avatar.PostureOffset;
+
+        if (avatar.IsWalking && avatar.NextTileId >= 0)
+        {
+            await AvatarModule.ProcessNextAvatarStepAsync(avatar, CancellationToken);
+            avatar.RemoveStatus(AvatarStatusType.Move);
+            avatar.MarkDirty();
+
+            AddUserMove(
+                avatar,
+                x,
+                y,
+                z,
+                postureOffset,
+                SlideAvatarMoveType.Move,
+                GetAnimationTime()
+            );
+
+            return;
+        }
 
         MapModule.UpdateHeightForAvatar(avatar);
 

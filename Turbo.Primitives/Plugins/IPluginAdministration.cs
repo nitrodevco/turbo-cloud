@@ -38,7 +38,9 @@ public interface IPluginAdministration
 
     /// <summary>
     /// Loads the plugin again from its folder, then the plugins that depend on it; the others keep
-    /// running. Null when no plugin has the key.
+    /// running. New code of a plugin that requires a restart waits for one
+    /// (<see cref="PluginSnapshot.WaitingVersion"/>), which the message says, as it does of an
+    /// install or turning one on. Null when no plugin has the key.
     /// </summary>
     public Task<PluginActionResult?> ReloadAsync(string key, CancellationToken ct);
 
@@ -237,6 +239,11 @@ public enum PluginStateType
 /// The game policies it registered; one whose <c>SharedWith</c> is not empty conflicts with
 /// another plugin's of the same kind (both run, in order).
 /// </param>
+/// <param name="WaitingVersion">
+/// The version on disk whose code starts as the server restarts, as that of a plugin that requires
+/// a restart does (docs/plugin-loading.md); null when none waits. <c>Version</c> runs until then
+/// when the plugin is loaded.
+/// </param>
 public sealed record PluginSnapshot(
     string Key,
     string? Name,
@@ -252,7 +259,8 @@ public sealed record PluginSnapshot(
     ImmutableArray<int> OutgoingHeaders,
     ImmutableArray<string> Migrations,
     DateTime? LoadedAtUtc,
-    ImmutableArray<RegisteredPolicy> Policies = default
+    ImmutableArray<RegisteredPolicy> Policies = default,
+    string? WaitingVersion = null
 );
 
 /// <summary>

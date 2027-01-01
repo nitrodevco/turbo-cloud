@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
 using Turbo.Database.Entities;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Gamedata.Figures;
@@ -24,6 +25,16 @@ internal static class FigureRows
 {
     private const char HIDDEN_LAYER_SEPARATOR = ',';
 
+    /// <summary>The tables <see cref="ReadAllAsync"/> reads.</summary>
+    public static readonly Type[] TABLES =
+    [
+        typeof(FigureColorEntity),
+        typeof(FigureSetTypeEntity),
+        typeof(FigureSetEntity),
+        typeof(FigureSetPartEntity),
+        typeof(FigurePartEntity),
+    ];
+
     /// <summary>Every record, for the file the client loads and the rules a figure is checked by.</summary>
     public static async Task<List<(FigureRecordKind Kind, JsonObject Record)>> ReadAllAsync(
         TurboDbContext dbCtx,
@@ -38,6 +49,19 @@ internal static class FigureRows
 
         return records;
     }
+
+    /// <summary>
+    /// What the rows <see cref="ReadAllAsync"/> reads stand at, read before them. Every figure
+    /// edit, import and rollback is a change set; the rows are counted for one added or removed
+    /// without.
+    /// </summary>
+    public static async Task<FigureStamp> StampAsync(TurboDbContext dbCtx, CancellationToken ct) =>
+        new(
+            await RowsStamp.ReadAsync(dbCtx, dbCtx.FigureColors, ct).ConfigureAwait(false),
+            await RowsStamp.ReadAsync(dbCtx, dbCtx.FigureSetTypes, ct).ConfigureAwait(false),
+            await RowsStamp.ReadAsync(dbCtx, dbCtx.FigureSets, ct).ConfigureAwait(false),
+            await RowsStamp.ReadAsync(dbCtx, dbCtx.FigureSetParts, ct).ConfigureAwait(false)
+        );
 
     /// <summary>
     /// The records of a kind, those under the group when one is named: a palette's colours, a

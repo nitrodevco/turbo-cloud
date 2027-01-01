@@ -8,6 +8,7 @@ using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Games;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Tests.Support;
@@ -27,6 +28,7 @@ public sealed class WiredSetAltitudeLabTests
 {
     private const int CLICK_ME = 23;
     private const int BLOCK = 24;
+    private const int GAME_TILE = 25;
     private const int USER = 5;
 
     private const int INCREASE = 0;
@@ -131,6 +133,26 @@ public sealed class WiredSetAltitudeLabTests
         user.Z.ToInt().Should().Be(300);
     }
 
+    // Official client capture 2026-12-27, lab ctx84: set to 0.50, neither tile went up, 2/2 each.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_games_tile_stays_on_the_floor(bool isFreeze)
+    {
+        _room.Enter(USER, 1, 1);
+        var tile = _room.AddFloorItem(GAME_TILE, 3, 3, createLogic: (stuffData, ctx) =>
+            isFreeze
+                ? new FurnitureFreezeTileLogic(stuffData, ctx)
+                : new FurnitureBattleBanzaiTileLogic(stuffData, ctx)
+        );
+        await BuildAsync(50, SET, GAME_TILE);
+
+        var packets = await ClickAsync();
+
+        packets.Should().BeEmpty();
+        tile.Z.Should().Be(Altitude.Zero);
+    }
+
     private async Task<List<WiredMovementsMessageComposer>> ClickAsync()
     {
         var before = _room.Harness.Fakes.SentToRoom<WiredMovementsMessageComposer>().Count();
@@ -143,7 +165,7 @@ public sealed class WiredSetAltitudeLabTests
         return [.. _room.Harness.Fakes.SentToRoom<WiredMovementsMessageComposer>().Skip(before)];
     }
 
-    private async Task BuildAsync(int altitude, int op)
+    private async Task BuildAsync(int altitude, int op, int furniId = BLOCK)
     {
         _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
         _room.AddBox<WiredActionSetAltitude>(2, 0, 0, "wf_act_set_altitude");
@@ -164,7 +186,7 @@ public sealed class WiredSetAltitudeLabTests
             await _room.SaveAsync<UpdateActionMessage>(
                 2,
                 intParams: [altitude, op],
-                stuffIds: [BLOCK],
+                stuffIds: [furniId],
                 furniSources:
                 [
                     [WiredFurniSourceType.SelectedItems],

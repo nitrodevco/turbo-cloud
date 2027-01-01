@@ -38,8 +38,8 @@ behaviour as the default.
 | Every other word on screen | texts `onboarding.*`, `rename.error.*`, `help.tutorial.name.changed` | the hotel's texts |
 
 `Turbo:*` options are on the admin panel's Settings page (lists are edited as JSON) and apply after
-a restart. Client options are the hotel's client configuration (Nitro Studio's external variables);
-texts are its external texts.
+a restart. Client options are the hotel's external variables and texts its external texts, both
+under Gamedata > Texts & variables in the panel ([gamedata](gamedata.md#external-variables)).
 
 ### Starter rooms
 
@@ -48,7 +48,7 @@ Build the room in the hotel like any room - floor plan, paint, furni - then, sta
 1. **`:starterroom add`** offers it (permission node `command.starterroom`, not granted by default;
    up to `Turbo:Onboarding:MaxStarterRooms`, 3, as many as the picker lays out). Turbo writes the
    client's side for you: the room joins `new.user.flow.roomTypes` (its id is its room type),
-   `new.user.flow.room.image.url` points at the gamedata host's `/gamedata/starter-rooms/%type%.png`, and
+   `new.user.flow.room.image.url` points at `starter-rooms/%type%.png` of the hotel's gamedata address, and
    `room.name.<id>` / `room.description.<id>` are the room's own name and description.
 2. **The starter room camera opens** (nitro-next). Move the room or the window until the room sits
    well in the circle, step out of it yourself, and take the picture. Turbo draws it into Habbo's
@@ -88,9 +88,9 @@ Habbo's lobby (2026-10-12) was "Fresh Brew Coffee" by official_rooms, for 80, wi
 
 "**Start your Habbo Journey!**" is the client's new feature notification
 (`notifications.new_feature.active` `rewardtrack_intro`), shown while the `introduction` reward
-track is not complete. The `habbo-reward-tracks` pack brings Habbo's Introduction track as Habbo
-sent it to a new account: its 30 tasks, its points and premium, and its 49 prizes
-([Reward tracks](reward-tracks.md#tracks-in-a-pack)).
+track is not complete. The hotel starts with Habbo's Introduction track as Habbo sent it (30
+tasks, its points and premium, and all 49 prizes), and every task type in it is counted
+([Reward tracks](reward-tracks.md)).
 
 ### New user gifts
 
@@ -151,9 +151,14 @@ Login's `AuthenticationOK` carries a list of *suggested login actions*. The Flas
 Habbo sent `[5, 6, 0, 1]`; 5 and 6 are not read by this flow and Turbo does not send them.
 
 A player created while the switch is on gets both steps (`players.onboarding_name_pending`,
-`players.onboarding_room_pending`, migration `AddPlayerOnboardingSteps`). Each step stays until the
-player finishes it, so a player who closes the client mid-flow sees it again at their next login.
-Players created while the switch was off never see it.
+`players.onboarding_room_pending`, migration `AddPlayerOnboardingSteps`), except that one who typed
+their own name as they were made gets the starter room alone: a player who signed up on
+[the public site](public-site.md), or another avatar of an account. The client draws the look editor
+only with the name box, so they start in the look for the gender they picked and change it in the
+avatar editor.
+
+Each step stays until the player finishes it, so a player who closes the client mid-flow sees it
+again at their next login. Players created while the switch was off never see it.
 
 ## Look and name
 
@@ -166,11 +171,12 @@ any look is). The name box asks `CheckUserName` as the player types and `ChangeU
 | `0` | Free (and, for us, the player's own name) |
 | `2` / `3` | Too short / too long |
 | `4` | Taken, with free suggestions made from it (`HutchCyclone`, `PurpleBill`); also a name the rules, the blocked names or the word filter refuse |
-| `6` | The player has already chosen their name |
+| `6` | The player has already chosen their name, and has nothing else to take one for |
 
-Turbo's sign-up already asks for a name, so a player may keep it: checking their own name answers
-`0`. The name can be changed once, during the flow; afterwards every free name answers `6`, as on
-Habbo.
+A player made by staff or a plugin already has a name and may keep it: checking their own name
+answers `0`. The name can be changed once, during the flow; afterwards every free name answers `6`,
+as on Habbo, unless the player may buy a [name change](client-features.md#paid_name_change) or make
+[another avatar](client-features.md#avatar_management), whose windows ask with the same check.
 
 ## Starter room
 

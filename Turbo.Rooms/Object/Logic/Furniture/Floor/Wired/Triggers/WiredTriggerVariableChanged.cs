@@ -183,21 +183,6 @@ public class WiredTriggerVariableChanged(
         return (kinds & kind) != 0;
     }
 
-    public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct)
-    {
-        if (ctx.Event is not WiredVariableChangedEvent change)
-            return Task.FromResult(false);
-
-        switch (change.TargetType)
-        {
-            case WiredVariableTargetType.Furni:
-                ctx.Selected.SelectedFurniIds.Add(change.TargetId);
-                break;
-            case WiredVariableTargetType.User:
-                ctx.Selected.SelectedAvatarIds.Add(change.TargetId);
-                break;
-        }
-
-        return Task.FromResult(true);
-    }
+    public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
+        Task.FromResult(ctx.Event is WiredVariableChangedEvent);
 }

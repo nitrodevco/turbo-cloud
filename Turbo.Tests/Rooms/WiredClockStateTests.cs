@@ -114,7 +114,7 @@ public sealed class WiredClockStateTests
         game.ClockState.Should().Be(WiredClockState.Running);
 
         banzai.ClockState.Should().Be(WiredClockState.Running);
-        Read(pulses, BANZAI).Should().Be(58, "30 s, one second gone, in half seconds");
+        Read(pulses, BANZAI).Should().Be(59, "30 s, one beat gone, in half seconds");
         Holds(aware, BANZAI).Should().BeTrue();
 
         // The game counter started last, so the game is its own: the timer's hold is the

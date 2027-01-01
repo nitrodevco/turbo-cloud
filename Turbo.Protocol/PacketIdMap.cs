@@ -38,7 +38,7 @@ internal sealed class PacketIdMap
 
     /// <summary>
     /// The ids a stock client is built with (<c>default-manifest.json</c>, the file the client
-    /// ships): what a hotel speaks until its ids are rotated.
+    /// ships): what a hotel speaks until its ids are shuffled.
     /// </summary>
     public static PacketIdMap Default { get; } = Reconcile(null, DateTimeOffset.UnixEpoch);
 
@@ -83,7 +83,7 @@ internal sealed class PacketIdMap
                 );
     }
 
-    // TURBO-<stamp>-<hash>, or the TURBO-<hash> a hotel that rotated before the stamp holds.
+    // TURBO-<stamp>-<hash>, or the TURBO-<hash> a hotel that shuffled before the stamp holds.
     private static bool IsRevisionOf(string revision, string hash) =>
         revision.StartsWith(REVISION_PREFIX, StringComparison.Ordinal)
         && (
@@ -119,7 +119,7 @@ internal sealed class PacketIdMap
     /// each: a packet the server no longer knows loses its entry, and one <paramref name="stored"/>
     /// lacks gets a header nothing in its direction has. While the stored ids are still the
     /// default manifest's, that header is the default manifest's too; once they have been
-    /// rotated, or for a packet the default manifest lacks, it is drawn at random. Nothing stored
+    /// shuffled, or for a packet the default manifest lacks, it is drawn at random. Nothing stored
     /// gives the default manifest's ids. Ids that come out as <paramref name="stored"/> had them
     /// keep its revision; changed ones are named anew, as of <paramref name="now"/>.
     /// </summary>
@@ -149,14 +149,14 @@ internal sealed class PacketIdMap
     /// A map with a new random header for every packet the server knows but the pinned ones,
     /// which keep the default manifest's, named as of <paramref name="now"/>.
     /// </summary>
-    public static PacketIdMap Rotated(DateTimeOffset now) =>
+    public static PacketIdMap Shuffled(DateTimeOffset now) =>
         new(
-            Rotated(
+            Shuffled(
                 PacketNames.Incoming,
                 PacketNames.PINNED_INCOMING,
                 ServerNames(DEFAULT_MANIFEST.Outgoing, PacketNames.FromClientOutgoing)
             ),
-            Rotated(
+            Shuffled(
                 PacketNames.Outgoing,
                 PacketNames.PINNED_OUTGOING,
                 ServerNames(DEFAULT_MANIFEST.Incoming, PacketNames.FromClientIncoming)
@@ -165,7 +165,7 @@ internal sealed class PacketIdMap
             now
         );
 
-    private static Dictionary<string, int> Rotated(
+    private static Dictionary<string, int> Shuffled(
         FrozenSet<string> known,
         string pinned,
         Dictionary<string, int> defaults

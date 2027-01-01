@@ -100,7 +100,7 @@ public sealed class GroupCreateClubRequiredTests
     public async Task The_room_they_stand_in_hears_they_are_in_the_group_they_created()
     {
         _fakes.Handlers["HasActiveAsync"] = _ => Task.FromResult(true);
-        _fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        _fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
         _fakes.Handlers["GetActiveRoomAsync"] = _ =>
             Task.FromResult(
                 new RoomPointerSnapshot { RoomId = ROOM, ActiveSinceUtc = DateTime.UtcNow }

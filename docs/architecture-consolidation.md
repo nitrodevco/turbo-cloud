@@ -13,9 +13,9 @@ settles findings 1, 2, 4, 5 and 6. Finding 3 is open, and with it steps 7 and 8.
 
 ## Current dependency map
 
-[architecture-projects.json](architecture-projects.json) inventories all 34 root-level
-.NET projects and their 171 declared direct project references at the audited commit.
-Regenerate it with `python scripts/architecture.py map`. Conditional references are included
+[architecture-projects.json](architecture-projects.json) inventories the 36 root-level
+.NET projects and their 174 declared direct project references (regenerated 2026-12-26 with
+`python scripts/architecture.py map`). Conditional references are included
 regardless of build condition. This is a source inventory, not an evaluated MSBuild graph;
 it excludes package dependencies, runtime DI edges and the separate admin frontend.
 
@@ -28,13 +28,16 @@ flowchart TD
   Main --> Plugins[Turbo.Plugins]
   Main --> Handlers[Turbo.PacketHandlers]
   Gamedata --> Assets[Turbo.Assets]
+  Gamedata --> Habbo[Turbo.Habbo]
+  Habbo --> Assets
+  Habbo --> Primitives[Turbo.Primitives]
   Gamedata --> Database[Turbo.Database]
   Gamedata --> Contracts[Turbo.Contracts]
   Admin --> Contracts
   Admin --> Database
   Plugins --> Contracts
   Handlers --> Database
-  Contracts --> Primitives[Turbo.Primitives]
+  Contracts --> Primitives
 ```
 
 Arrows are compile-time references, not permission to query another domain's tables.
@@ -118,7 +121,9 @@ callers and behavior checks required. Moving the same coupling into more files i
 Run `python scripts/architecture.py check`. CI runs it alongside script tests.
 `scripts/architecture_policy.json` contains the current rules with an empty baseline. Reintroducing
 the handler/database reference fails, as do new direct references from the contract projects to
-implementation projects. Any future exception must be explicitly reviewed; removing an excepted
+implementation projects and the 15 references removed on 2026-12-26 because their project used
+nothing of them (`unused-reference`). Those 15 are not boundaries: when code comes to need one,
+remove its entry in the same change. Any future exception must be explicitly reviewed; removing an excepted
 edge without removing its exception also fails so the baseline cannot silently preserve resolved debt.
 
 This initial check examines declared direct `ProjectReference` items only. It is not a C# symbol

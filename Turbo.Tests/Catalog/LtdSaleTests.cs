@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Orleans;
@@ -15,12 +16,15 @@ using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Events;
 using Turbo.Primitives.Catalog.Grains;
 using Turbo.Primitives.Catalog.Snapshots;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Collectibles;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
+using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Policies;
 using Turbo.Primitives.Rooms.Enums;
@@ -44,7 +48,6 @@ public sealed class LtdSaleTests : IDisposable
     private readonly CatalogFixture _catalog = new();
     private readonly TestEventBus _bus = new();
     private readonly ConcurrentQueue<(object? Player, IComposer Composer)> _sent = new();
-    private readonly ConcurrentQueue<int> _serials = new();
     private Func<object?, CancellationToken, Task>? _timer;
     private CancellationTokenSource? _timerToken;
     private object? _timerState;
@@ -67,8 +70,41 @@ public sealed class LtdSaleTests : IDisposable
         Results()
             .Should()
             .BeEquivalentTo([(7, LtdRaffleResultType.Won), (8, LtdRaffleResultType.Won)]);
-        _serials.Should().OnlyHaveUniqueItems().And.HaveCount(2);
+        Serials().Should().OnlyHaveUniqueItems().And.HaveCount(2);
         Remaining().Should().Be(SIZE - 2);
+    }
+
+    [Fact]
+    public async Task AWinner_PaysForTheirCopy_AndOneWhoIsShortByThenGetsNone()
+    {
+        var (grain, _) = await SeriesAsync(raffled: false);
+        var paying = await TestWallet.CreateAsync(_catalog.Fakes, _catalog.Db, 7, 100, 0, Ct);
+        var spending = await TestWallet.CreateAsync(_catalog.Fakes, _catalog.Db, 8, 5, 0, Ct);
+
+        (await grain.EnterRaffleAsync(7, Ct)).Success.Should().BeTrue();
+        (await grain.EnterRaffleAsync(8, Ct)).Success.Should().BeTrue();
+
+        // Spent while the raffle gathered.
+        (
+            await _catalog
+                .Fakes.Create<IGrainFactory>()
+                .GetPlayerWalletGrain(8)
+                .TryDebitAsync(
+                    [new() { CurrencyKind = CurrencyKind.Credits, Amount = 1 }],
+                    TestCustody.Cause(),
+                    Ct
+                )
+        )
+            .Succeeded.Should()
+            .BeTrue();
+
+        await _timer!(_timerState, _timerToken!.Token);
+
+        Results().Should().ContainSingle(x => x.Result == LtdRaffleResultType.Won);
+        Serials().Should().ContainSingle();
+        Remaining().Should().Be(SIZE - 1);
+        (paying.Credits, spending.Credits).Should().Be((95, 4));
+        paying.OpenCharges().Should().BeEmpty();
     }
 
     [Fact]
@@ -98,8 +134,8 @@ public sealed class LtdSaleTests : IDisposable
         Results()
             .Should()
             .BeEquivalentTo([(7, LtdRaffleResultType.Lost), (8, LtdRaffleResultType.Lost)]);
-        _serials.Should().BeEmpty();
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+        Serials().Should().BeEmpty();
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty();
     }
 
     // HC Payday counted no limited edition a member bought (user report 2026-10-26): the sale
@@ -137,8 +173,8 @@ public sealed class LtdSaleTests : IDisposable
 
         entry.Error.Should().Be(LtdRaffleEntryErrorType.Refused);
         entry.Refusal.Should().Be("Limited LimitedEdition");
-        _catalog.Fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
-        _serials.Should().BeEmpty();
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty();
+        Serials().Should().BeEmpty();
         Remaining().Should().Be(SIZE);
     }
 
@@ -163,7 +199,7 @@ public sealed class LtdSaleTests : IDisposable
         for (var player = 7; player < 7 + SIZE; player++)
             (await grain.EnterRaffleAsync(player, Ct)).Success.Should().BeTrue();
 
-        _serials.Should().BeEquivalentTo(Enumerable.Range(1, SIZE));
+        Serials().Should().BeEquivalentTo(Enumerable.Range(1, SIZE));
         Remaining().Should().Be(0);
 
         var late = await grain.EnterRaffleAsync(20, Ct);
@@ -308,13 +344,7 @@ public sealed class LtdSaleTests : IDisposable
         };
         fakes.Handlers["GetAmountForCurrencyAsync"] = _ => Task.FromResult(1000);
         fakes.Handlers["GetActivityPointsAsync"] = _ => Task.FromResult(new Dictionary<int, int>());
-        fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
-        fakes.Handlers["GrantLtdFurnitureAsync"] = call =>
-        {
-            _serials.Enqueue((int)call.Args[1]!);
-
-            return Task.FromResult(ImmutableArray<FurnitureItemSnapshot>.Empty);
-        };
+        fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
         fakes.Handlers["SendComposerAsync"] = call =>
         {
             _sent.Enqueue((call.Key, (IComposer)call.Args[0]!));
@@ -401,6 +431,28 @@ public sealed class LtdSaleTests : IDisposable
 
     private List<TimeSpan> Pins() =>
         [.. _catalog.Fakes.Log.Of("DelayDeactivation").Select(call => (TimeSpan)call.Args[1]!)];
+
+    /// <summary>The serial on every item made, read as a client is sent it.</summary>
+    private List<int> Serials()
+    {
+        using var db = _catalog.Db.CreateDbContext();
+
+        return
+        [
+            .. db
+                .Furnitures.AsNoTracking()
+                .OrderBy(x => x.Id)
+                .Select(x => x.ExtraData)
+                .AsEnumerable()
+                .Select(x =>
+                    JsonDocument
+                        .Parse(x!)
+                        .RootElement.GetProperty(ExtraDataSectionType.STUFF)
+                        .GetProperty("UniqueNumber")
+                        .GetInt32()
+                ),
+        ];
+    }
 
     private int Remaining()
     {

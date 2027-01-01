@@ -53,8 +53,8 @@ public abstract class FurnitureWiredVariableFxLogic(
     private const int PARAM_COLOR = 7;
     private const int PARAM_WIDTH = 8;
     private const int PARAM_RENDERER = 9;
-    private const int PARAM_DEFAULT_MIN = 10;
-    private const int PARAM_DEFAULT_MAX = 12;
+    protected const int PARAM_DEFAULT_MIN = 10;
+    protected const int PARAM_DEFAULT_MAX = 12;
     private const int PARAM_OVERRIDE_MIN_ENABLED = 14;
     private const int PARAM_OVERRIDE_MAX_ENABLED = 15;
     private const int PARAM_OVERRIDE_MIN_TARGET = 16;
@@ -96,11 +96,11 @@ public abstract class FurnitureWiredVariableFxLogic(
     protected virtual bool UsesValueRange => true;
 
     /// <summary>
-    /// A range whose maximum is not above its minimum is saved with the maximum one above the
-    /// minimum, without an error: Habbo stored min 50 / max 10 as 50 / 51 and min 150 / max 10 as
-    /// 150 / 151 (official client capture 2026-10-14, NOTES-iv-save-errors). Each end is a long
-    /// sent as two ints, the high word then the low (params 10-11 and 12-13), and compared whole,
-    /// as <see cref="FurnitureWiredLogic.GetLongParam"/> reads it.
+    /// Stores the box as Habbo does, which refuses none of these (official client capture
+    /// 2026-12-25, qlab-ctx63 to ctx65): an unknown style is the first one; a colour, width or
+    /// renderer the style does not offer is its own; the holder an override is read on is the fx's
+    /// own kind or the room; an override without a variable is off (the variable of one that is off
+    /// stays); the audience's value is kept only where one is asked for.
     /// </summary>
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
@@ -108,27 +108,82 @@ public abstract class FurnitureWiredVariableFxLogic(
         CancellationToken ct
     )
     {
-        if (UsesValueRange && update.IntParams.Count > PARAM_DEFAULT_MAX + 1)
+        if (update.IntParams.Count > PARAM_SEGMENTS)
         {
-            var min = ToLong(
-                update.IntParams[PARAM_DEFAULT_MIN],
-                update.IntParams[PARAM_DEFAULT_MIN + 1]
+            List<int> ints = [.. update.IntParams];
+
+            StoreLook(ints);
+            StoreRange(ints);
+            StoreOverride(
+                ints,
+                PARAM_OVERRIDE_MIN_ENABLED,
+                PARAM_OVERRIDE_MIN_TARGET,
+                update.VariableIds,
+                SLOT_OVERRIDE_MIN
+            );
+            StoreOverride(
+                ints,
+                PARAM_OVERRIDE_MAX_ENABLED,
+                PARAM_OVERRIDE_MAX_TARGET,
+                update.VariableIds,
+                SLOT_OVERRIDE_MAX
             );
 
-            if (
-                ToLong(update.IntParams[PARAM_DEFAULT_MAX], update.IntParams[PARAM_DEFAULT_MAX + 1])
-                <= min
-            )
-            {
-                var max = unchecked(min + 1);
-                List<int> intParams = [.. update.IntParams];
-                intParams[PARAM_DEFAULT_MAX] = (int)(max >> 32);
-                intParams[PARAM_DEFAULT_MAX + 1] = unchecked((int)max);
-                update = update with { IntParams = intParams };
-            }
+            if (ints[PARAM_VISIBILITY] != (int)VariableFxVisibilityType.HasVariableWithValue)
+                ints[PARAM_AUDIENCE_VALUE] = ints[PARAM_AUDIENCE_VALUE + 1] = 0;
+
+            update = update with { IntParams = ints };
         }
 
         return base.ApplyWiredUpdateAsync(ctx, update, ct);
+    }
+
+    private void StoreLook(List<int> ints)
+    {
+        var style = VariableFxStyles.Get(Category, ints[PARAM_STYLE]);
+
+        ints[PARAM_STYLE] = style.StyleId;
+        ints[PARAM_COLOR] = style.ResolveColor(ints[PARAM_COLOR]);
+        ints[PARAM_WIDTH] = style.ResolveWidth(ints[PARAM_WIDTH]);
+        ints[PARAM_RENDERER] = style.ResolveRenderer(ints[PARAM_RENDERER]);
+    }
+
+    /// <summary>
+    /// A range whose maximum is not above its minimum is saved with the maximum one above the
+    /// minimum, without an error: Habbo stored min 50 / max 10 as 50 / 51 and min 150 / max 10 as
+    /// 150 / 151 (official client capture 2026-10-14, NOTES-iv-save-errors). Each end is a long
+    /// sent as two ints, the high word then the low (params 10-11 and 12-13), and compared whole,
+    /// as <see cref="FurnitureWiredLogic.GetLongParam"/> reads it.
+    /// </summary>
+    protected virtual void StoreRange(List<int> ints)
+    {
+        if (!UsesValueRange)
+            return;
+
+        var min = ToLong(ints[PARAM_DEFAULT_MIN], ints[PARAM_DEFAULT_MIN + 1]);
+
+        if (ToLong(ints[PARAM_DEFAULT_MAX], ints[PARAM_DEFAULT_MAX + 1]) > min)
+            return;
+
+        var max = unchecked(min + 1);
+
+        ints[PARAM_DEFAULT_MAX] = (int)(max >> 32);
+        ints[PARAM_DEFAULT_MAX + 1] = unchecked((int)max);
+    }
+
+    private static void StoreOverride(
+        List<int> ints,
+        int enabledParam,
+        int targetParam,
+        List<string> variableIds,
+        int slot
+    )
+    {
+        if (ints[targetParam] != (int)WiredVariableTargetType.Global)
+            ints[targetParam] = ints[PARAM_SOURCE];
+
+        if (slot >= variableIds.Count || IsEmptyVariableSlot(variableIds[slot]))
+            ints[enabledParam] = 0;
     }
 
     /// <summary>The rules of the int params a category adds after the shared ones.</summary>
@@ -152,18 +207,11 @@ public abstract class FurnitureWiredVariableFxLogic(
                 SHOW_DURATION_MAX_MS,
                 SHOW_DURATION_DEFAULT_MS
             ),
-            new WiredRangeParamRule(0, VariableFxStyles.STYLE_MAX, 0),
-            new WiredRangeParamRule(
-                VariableFxStyles.COLOR_NOT_APPLICABLE,
-                VariableFxStyles.COLOR_MAX,
-                VariableFxStyles.COLOR_NOT_APPLICABLE
-            ),
-            new WiredRangeParamRule(
-                VariableFxStyles.WIDTH_NOT_APPLICABLE,
-                VariableFxStyles.WIDTH_MAX,
-                VariableFxStyles.WIDTH_NOT_APPLICABLE
-            ),
-            new WiredRangeParamRule(-1, VariableFxStyles.RENDERER_MAX, -1),
+            // The look: StoreLook puts what the style does not offer right.
+            WiredRules.AnyInt(),
+            WiredRules.AnyInt(VariableFxStyles.COLOR_NOT_APPLICABLE),
+            WiredRules.AnyInt(VariableFxStyles.WIDTH_NOT_APPLICABLE),
+            WiredRules.AnyInt(-1),
             // Default min and max, each a long: the sign word, then the value.
             WiredRules.AnyInt(),
             WiredRules.AnyInt(),

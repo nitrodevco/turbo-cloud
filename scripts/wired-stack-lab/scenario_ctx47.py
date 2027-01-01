@@ -1,0 +1,35 @@
+"""Whom the Banzai sphere shows: teams that lead by wired points and by locked tiles, ties, a hold, a stop and time running out."""
+from lab import *
+W = "UpdateAction"
+place += [["AP", "bb_apparatus", 19, 4], ["BC", "bb_counter", 21, 4], ["P1", "bb_patch1", 16, 4], ["P2", "bb_patch1", 17, 4], ["P3", "bb_patch1", 18, 5], ["SR", "bb_score_r", 25, 4], ["SB", "bb_score_b", 25, 6]]
+place += [[k, "lamp_armas", 12 + n, 11] for n, k in enumerate("AGIRBN")]
+def stack(x, *boxes):
+    for k, c in boxes: place.append([k, c, x, 13])
+stack(12, ["TA", "wf_trg_click_furni"], ["EA", "wf_act_join_team"])
+stack(14, ["TG", "wf_trg_click_furni"], ["EG", "wf_act_control_clock"])
+stack(16, ["TI", "wf_trg_click_furni"], ["EI", "wf_act_adjust_clock"])
+stack(18, ["TR", "wf_trg_click_furni"], ["ER", "wf_act_give_score_tm"])
+stack(20, ["TB", "wf_trg_click_furni"], ["EB", "wf_act_give_score_tm"])
+stack(22, ["TN", "wf_trg_click_furni"], ["EN", "wf_act_give_score_tm"])
+for k in "AGIRBN": trg("T" + k, k)
+def clock(n): save(W, "EG", [n], stuff=["BC"], d=[0], fs=[100])
+save(W, "EA", [1, 1], d=[0], us=[0]); save(W, "EI", [2, 0, 0, 2], stuff=["BC"], d=[0], fs=[100])
+save(W, "ER", [5, 0, 1], d=[0]); save(W, "EB", [5, 0, 3], d=[0]); save(W, "EN", [10, 0, 2], d=[0]); clock(0)
+walk(15, 4, 5000); click("A")
+note("r1 started"); click("G", 1200); clock(3)
+note("r2 red 5"); click("R", 1000)
+note("r3 blue 5, a tie"); click("B", 1000)
+note("r4 blue 10"); click("B", 1000)
+note("r5 green 10, a tie"); click("N", 1000)
+note("r6 held"); click("G", 1000); clock(4)
+note("r6 goes on"); click("G", 1200)
+note("r7 red 10"); click("R", 1000)
+note("r8 red 15"); click("R", 1000); clock(1)
+note("r9 stopped by wired"); click("G", 2500); clock(0)
+note("s1 started again"); click("G", 1200)
+note("s2 red locks a tile")
+for _ in range(3): walk(16, 4, 1100); walk(15, 4, 1100)
+note("s3 blue 5"); click("B", 1000)
+note("s4 time runs out"); click("I", 5000); clock(2)
+note("s5 the counter is reset after it"); click("G", 1500)
+write("ctx47", ["@team.color", "@teams.red.score"])

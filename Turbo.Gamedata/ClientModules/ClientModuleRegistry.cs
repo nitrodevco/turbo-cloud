@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Plugins;
 using Turbo.Primitives.ClientModules;
+using Turbo.Primitives.Gamedata;
 
 namespace Turbo.Gamedata.ClientModules;
 
@@ -260,13 +261,8 @@ internal sealed class ClientModuleRegistry(
             ? $"{FilesAddressOf(key)}{PluginFileAddresses.PATCHES}/{HashOf(file)[..VERSION_LENGTH]}"
             : null;
 
-    public string FilesAddressOf(string key) => $"{Host}{PluginFileAddresses.FilesOf(key)}";
-
-    /// <summary><see cref="GamedataConfig.PublicUrl"/> without its last <c>/</c>; empty when the hotel set none.</summary>
-    private string Host =>
-        string.IsNullOrWhiteSpace(config.CurrentValue.PublicUrl)
-            ? string.Empty
-            : config.CurrentValue.PublicUrl.TrimEnd('/');
+    public string FilesAddressOf(string key) =>
+        PluginFileAddresses.FilesOf(key, GamedataFiles.RootOf(config.CurrentValue.PublicUrl));
 
     private string Address(string key, string path, string hash)
     {

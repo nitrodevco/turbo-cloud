@@ -16,6 +16,8 @@ using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo;
+using Turbo.Habbo.Files;
 using Turbo.Plugins;
 using Turbo.Plugins.Configuration;
 using Turbo.Plugins.Data;

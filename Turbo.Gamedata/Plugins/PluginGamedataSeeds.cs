@@ -15,6 +15,7 @@ using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.ClientModules;
 using Turbo.Gamedata.Texts;
 using Turbo.Gamedata.Variables;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;

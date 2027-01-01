@@ -13,6 +13,8 @@ using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Gamedata.History;
+using Turbo.Habbo.Files;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
@@ -400,7 +402,7 @@ public sealed class GamedataFigureTests : IDisposable
         // colours of its own, which the hotel's figure data is laid over.
         await _folder.Store.WriteAsync(
             AssetBundleKind.Template,
-            ClientBundleBuilder.AVATAR_LIBRARY,
+            ClientLibraries.AVATAR,
             NitroBundle
                 .Create(
                     new Dictionary<string, byte[]>
@@ -425,6 +427,32 @@ public sealed class GamedataFigureTests : IDisposable
 
         await _figures.ImportAsync(second, STAFF, Ct);
         (await DataAsync(FigureRecordKind.Set, "1002")).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task a_review_says_nothing_of_a_record_that_is_as_habbos_or_was_when_the_hotel_removed_it()
+    {
+        await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
+        await _figures.DeleteAsync(FigureRecordKind.Set, "211", STAFF, Ct);
+        await _figures.DeleteAsync(FigureRecordKind.Set, "212", STAFF, Ct);
+
+        // Habbo changes one of the two the hotel removed, and nothing else.
+        var next = Version(
+            2,
+            FILE.Replace(
+                """<set id="212" gender="U" club="0" """,
+                """<set id="212" gender="U" club="2" """
+            )
+        );
+        var preview = await _figures.PreviewImportAsync(next, Ct);
+
+        preview!.Added.Should().Be(0);
+        preview.Updated.Should().Be(0);
+        preview
+            .Items.Select(x => (x.Key, x.Action))
+            .Should()
+            .Equal(("212", FurnitureImportAction.Keep));
+        preview.Items[0].Fields.Should().Contain(x => x.Field == "club" && x.Kept);
     }
 
     [Fact]
@@ -480,7 +508,7 @@ public sealed class GamedataFigureTests : IDisposable
         await _figures.SaveAsync(FigureRecordKind.Color, color.ToJsonString(), STAFF, Ct);
         (await _figures.DeleteAsync(FigureRecordKind.SetType, "ha", STAFF, Ct)).Should().BeTrue();
 
-        foreach (var set in (await _history.ListAsync(0, Ct)).Take(2))
+        foreach (var set in (await _history.PageAsync(0, [], Ct)).Sets.Take(2))
             await _history.RollbackAsync(set.Id, STAFF, Ct);
 
         FigureRecords.Parse((await DataAsync(FigureRecordKind.Color, "3/11"))!)[FigureRecords.CLUB]!
@@ -555,7 +583,10 @@ public sealed class GamedataFigureTests : IDisposable
         );
 
         changed.Should().Be(4);
-        (await _history.ListAsync(0, Ct)).First().Summary.Should().Be("Reordered palette 1");
+        (await _history.PageAsync(0, [], Ct))
+            .Sets.First()
+            .Summary.Should()
+            .Be("Reordered palette 1");
         (await _figures.GetPalettesAsync(Ct))
             .Palettes[0]
             .Colors.Select(x => x.Key)

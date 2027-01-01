@@ -43,6 +43,10 @@ public sealed class RoomVariableLeaderboardSystem(RoomGrain roomGrain)
     : RoomGrainComponent(roomGrain),
         IRoomEventListener
 {
+    /// <summary>
+    /// Habbo's own number, no setting: the client's texts name it ("A room can contain at most 4
+    /// published variable leaderboards.", <c>wiredfurni.error.variable_leaderboard.room_limit</c>).
+    /// </summary>
     public const int MAX_OVERLAYS = 4;
     public const int CHUNK_SIZE = 50;
 

@@ -13,9 +13,9 @@ using Microsoft.Extensions.Logging;
 using Orleans;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Plugins;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Players.Accounts;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Rooms.Copies;
@@ -37,9 +37,9 @@ namespace Turbo.Rooms.Copies;
 /// </summary>
 internal sealed class RoomContentSection(
     IRoomCopyService copies,
-    IOwnerBootstrap owners,
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IGrainFactory grainFactory,
+    TimeProvider time,
     ILogger<RoomContentSection> logger
 ) : IContentSection
 {
@@ -54,8 +54,7 @@ internal sealed class RoomContentSection(
     private const string BUILT_ONCE = "A room is built once.";
     private const string STAYS = "A room stays with its owner.";
     private const string STOPPED = "The install was stopped before the room was built.";
-    private const string NO_OWNER =
-        "The hotel's owner has not signed up, so say whose rooms these become.";
+    private const string NO_OWNER = "The hotel has no owner yet, so say whose rooms these become.";
 
     /// <summary>
     /// How a copy is read: a list or a text the file has as <c>null</c> where the record says there
@@ -370,7 +369,7 @@ internal sealed class RoomContentSection(
     )
     {
         if (options.RoomOwner?.Trim() is not { Length: > 0 } name)
-            return await owners.FindOwnerAsync(ct).ConfigureAwait(false) is { } owner
+            return await FirstOwnerAsync(ct).ConfigureAwait(false) is { } owner
                 ? (owner, null)
                 : (null, NO_OWNER);
 
@@ -382,6 +381,24 @@ internal sealed class RoomContentSection(
                 is { } named
             ? (named, null)
             : (null, $"There is no player called {name}.");
+    }
+
+    /// <summary>The hotel's owner, the one made first where it has several.</summary>
+    private async Task<PlayerId?> FirstOwnerAsync(CancellationToken ct)
+    {
+        var now = time.GetUtcNow().UtcDateTime;
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = dbCtx.ConfigureAwait(false);
+
+        var owner = await dbCtx
+            .PlayerPermissionNodes.AsNoTracking()
+            .OfOwners(now)
+            .OrderBy(x => x.Id)
+            .Select(x => (int?)x.PlayerEntityId)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        return owner is { } id ? PlayerId.Parse(id) : null;
     }
 
     /// <summary>The navigator's room categories by name, whatever its case.</summary>

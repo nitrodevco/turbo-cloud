@@ -555,6 +555,96 @@ public sealed class WiredVariableLeaderboardTests
         result.ErrorKey.Should().Be(WiredSaveErrors.VARIABLE_LEADERBOARD_INVALID_CONFIGURATION);
     }
 
+    /// <summary>
+    /// What a setting that is off leaves unused is emptied, and the variable ids are kept
+    /// (official client capture 2026-12-25, qlab-ctx63 and ctx64). Ours stored all as sent.
+    /// </summary>
+    [Fact]
+    public async Task A_setting_that_is_off_leaves_nothing_behind()
+    {
+        var variable = await BuildStackAsync("hp");
+        string[] ids =
+        [
+            variable.GetVarSnapshot().VariableId.ToString(),
+            .. Enumerable.Repeat("0", 11),
+        ];
+
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                LEADERBOARD,
+                // Two columns of four, the filter off with a comparison left in it.
+                intParams: [0, 2, 0, 1, 1, 1, 0, 3, 0, 0, 3, 4, -5, 2, 3, 0, 2, 2, 1],
+                stringParam: "Lab\t\tUsername\tValue\tThird\tFourth\t42" + new string('\t', 10),
+                variableIds: ids
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        var saved = (
+            (WiredAddonVariableLeaderboard)
+                _room.Harness.State.ItemsById[(RoomObjectId)LEADERBOARD].Logic
+        ).GetSnapshot();
+
+        saved.IntParams.Should().Equal(0, 2, 0, 1, -1, -1, 0, 0, 0, 0, 3, 4, -5, 2, 3, 0, 0, 0, 1);
+        saved.StringParam.Should().Be("Lab\t\tUsername\tValue" + new string('\t', 13));
+        saved.VariableIds.First().ToString().Should().Be(ids[0]);
+    }
+
+    /// <summary>
+    /// Habbo refused a filter by a variable kept only while the user is in the room, with the
+    /// invalid configuration text (official client capture 2026-12-25, qlab-ctx65 and ctx66).
+    /// Ours saved it.
+    /// </summary>
+    [Theory]
+    [InlineData(WiredAvailabilityType.UserActive, false)]
+    [InlineData(WiredAvailabilityType.Persistent, true)]
+    public async Task Only_a_permanent_user_variable_filters_a_leaderboard(
+        WiredAvailabilityType availability,
+        bool accepted
+    )
+    {
+        const int OTHER = 12;
+        await BuildStackAsync("hp");
+        var other = _room.AddBox<WiredVariableUser>(OTHER, 5, 5, "wf_var_user");
+        (
+            await _room.SaveAsync<UpdateVariableMessage>(
+                OTHER,
+                intParams: [(int)availability, 1],
+                stringParam: "other"
+            )
+        )
+            .Should()
+            .BeTrue();
+        await other.LoadWiredAsync(Ct);
+        await Wired.OnRoomEventAsync(
+            new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = ActionContext.CreateForSystem(1),
+                StackIds = [_room.Map.ToIdx(5, 5)],
+            },
+            Ct
+        );
+        await Wired.ProcessWiredAsync(12_000, dormant: false, Ct);
+
+        var result = await _room.SaveWithResultAsync<UpdateAddonMessage>(
+            LEADERBOARD,
+            intParams: OFFICIAL_FILTER,
+            stringParam: "Lab\t\tUsername\tValue\t\t\t0" + new string('\t', 10),
+            variableIds:
+            [
+                other.GetVarSnapshot().VariableId.ToString(),
+                .. Enumerable.Repeat("0", 11),
+            ]
+        );
+
+        result.IsSaved.Should().Be(accepted);
+
+        if (!accepted)
+            result.ErrorKey.Should().Be(WiredSaveErrors.VARIABLE_LEADERBOARD_INVALID_CONFIGURATION);
+    }
+
     [Theory]
     [InlineData(WiredAvailabilityType.UserActive, false)]
     [InlineData(WiredAvailabilityType.Persistent, true)]

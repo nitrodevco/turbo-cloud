@@ -1,16 +1,28 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Turbo.Admin.Api.Contracts;
+using Turbo.Catalog.Providers;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata;
+using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
+using Turbo.Gamedata.Habbo;
+using Turbo.Habbo;
+using Turbo.Primitives.Catalog.Enums;
+using Turbo.Primitives.Catalog.Providers;
+using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
@@ -33,7 +45,8 @@ public sealed class FurnitureListTests : IDisposable
     private const int PAGE = 2;
     private const int SOFA = 900;
 
-    private readonly SqliteDb _db = new();
+    private readonly SentCommands _sent = new();
+    private readonly SqliteDb _db;
     private readonly Fakes _fakes = new();
     private readonly GamedataFurnitureService _furniture;
     private int _bundles;
@@ -42,6 +55,8 @@ public sealed class FurnitureListTests : IDisposable
 
     public FurnitureListTests()
     {
+        _db = new SqliteDb(_sent);
+
         _fakes.RegisterLogics([]);
         // The hotel has the example pack of furniture behaviours installed.
         _furniture = TestFurniLibrary.Create(
@@ -181,6 +196,28 @@ public sealed class FurnitureListTests : IDisposable
     }
 
     [Fact]
+    public async Task the_definition_the_editor_opens_carries_its_directions_and_every_other_field()
+    {
+        // The response left the directions out, so the editor showed every furni's as empty and
+        // flagged them all as differing from Habbo's.
+        var chair = Own(3, "chair_norja", "default_floor");
+        chair.Directions = [0, 2, 4, 6];
+        _db.Insert(chair);
+
+        var detail = await _furniture.GetDefinitionAsync(3, Ct);
+        var json = JsonSerializer
+            .SerializeToNode(FurnitureDefinitionResponse.From(detail!), JsonSerializerOptions.Web)!
+            .AsObject();
+
+        json["directions"]!.AsArray().Select(x => x!.GetValue<int>()).Should().Equal(0, 2, 4, 6);
+        typeof(Turbo.Primitives.Gamedata.Snapshots.FurnitureDefinitionDetail)
+            .GetProperties()
+            .Select(x => JsonNamingPolicy.CamelCase.ConvertName(x.Name))
+            .Should()
+            .BeSubsetOf(json.Select(x => x.Key));
+    }
+
+    [Fact]
     public async Task the_list_is_found_by_words_kind_id_and_tag_with_each_tag_counted()
     {
         await _furniture.ImportAsync(
@@ -224,6 +261,72 @@ public sealed class FurnitureListTests : IDisposable
         own.Total.Should().Be(1);
         own.Searched.Should().Be(4);
         own.TagCounts[FurnitureTag.NotSold].Should().Be(4);
+    }
+
+    // Opening the library after a restart parsed every one of Habbo's last values (10 MB) and read
+    // everything its asset files said, and none of it changed the list of a hotel that has Habbo's.
+    [Fact]
+    public async Task habbos_last_values_are_read_only_for_furniture_that_differs()
+    {
+        await _furniture.ImportAsync(
+            Release(1, Floor(30, "chair_norja", "Chair"), Floor(31, "lamp", "Lamp")),
+            [],
+            STAFF,
+            Ct
+        );
+
+        var ids = await IdsAsync();
+
+        // Another list than the one kept since: a row more.
+        _db.Insert(OwnSofa());
+        _sent.Clear();
+
+        (await TagsAsync()).Values.Should().NotContain(x => x.Contains(FurnitureTag.Edited));
+        _sent.Reading("habbo_furniture").Should().BeEmpty();
+        _sent
+            .Reading("habbo_furniture_assets")
+            .Should()
+            .NotContain(x => x.Contains("\"info\"", StringComparison.Ordinal));
+
+        await _furniture.UpdateDefinitionAsync(
+            ids["lamp"],
+            new JsonObject { ["name"] = "Our lamp" },
+            STAFF,
+            Ct
+        );
+
+        (await TagsAsync())["lamp"].Should().Contain(FurnitureTag.Edited);
+        _sent.Reading("habbo_furniture").Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task every_page_of_a_search_is_picked_by_its_ids_in_the_lists_order()
+    {
+        await _furniture.ImportAsync(
+            Release(
+                1,
+                [
+                    .. Enumerable
+                        .Range(0, 70)
+                        .Select(x => Floor(100 + x, $"chair_{x:D2}", "Chair")),
+                    Floor(31, "lamp", "Lamp"),
+                    Poster(),
+                ]
+            ),
+            [],
+            STAFF,
+            Ct
+        );
+        _db.Insert(OwnSofa());
+
+        var chairs = await _furniture.ListAsync("chair", null, null, 0, Ct);
+        var ids = await _furniture.ListIdsAsync("chair", null, null, Ct);
+
+        chairs.Items.Length.Should().BeLessThan(chairs.Total);
+        ids.Should().HaveCount(chairs.Total).And.OnlyHaveUniqueItems();
+        ids.Take(chairs.Items.Length).Should().Equal(chairs.Items.Select(x => x.Id));
+        (await _furniture.ListIdsAsync(null, null, FurnitureTag.HotelOwn, Ct)).Should().Equal(SOFA);
+        (await _furniture.ListIdsAsync(null, ProductType.Wall, null, Ct)).Should().ContainSingle();
     }
 
     // Live 2026-10-26: guild_forum and the gld_* furniture kept default_floor (made before

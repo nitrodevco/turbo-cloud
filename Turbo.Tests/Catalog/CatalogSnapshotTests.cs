@@ -161,7 +161,7 @@ public sealed class CatalogSnapshotTests : IDisposable
         var fakes = _catalog.Fakes;
 
         fakes.Handlers["GetCatalogSnapshot"] = _ => snapshot;
-        fakes.Handlers["TryDebitAsync"] = call =>
+        fakes.Handlers["ChargeAsync"] = call =>
         {
             _charged.AddRange((List<WalletDebitRequest>)call.Args[0]!);
 

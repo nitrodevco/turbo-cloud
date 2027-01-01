@@ -4,7 +4,11 @@ namespace Turbo.Logging;
 
 internal class TurboConsoleFormatterOptions : ConsoleFormatterOptions
 {
-    public const string SECTION_NAME = "Logging:TurboConsole";
+    /// <summary>
+    /// Where <c>AddConsoleFormatter</c> binds these from by itself. Named here for the admin
+    /// panel's Settings page, which lists the config classes that name their section.
+    /// </summary>
+    public const string SECTION_NAME = "Logging:Console:FormatterOptions";
 
     /// <summary>Render timestamps in UTC (default: false = local).</summary>
     public new bool UseUtcTimestamp { get; set; } = false;

@@ -11,6 +11,7 @@ using Turbo.Primitives.Rooms.Object.Furniture;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
 using Turbo.Primitives.Rooms.Wired;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 
@@ -40,7 +41,7 @@ public class WiredTriggerReceiveSignal(
 
     // Listens on antennas only (wiredfurni.error.require_antenna_furni; inferred from its wording).
     protected override string? RefusePickInSlot(int slot, IRoomItem? item) =>
-        IsAntenna(item) ? null : WiredSaveErrors.REQUIRE_ANTENNA_FURNI;
+        WiredConfig.TakesAsAntenna(item) ? null : WiredSaveErrors.REQUIRE_ANTENNA_FURNI;
 
     /// <summary>
     /// A box listening on its own picks turns other antennas' signals away here, before the

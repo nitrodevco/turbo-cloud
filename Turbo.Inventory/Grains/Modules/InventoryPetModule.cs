@@ -138,31 +138,38 @@ internal sealed class InventoryPetModule(
         ImmutableArray<int> customParts,
         MovementCause cause,
         CancellationToken ct
-    )
-    {
-        var config = Config;
-
-        return CreateAsync(
-            new PetEntity
-            {
-                PlayerEntityId = PlayerId.Value,
-                Name = name,
-                TypeId = typeId,
-                PaletteId = paletteId,
-                BreedId = breedId,
-                Color = color,
-                RarityLevel = rarityLevel,
-                CustomParts = customParts.IsDefaultOrEmpty
-                    ? null
-                    : PetFigure.SerializeCustomParts(customParts),
-                Energy = config.PetStartEnergy,
-                Nutrition = config.PetStartNutrition,
-                WateredAt = DateTime.UtcNow,
-            },
+    ) =>
+        CreateAsync(
+            NewRow(name, typeId, paletteId, breedId, color, rarityLevel, customParts),
             cause,
             ct
         );
-    }
+
+    private PetEntity NewRow(
+        string name,
+        int typeId,
+        int paletteId,
+        int breedId,
+        string color,
+        int rarityLevel,
+        ImmutableArray<int> customParts
+    ) =>
+        new()
+        {
+            PlayerEntityId = PlayerId.Value,
+            Name = name,
+            TypeId = typeId,
+            PaletteId = paletteId,
+            BreedId = breedId,
+            Color = color,
+            RarityLevel = rarityLevel,
+            CustomParts = customParts.IsDefaultOrEmpty
+                ? null
+                : PetFigure.SerializeCustomParts(customParts),
+            Energy = Config.PetStartEnergy,
+            Nutrition = Config.PetStartNutrition,
+            WateredAt = DateTime.UtcNow,
+        };
 
     /// <summary>
     /// Checks a pet product before anything is created. The product names its type through its
@@ -244,34 +251,53 @@ internal sealed class InventoryPetModule(
         );
     }
 
-    public async Task GrantProductAsync(
-        PetProductGrant grant,
+    /// <summary>
+    /// The rows of an offer's pets, in the caller's unit of work; null when they do not all fit.
+    /// Once committed, <see cref="ListBoughtAsync"/> lists each.
+    /// </summary>
+    public Task<IReadOnlyList<PetEntity>?> InsertBoughtAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyList<PetProductGrant> pets,
         MovementCause cause,
         CancellationToken ct
-    )
-    {
-        var pet = await CreateAsync(
+    ) => InsertAllAsync(dbCtx, [.. pets.Select(NewRow)], cause, ct);
+
+    private PetEntity NewRow(PetProductGrant grant) =>
+        NewRow(
             grant.Name,
             grant.TypeId,
             grant.PaletteId,
             grant.BreedId,
             grant.Color,
             grant.RarityLevel,
-            [],
-            cause,
-            ct
+            []
         );
 
-        if (pet is null)
-            throw new TurboException(TurboErrorCodeEnum.CatalogProductNotFound);
+    /// <summary>
+    /// Lists a bought pet and sends the "you bought a pet" notification. A pet is never wrapped as
+    /// a gift, so the buyer is always the one it was bought for.
+    /// </summary>
+    public async Task ListBoughtAsync(PetEntity row, CancellationToken ct)
+    {
+        var pet = await ListCreatedAsync(row, ct);
 
-        // The "you bought a pet" notification. A pet is never wrapped as a gift, so the buyer
-        // is always the one it was bought for.
-        await GrainFactory.SendComposerToPlayerAsync(
-            PlayerId,
-            new PetReceivedMessageComposer { BoughtAsGift = false, Pet = pet },
-            ct
-        );
+        try
+        {
+            await GrainFactory.SendComposerToPlayerAsync(
+                PlayerId,
+                new PetReceivedMessageComposer { BoughtAsGift = false, Pet = pet },
+                ct
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to tell player {PlayerId} they bought pet {PetId}",
+                PlayerId,
+                pet.Id
+            );
+        }
     }
 
     /// <summary>
@@ -359,7 +385,7 @@ internal sealed class InventoryPetModule(
     {
         await EnsureReadyAsync(ct);
 
-        if (!_section.ById.ContainsKey(petId))
+        if (!_section.ById.TryGetValue(petId, out var pet))
             return false;
 
         var price = Config.PetRetirementCreditsPrice;
@@ -369,35 +395,33 @@ internal sealed class InventoryPetModule(
                 : [];
         var cause = MovementCause.New(MovementCauses.PET_RETIRE, PlayerId.Value, petId);
 
-        if (
-            cost.Count > 0
-            && !(
-                await GrainFactory.GetPlayerWalletGrain(PlayerId).TryDebitAsync(cost, cause, ct)
-            ).Succeeded
-        )
-            return false;
+        var purchase = await GrainFactory.BuyAsync(
+            PlayerId,
+            cost,
+            cause,
+            async retirement =>
+            {
+                try
+                {
+                    return await DeleteAsync(petId, retirement, ct) ? pet : null;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Failed to delete pet {PetId} of player {PlayerId} for retirement",
+                        petId,
+                        PlayerId
+                    );
 
-        var deleted = false;
+                    return null;
+                }
+            },
+            _logger,
+            ct
+        );
 
-        try
-        {
-            // The pet's movement follows the charge's seqs.
-            deleted = await DeleteAsync(petId, cause.StartingAt(cost.Count), ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(
-                ex,
-                "Failed to delete pet {PetId} of player {PlayerId} for retirement",
-                petId,
-                PlayerId
-            );
-        }
-
-        if (!deleted)
-            await GrainFactory.RefundAsync(PlayerId, cost, cause, _logger, "retiring a pet");
-
-        return deleted;
+        return purchase.IsBought;
     }
 
     /// <summary>

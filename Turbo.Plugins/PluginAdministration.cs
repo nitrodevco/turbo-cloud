@@ -99,7 +99,12 @@ internal sealed partial class PluginAdministration(
                 plugin
             );
 
-        return await RunAsync(key, $"Reloaded {plugin.Name}.", () => manager.ReloadAsync(key, ct))
+        return await RunAsync(
+                key,
+                $"Reloaded {plugin.Name}.",
+                $"{plugin.Name} was not reloaded.",
+                () => manager.ReloadAsync(key, ct)
+            )
             .ConfigureAwait(false);
     }
 
@@ -133,6 +138,11 @@ internal sealed partial class PluginAdministration(
         var failed = plugins
             .Where(p => p.State is PluginStateType.Failed or PluginStateType.Rejected)
             .ToList();
+        var waiting = string.Concat(
+            plugins
+                .Where(p => p.WaitingVersion is not null)
+                .Select(p => $" {p.Name}: {WaitingNote(p)}")
+        );
 
         if (changed.Count > 0)
             parts.Add($"loaded {string.Join(", ", changed)}");
@@ -154,7 +164,7 @@ internal sealed partial class PluginAdministration(
 
         return new PluginActionResult(
             true,
-            $"Scanned the plugin folders: {string.Join("; ", parts)} ({summary}).{failures}",
+            $"Scanned the plugin folders: {string.Join("; ", parts)} ({summary}).{waiting}{failures}",
             null
         );
     }
@@ -204,8 +214,11 @@ internal sealed partial class PluginAdministration(
 
         manager.State.SetDisabled(plugin.Key, false);
 
-        return await RunAsync(plugin.Key, $"Turned {plugin.Name} on.", () =>
-                manager.ReloadAsync(plugin.Key, ct)
+        return await RunAsync(
+                plugin.Key,
+                $"Turned {plugin.Name} on.",
+                $"Turned {plugin.Name} on.",
+                () => manager.ReloadAsync(plugin.Key, ct)
             )
             .ConfigureAwait(false);
     }
@@ -324,7 +337,8 @@ internal sealed partial class PluginAdministration(
         if (folder is null || !Directory.Exists(folder))
             return [];
 
-        var installed = Find(key)?.Version;
+        var plugin = Find(key);
+        var installed = plugin?.WaitingVersion ?? plugin?.Version;
 
         return
         [
@@ -359,7 +373,12 @@ internal sealed partial class PluginAdministration(
         return result with
         {
             Message =
-                $"Rolled {result.Plugin?.Name ?? key} back to {version}.{ContentNote(result.Content)}",
+                $"Rolled {result.Plugin?.Name ?? key} back to {version}.{ContentNote(result.Content)}"
+                + (
+                    result.Plugin is { WaitingVersion: not null } waiting
+                        ? $" {WaitingNote(waiting)}"
+                        : ""
+                ),
         };
     }
 
@@ -839,6 +858,7 @@ internal sealed partial class PluginAdministration(
             var loaded = await RunAsync(
                     manifest.Key,
                     $"Installed and loaded {manifest.Name} {manifest.Version}.",
+                    $"Installed {manifest.Name} {manifest.Version}.",
                     () => manager.ReloadAsync(manifest.Key, ct)
                 )
                 .ConfigureAwait(false);
@@ -1104,7 +1124,7 @@ internal sealed partial class PluginAdministration(
 
         manager.Refresh();
 
-        var back = await RunAsync(failed.Key, "", () => manager.ReloadAsync(failed.Key, ct))
+        var back = await RunAsync(failed.Key, "", "", () => manager.ReloadAsync(failed.Key, ct))
             .ConfigureAwait(false);
 
         return new PluginActionResult(
@@ -1175,7 +1195,16 @@ internal sealed partial class PluginAdministration(
                 p.Name is not null && string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)
             );
 
-    private async Task<PluginActionResult> RunAsync(string key, string done, Func<Task> action)
+    /// <summary>
+    /// Runs an action that loads the plugin: <paramref name="done"/> once it is loaded,
+    /// <paramref name="kept"/> and when it starts for one whose code waits for a restart.
+    /// </summary>
+    private async Task<PluginActionResult> RunAsync(
+        string key,
+        string done,
+        string kept,
+        Func<Task> action
+    )
     {
         try
         {
@@ -1190,10 +1219,18 @@ internal sealed partial class PluginAdministration(
 
         var plugin = Find(key);
 
+        if (plugin is { WaitingVersion: not null })
+            return new PluginActionResult(true, $"{kept} {WaitingNote(plugin)}", plugin);
+
         return plugin is { State: PluginStateType.Loaded }
             ? new PluginActionResult(true, done, plugin)
             : new PluginActionResult(false, plugin?.Error ?? "The plugin did not load.", plugin);
     }
+
+    /// <summary>When the code of a plugin that requires a restart starts, and what runs until then.</summary>
+    private static string WaitingNote(PluginSnapshot plugin) =>
+        $"It requires a restart, so {plugin.WaitingVersion} starts when the server restarts"
+        + (plugin.State == PluginStateType.Loaded ? $"; {plugin.Version} runs until then." : ".");
 
     /// <summary>
     /// Unpacks the zip into <paramref name="staging"/>; a reason to refuse it, or null. The

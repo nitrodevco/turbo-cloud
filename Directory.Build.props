@@ -2,8 +2,13 @@
   <PropertyGroup>
     <AnalysisLevel>latest</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
-    <!-- Phase 1 is warn-first. Move to phase 2 in CI after stabilization to hard-fail additional diagnostics. -->
+    <!-- A warning fails the build, in every project and every time: an incremental build says nothing
+         about a project it does not compile again, so one let through once is not seen after.
+         Not in Release, which only servers build: a newer SDK's new warning must not stop a hotel. -->
+    <TreatWarningsAsErrors Condition="'$(Configuration)' != 'Release'">true</TreatWarningsAsErrors>
+    <!-- NuGet's audit: a new advisory, or a feed that does not answer, is no fault of the change. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1900;NU1901;NU1902;NU1903;NU1904;NU1905</WarningsNotAsErrors>
+    <!-- Phase 2 makes errors of more rules, those the build does not report on its own. -->
     <TurboAIPolicyPhase Condition="'$(TurboAIPolicyPhase)' == ''">1</TurboAIPolicyPhase>
     <TurboAIWarningsAsErrors>CS8602;CS8604;CS8618;CA2000;CA2012;CA2201;IDE0005;IDE0058</TurboAIWarningsAsErrors>
     <!-- Enforce critical Orleans serialization diagnostics for contributor safety. -->

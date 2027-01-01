@@ -11,12 +11,14 @@ using Orleans;
 using Orleans.Runtime;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
+using Turbo.Database.Extensions;
 using Turbo.Inventory.Configuration;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Avatareffect;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players.Grains;
 
@@ -121,11 +123,28 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
         CancellationToken ct
     ) => Task.FromResult(EvaluateAll(requests));
 
-    public async Task<EffectGrantResult> GiveEffectAsync(
+    public Task<EffectGrantResult> GiveEffectAsync(
         int effectId,
         int subType,
         int copies,
         bool permanent,
+        CancellationToken ct
+    ) => GiveCoreAsync(effectId, subType, copies, permanent, null, ct);
+
+    public Task<EffectGrantResult> GivePurchasedEffectAsync(
+        int effectId,
+        int copies,
+        MovementCause cause,
+        CancellationToken ct
+    ) => GiveCoreAsync(effectId, 0, copies, false, cause, ct);
+
+    /// <param name="purchase">What paid for it, closed by the write that gives it; null for one that is given.</param>
+    private async Task<EffectGrantResult> GiveCoreAsync(
+        int effectId,
+        int subType,
+        int copies,
+        bool permanent,
+        MovementCause? purchase,
         CancellationToken ct
     )
     {
@@ -156,6 +175,9 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
             {
                 dbCtx.PlayerEffects.Add(entity);
 
+                if (purchase is not null)
+                    dbCtx.HandOverPaid(purchase);
+
                 await dbCtx.SaveChangesAsync(ct);
             }
 
@@ -177,7 +199,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
         {
             // The client adds a copy to what it holds and cannot turn a stack into a permanent
             // effect, so it is sent the list again.
-            await UpdateAsync(effect, 0, true, null, ct);
+            await UpdateAsync(effect, 0, true, null, purchase, ct);
 
             ArmTimer();
 
@@ -187,7 +209,14 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
         }
 
         // Evaluate has held the total to the cap, so this cannot overflow.
-        await UpdateAsync(effect, effect.InactiveCount + copies, false, effect.ExpiresAt, ct);
+        await UpdateAsync(
+            effect,
+            effect.InactiveCount + copies,
+            false,
+            effect.ExpiresAt,
+            purchase,
+            ct
+        );
         await NotifyAsync(() => SendAddedAsync(effect, copies, ct), "added");
 
         return EffectGrantResult.Granted;
@@ -214,6 +243,7 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
                 effect.InactiveCount - 1,
                 false,
                 Now.AddSeconds(duration),
+                null,
                 ct
             );
 
@@ -338,7 +368,14 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
                 }
                 else
                 {
-                    await UpdateAsync(effect, effect.InactiveCount, effect.IsPermanent, null, ct);
+                    await UpdateAsync(
+                        effect,
+                        effect.InactiveCount,
+                        effect.IsPermanent,
+                        null,
+                        null,
+                        ct
+                    );
                 }
 
                 if (!notify)
@@ -555,29 +592,39 @@ internal sealed class PlayerEffectGrain : Grain, IPlayerEffectGrain
         int inactiveCount,
         bool isPermanent,
         DateTime? expiresAt,
+        MovementCause? purchase,
         CancellationToken ct
     )
     {
-        int affected;
+        var stored = await _dbCtxFactory.InTransactionAsync(
+            async dbCtx =>
+            {
+                var affected = await dbCtx
+                    .PlayerEffects.Where(x =>
+                        x.Id == effect.RowId && x.PlayerEntityId == _state.PlayerId.Value
+                    )
+                    .ExecuteUpdateAsync(
+                        s =>
+                            s.SetProperty(x => x.InactiveCount, inactiveCount)
+                                .SetProperty(x => x.IsPermanent, isPermanent)
+                                .SetProperty(x => x.ExpiresAt, expiresAt),
+                        ct
+                    );
 
-        await using (var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct))
-        {
-            affected = await dbCtx
-                .PlayerEffects.Where(x =>
-                    x.Id == effect.RowId && x.PlayerEntityId == _state.PlayerId.Value
-                )
-                .ExecuteUpdateAsync(
-                    s =>
-                        s.SetProperty(x => x.InactiveCount, inactiveCount)
-                            .SetProperty(x => x.IsPermanent, isPermanent)
-                            .SetProperty(x => x.ExpiresAt, expiresAt),
-                    ct
-                );
-        }
+                if (affected == 0)
+                    return UnitOfWork.Rollback(false);
+
+                if (purchase is not null)
+                    dbCtx.HandOverPaid(purchase);
+
+                return UnitOfWork.Commit(true);
+            },
+            ct
+        );
 
         // The row was removed behind the grain's back (an admin tool, a deleted player). Memory
         // must not go on believing in it: forget it, and let the caller see that nothing was done.
-        if (affected == 0)
+        if (!stored)
         {
             _state.EffectsById.Remove(effect.EffectId);
 

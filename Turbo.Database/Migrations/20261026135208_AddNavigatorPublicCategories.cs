@@ -137,14 +137,6 @@ namespace Turbo.Database.Migrations
                 table: "navigator_public_rooms",
                 column: "room_id"
             );
-
-            // The staff picks as a category of the Public tab, hidden: out of the box the tab
-            // looks as Habbo's, which never sent a staffpicks block; staff can show it.
-            migrationBuilder.Sql(
-                "INSERT INTO `navigator_public_categories` (`name`, `order_num`, `force_closed`, `view_mode`, `visible`, `kind`, `plugin_key`, `created_at`) "
-                    + "SELECT '', 0, 0, 1, 0, 1, NULL, CURRENT_TIMESTAMP FROM (SELECT 1) AS `one` "
-                    + "WHERE NOT EXISTS (SELECT 1 FROM `navigator_public_categories` WHERE `kind` = 1);"
-            );
         }
 
         /// <inheritdoc />

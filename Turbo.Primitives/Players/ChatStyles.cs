@@ -22,17 +22,11 @@ public static class ChatStyles
     public static bool IsNftStyle(int clientStyleId) => clientStyleId is >= 1000 and <= 9999;
 
     /// <summary>
-    /// Whether the client counts a style id as a purchasable bubble, offered only to an owner
-    /// named in UserPurchasableChatStyles (<c>RoomChatInputView.isPurchasableStyle</c>: 10000 to
-    /// 99999, shown when <c>custom.chat.styles.enabled</c>).
-    /// </summary>
-    public static bool IsPurchasableStyle(int clientStyleId) =>
-        clientStyleId is >= 10000 and <= 99999;
-
-    /// <summary>
-    /// Whether a player may speak with <paramref name="style"/>. Every flag the style carries has
-    /// to be met. Staff meet the ambassador flag as well as their own, as the client offers
-    /// ambassador bubbles to both; a system bubble is never a player's.
+    /// Whether a player may speak with <paramref name="style"/>; the client's style picker offers
+    /// by the same rule (nitro-react's <c>canUseChatStyle</c>). Every flag the style carries has to
+    /// be met. Staff meet the ambassador flag as well as their own, and one staff may pick anyway
+    /// asks them for neither club nor ambassador; it still has to be owned where owners only. A
+    /// system bubble is never a player's.
     /// </summary>
     public static bool CanSpeakWith(
         ChatStyleSnapshot style,
@@ -45,6 +39,12 @@ public static class ChatStyles
         if (style.System)
             return false;
 
+        if (style.Purchasable && !ownsStyle)
+            return false;
+
+        if (style.StaffOverrideable && isStaff)
+            return true;
+
         if (style.StaffOnly && !isStaff)
             return false;
 
@@ -52,9 +52,6 @@ public static class ChatStyles
             return false;
 
         if (style.ClubOnly && !hasClub)
-            return false;
-
-        if (style.Purchasable && !ownsStyle)
             return false;
 
         return true;

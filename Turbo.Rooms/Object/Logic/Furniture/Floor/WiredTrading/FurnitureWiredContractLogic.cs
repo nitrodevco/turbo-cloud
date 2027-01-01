@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Action;
@@ -89,8 +90,16 @@ public abstract class FurnitureWiredContractLogic(
                     WiredChestConfig,
                     DefinitionProvider
                 );
+                // Habbo refuses a reward's category its editor does not offer, and saves a payment's
+                // (official client capture 2026-12-25, qlab-ctx68).
+                var failCode =
+                    saved is null ? WiredContractFailCodes.INVALID_RULES
+                    : ContractType == WiredContractType.Reward
+                    && !Enum.IsDefined((WiredEarningsCategory)update.Contract.RewardCategory)
+                        ? WiredContractFailCodes.INVALID_EARNING_CATEGORY
+                    : null;
 
-                if (saved is not null)
+                if (saved is not null && failCode is null)
                     _ctx.RoomObject.ExtraData.UpdateSection(
                         WiredContractData.SECTION,
                         new WiredContractData { Contract = saved }
@@ -101,15 +110,13 @@ public abstract class FurnitureWiredContractLogic(
                     new WiredContractUpdateResultMessageComposer
                     {
                         ContractId = _ctx.ObjectId,
-                        IsSuccess = saved is not null,
-                        FailCode = saved is null
-                            ? WiredContractFailCodes.INVALID_RULES
-                            : string.Empty,
+                        IsSuccess = failCode is null,
+                        FailCode = failCode ?? string.Empty,
                     },
                     ct
                 );
 
-                return saved is not null;
+                return failCode is null;
             default:
                 return false;
         }

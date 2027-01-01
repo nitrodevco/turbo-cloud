@@ -23,4 +23,7 @@ public sealed record ChatStyleSnapshot
 
     [Id(5)]
     public required bool System { get; init; }
+
+    [Id(6)]
+    public required bool StaffOverrideable { get; init; }
 }

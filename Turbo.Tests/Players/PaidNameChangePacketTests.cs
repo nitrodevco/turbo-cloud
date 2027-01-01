@@ -11,6 +11,7 @@ using Turbo.Primitives.Messages.Outgoing.Handshake;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Networking.Features;
 using Turbo.Primitives.Players.Accounts;
+using Turbo.Primitives.Players.Avatars;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.NameChange;
 using Turbo.Primitives.Players.Onboarding;
@@ -124,7 +125,8 @@ public sealed class PaidNameChangePacketTests
             Options.Create(new PlayerConfig()),
             fakes.Create<IPlayerOnboardingService>(),
             fakes.Create<IPlayerSafetyLockService>(),
-            fakes.Create<IPlayerNameChangeService>()
+            fakes.Create<IPlayerNameChangeService>(),
+            fakes.Create<IPlayerAvatarService>()
         ).HandleAsync(
             new InfoRetrieveMessage(),
             new MessageContext(fakes.Create<ISessionContext>(), PLAYER, -1),

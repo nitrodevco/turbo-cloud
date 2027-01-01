@@ -11,6 +11,7 @@ using System.Text.RegularExpressions;
 using Turbo.Assets;
 using Turbo.Assets.Nitro;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
 

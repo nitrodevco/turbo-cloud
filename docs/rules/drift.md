@@ -94,10 +94,10 @@ finishing a change, check it against this list; each line is a mistake that was 
 - **A diff is computed, not assumed.** When the client sends what it already holds (ids with
   hashes), compare before resending; the wired variable sync resent every variable on each
   request because the hash was read and never used.
-- **A claim about the client is checked in the client.** Behaviour attributed to the Flash client
-  (what it sends after `CloseConnection`, what a param means) is read from the AS3 source before
-  it is written into code or a comment. Where the source only has localisation keys, the
-  assumption is recorded on the enum.
+- **A claim about the client is checked in the client.** Behaviour attributed to the client
+  (what it sends after `CloseConnection`, what a param means) is read from the official
+  JavaScript client (`habbo-js`) before it is written into code or a comment. Where the source
+  only has localisation keys, the assumption is recorded on the enum.
   So is what the client needs of a file before it draws: a chat style was "drawable" only with
   `chat_bubble_pointer`, which the client asks for and does without, so a style Habbo ships
   with no pointer was taken in and then left out of the bundle.
@@ -112,8 +112,8 @@ finishing a change, check it against this list; each line is a mistake that was 
   with (`public int X { get; init; } = 100;`) and a summary saying what it tunes. Its key goes in
   `appsettings.json` when a hotel is expected to change it; the default is what a hotel that says
   nothing gets. `required` is for an option with **no** sensible default, which therefore carries
-  none and has to be in `appsettings.json` — `CryptoConfig`'s key pair is the only one in the
-  repository. `AGENTS.md` used to say every option is `required`, generalised from `PlayerConfig`,
+  none and has to be in `appsettings.json`; none is today (`CryptoConfig`'s key pair was, until
+  the server made its own). `AGENTS.md` used to say every option is `required`, generalised from `PlayerConfig`,
   and lost: two hundred options across `RoomConfig`, `WiredConfig`, `PetConfig`, `NavigatorConfig`
   and the rest carry defaults instead, and `required int X { get; init; } = 500` says both things
   at once. It is also a promise the binder does not keep: `services.Configure<T>(section)` builds
@@ -134,9 +134,9 @@ finishing a change, check it against this list; each line is a mistake that was 
   was named `ReferenceRoomId` by guess and never read. It is the operation (set, create,
   delete), so deleting a variable from the wired menu set it to zero instead, and nothing
   failed. When a parser pops a field the handler ignores, find the composer's call sites in
-  the AS3 and see what the client puts there. Likewise a header constant with no parser
-  (`WiredDeleteAllVariableHoldersMessageEvent`) is a feature the client has and the server
-  does not; `scripts/packetgap.py` lists them.
+  `habbo-js` and see what the client puts there. Likewise a packet the client sends with no
+  handler is a feature the client has and the server does not; `scripts/packetgap.py` lists the
+  ones nitro-next uses.
 - **A placeholder on the wire is checked in the client.** `BadgesRank = 0` looked harmless and
   was sent for every avatar; the client draws any rank of zero or more, so everyone was "#0".
   Before leaving a `0` or `// TODO` in a snapshot a serializer writes, read what the client does
@@ -200,10 +200,10 @@ finishing a change, check it against this list; each line is a mistake that was 
   a few lines down to stop the walk. A blocked step is the ordinary end of a walk, so it is a
   guard clause and a `return`; and because the same `catch` swallowed everything else without
   logging, a real failure in the walk path looked exactly like a taken tile.
-- **A stub handler has one shape.** Two hundred and seventy-one handlers answer a packet the
-  server has no system for with `await ValueTask.CompletedTask.ConfigureAwait(false)` and a
-  summary saying what is missing. A handler that instead keeps its body commented out, and the
-  injections that body needed, is neither working code nor an honest stub:
+- **A stub handler has one shape.** A handler for a packet the server has no system for answers
+  it with `await ValueTask.CompletedTask.ConfigureAwait(false)` and a summary saying what is
+  missing. A handler that instead keeps its body commented out, and the injections that body
+  needed, is neither working code nor an honest stub:
   `GetMessengerHistoryMessageHandler` once carried the `IConfiguration` `AGENTS.md` says handlers
   no longer take, for a grain method that was never written.
 - **A buffer nothing reads is half a feature, and it does not announce itself.** The messenger
@@ -218,16 +218,18 @@ finishing a change, check it against this list; each line is a mistake that was 
   client took the list and then dropped its first entry again, so two players left its copy for
   one. Read what the client's handler does with each packet before sending both a snapshot and a
   delta, and keep the server's copy in the order the client assumes (oldest first there).
-- **Zero warnings is the baseline, and an incremental build hides them.** A clean tree builds
-  `Turbo.Tests`, and with it `Turbo.Main`, with no warnings at all, so any warning belongs to the
+- **A warning fails the build, because an incremental build hides them.** `Directory.Build.props`
+  makes every warning an error outside Release, so any warning belongs to the
   change in front of you. Build the tests, not only the host: `Turbo.Main` does not compile them,
   and the test project carried four analyzer warnings (`VSTHRD003`, `VSTHRD103`, two `xUnit1051`)
   that no host build showed. Grep the log for `warning [A-Za-z]+[0-9]+`; xUnit's ids start in
   lower case.
   MSBuild only reports warnings for projects it actually recompiles, so a project that was
   already up to date stays silent about its own: `RoomSnapshot`'s uninitialised `ModSettings`
-  went unreported for as long as `Turbo.Primitives` was not rebuilt. Build to a scratch
-  `-p:OutDir` (which also keeps clear of a running debugger) to see the whole tree's output.
+  went unreported for as long as `Turbo.Primitives` was not rebuilt. A project that fails is not up
+  to date, so an error is reported until it is fixed. The gate's `dotnet format` passes, since
+  removed, saw none of this: given a project, they check its own files and skip those it references
+  (50 of 8,750).
 - **A reference sample nothing compiles is a rule that rots silently.** `docs/patterns/*.cs` is
   what the load order tells every tool to start from, and no project builds it:
   `TurboCloudAiGovernanceCheck` asserts only that the three files exist. All three had drifted —
@@ -326,13 +328,11 @@ finishing a change, check it against this list; each line is a mistake that was 
   no rights. Add both and save once: EF orders a principal and its dependent itself and fills
   the foreign key, as long as the dependent points at the **entity** rather than at its id. The
   same rule [Grain Rules](grains.md#use-tracked-deletes-for-atomicity) states for delete-plus-insert applies to insert-plus-insert.
-- **Money moves before the thing it buys exists; say what happens when the thing fails.**
-  Creating a group charged the buyer and then wrote the rows, with nothing around the write. A
-  database error took the credits and gave nothing back, and the player has no way to see it
-  happened. Where a debit cannot share a transaction with what it pays for — it never can, the
-  wallet is another grain — the write goes in a `try` and the failure path refunds. A refund that
-  itself fails is logged and swallowed: there is no third place to put the money, and throwing
-  would lose the original error.
+- **Money moves before the thing it buys exists; the database says what happens when the thing
+  fails.** Creating a group charged the buyer and then wrote the rows, with nothing around the
+  write: a database error took the credits and gave nothing back, and the player has no way to see
+  it happened. A `try` with a refund in it was the first answer and not enough
+  (*Every purchase goes through `BuyAsync`*, below).
 
 - **Every field of a cached copy needs an invalidation path, not just the one you were thinking
   about.** A room holds its group's summary — id, **name**, **badge**, colours, type — and draws
@@ -353,7 +353,7 @@ finishing a change, check it against this list; each line is a mistake that was 
   check what the reader sees for a room, player or item that no grain has loaded.
 - **The unused-using sweep, and why it has to be a sweep.** Nothing in either gate sees an unused
   `using`: IDE0005 needs a documentation file and the repository sets no severity for it, so
-  `csharpier`, `dotnet format` and the build are all silent. The recipe is above; run it over the
+  `csharpier` and the build are both silent. The recipe is above; run it over the
   whole tree rather than the files you touched, because removing one `using` can make another
   unnecessary, and the build reports only the first `using` of an unbroken run of dead ones, so
   a long run sheds one a round. A full pass took four rounds once (107, 7, 2, none) and eleven
@@ -442,12 +442,21 @@ finishing a change, check it against this list; each line is a mistake that was 
   membership meets it) is checked by the shop purchase, the room ad and the LTD entry. The level
   was sent to the client and checked nowhere, so a club-only offer could be bought by anyone who
   sent the packet.
-- **Every "charge, then create" path refunds through `IGrainFactory.RefundAsync`.** Group
-  creation refunded; the catalog grant, the room ad and the LTD draw did not, so a failed write
-  after a successful debit kept the money. The debit can never share a transaction with what it
-  pays for, so: debit, then `try` the creation, and on failure (thrown *or* refused) refund and
-  rethrow. Only wrap what the money bought — a failure after the thing exists (a notification, a
-  subscription extension that tells the player) must not refund a purchase that landed.
+- **Every purchase goes through `IGrainFactory.BuyAsync`, and the transaction that makes the goods
+  closes the charge** ([Purchases](../purchases.md)). Fifteen places debited, tried the creation and
+  refunded in a `catch`. All of them kept the money when the server stopped in between, since nothing
+  recorded that a purchase was under way. A bundle whose badge failed refunded the whole price and
+  left the furni with the buyer. A membership was extended after the block that refunds, so its
+  failure gave neither. And a refund after a timeout paid for goods that had been made. A `catch`
+  cannot tell these apart; a row the debit adds and the goods delete can.
+- **A write that lost a race says so in two ways.** MySQL changes no row, which EF Core reports as
+  `DbUpdateConcurrencyException`; MariaDB 11.6+ refuses with an error, a plain `DbUpdateException`
+  (`IsRetryableWriteConflict`). The refund caught the first only, so on MariaDB it threw where it
+  should have answered that the goods had won. SQLite shows neither: a race between two
+  transactions gets a `MySqlDb` test.
+- **A worker that takes a batch reads each row inside its own `try`.** The recovery of unfinished
+  purchases turned the whole batch into snapshots first, so one unreadable row stopped every other
+  player's refund, each time it ran.
 - **Every path to a state checks the same limit.** Joining a group checked the member cap;
   approving one request and approving the lot did not, so an exclusive group could be approved
   past it. The limit is now a question with a name (`GuildGrain.FreeMemberSlots`) that all three
@@ -483,7 +492,7 @@ finishing a change, check it against this list; each line is a mistake that was 
   sweep found four more loops behind six parsers (the crafting mixer, poll answers, marketplace
   offers, call-for-help chat lines; `ClientCountParserTests` covers the first three). The one
   raw count left is `VariableLeaderboardReplaceSubscriptionMessageParser`'s, which needs it to
-  refuse a list longer than Flash sends.
+  refuse a list longer than the client sends.
 - **A row two packets carry is written by one serializer.** The inventory and the trade window
   both start an item with id, type and *ref*, and the client locks an inventory item while it is
   in a trade by matching that ref. Inventory wrote a floor item's ref negated, trade wrote it
@@ -523,10 +532,11 @@ finishing a change, check it against this list; each line is a mistake that was 
   seed and opening a pet package did nothing. A usage-Nobody logic that does not override
   `CanUseAsync` never has `OnUseAsync` called — do not give it one.
 
-- **A wired box moves a floor furni with `IWiredExecutionContext.TryMoveFloorItemAsync`.** It
-  asks `CanPlaceFloorItem` and then moves, in one call. Ten movers each wrote the check and the
-  move out by hand, "furni to furni" and "move furni to" were the same loop (now
-  `FurnitureWiredActionLogic.MoveOntoTargetFurniAsync`), and the copies had drifted: chase pinned
+- **A wired box moves a floor furni through its `WiredMovePlan` (`Move` / `TryMove`).** It
+  asks whether the furni may stand there and then makes the move
+  (`IWiredExecutionContext.TryMoveFloorItemAsync`), in one call. Ten movers each wrote the check
+  and the move out by hand, "furni to furni" and "move furni to" were the same loop (now
+  `FurnitureWiredMoveActionLogic.PlanOntoTargetFurni`), and the copies had drifted: chase pinned
   the furni's height where its mirror, flee, let the room's move physics decide, and the two
   twins offered different sources for their target slot. Height is the policy's (the
   `KeepAltitude` addon), not the box's; pass a `z` only when the box itself sets one (match to
@@ -595,10 +605,11 @@ finishing a change, check it against this list; each line is a mistake that was 
   - the room hands things over once per `DirtyItemsTickMs` (`RoomGrain.Persistence`), not per
     tick — pets and bots are *marked* dirty and snapshotted at hand-over, so one changed ten
     times is written once and one that left the room is skipped; chat lines are buffered.
-- **A room with no players and no NPC still walking is dormant.** It skips NPC, avatar, roller,
-  variable-fx and periodic-wired work and slows its tick to `AvatarTickMs`, but keeps
+- **A room with no players, no NPC still walking and no wired timer counting is dormant.** It
+  skips NPC, avatar, roller and variable-fx work and slows its tick to `AvatarTickMs`, but keeps
   persistence, scheduled actions and item timers; a player entering wakes it
-  (`WakeTick`). Anything that must happen in an empty room goes in the kept list — or, like pet
+  (`WakeTick`). Periodic wired waited here too once a room was empty, and Habbo's goes on until
+  the room unloads. Anything that must happen in an empty room goes in the kept list — or, like pet
   decay, runs on wall-clock time and catches up: a pet's next energy and nutrition decay are
   persisted as UTC due times (`EnergyDecayDueUtc` / `NutritionDecayDueUtc`), and its first tick
   after the room loads or wakes takes every period that fell due meanwhile. Game time that

@@ -32,6 +32,7 @@ using Turbo.Primitives.Rooms.Snapshots.Chat;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Primitives.Rooms.Snapshots.Wired;
 using Turbo.Rooms.Configuration;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains;
 
@@ -222,33 +223,24 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
         CancellationToken ct
     )
     {
-        _wiredLogsKept = keep;
-
-        foreach (var snapshot in snapshots)
-        {
-            // The room keeps no more than this either, so an older queued line is one it dropped.
-            while (_state.PendingWiredLogs.Count >= Math.Max(keep, 1))
-                _state.PendingWiredLogs.Dequeue();
-
-            _state.PendingWiredLogs.Enqueue(snapshot);
-        }
+        // The room keeps no more than this either, so an older queued line is one it dropped.
+        _wiredLogsKept = Math.Max(keep, 1);
+        _state.PendingWiredLogs.AddRange(snapshots, _wiredLogsKept);
 
         return Task.CompletedTask;
     }
 
     /// <summary>
-    /// Writes every queued wired log line, then deletes the room's lines older than its newest
-    /// kept ones. False when it could not be written; the lines stay queued.
+    /// Writes every queued wired log line, then deletes the room's lines of each source older than
+    /// its newest kept ones. False when it could not be written; the lines stay queued.
     /// </summary>
     private async Task<bool> FlushWiredLogsAsync(CancellationToken ct)
     {
         if (_state.PendingWiredLogs.Count == 0)
             return true;
 
-        var taken = _state.PendingWiredLogs.ToList();
+        var taken = _state.PendingWiredLogs.TakeAll();
         var roomId = _state.RoomId.Value;
-
-        _state.PendingWiredLogs.Clear();
 
         try
         {
@@ -267,18 +259,23 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
 
             await dbCtx.SaveChangesAsync(ct);
 
-            var oldestKept = await dbCtx
-                .RoomWiredLogs.AsNoTracking()
-                .Where(x => x.RoomEntityId == roomId)
-                .OrderByDescending(x => x.Id)
-                .Skip(Math.Max(_wiredLogsKept, 1) - 1)
-                .Select(x => (int?)x.Id)
-                .FirstOrDefaultAsync(ct);
+            foreach (var source in taken.Select(x => x.Source).Distinct())
+            {
+                var oldestKept = await dbCtx
+                    .RoomWiredLogs.AsNoTracking()
+                    .Where(x => x.RoomEntityId == roomId && x.Source == source)
+                    .OrderByDescending(x => x.Id)
+                    .Skip(_wiredLogsKept - 1)
+                    .Select(x => (int?)x.Id)
+                    .FirstOrDefaultAsync(ct);
 
-            if (oldestKept is { } id)
-                await dbCtx
-                    .RoomWiredLogs.Where(x => x.RoomEntityId == roomId && x.Id < id)
-                    .ExecuteDeleteAsync(ct);
+                if (oldestKept is { } id)
+                    await dbCtx
+                        .RoomWiredLogs.Where(x =>
+                            x.RoomEntityId == roomId && x.Source == source && x.Id < id
+                        )
+                        .ExecuteDeleteAsync(ct);
+            }
 
             return true;
         }
@@ -291,12 +288,9 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
                 _state.RoomId
             );
 
-            var later = _state.PendingWiredLogs.ToList();
+            var later = _state.PendingWiredLogs.TakeAll();
 
-            _state.PendingWiredLogs.Clear();
-
-            foreach (var snapshot in taken.Concat(later).TakeLast(Math.Max(_wiredLogsKept, 1)))
-                _state.PendingWiredLogs.Enqueue(snapshot);
+            _state.PendingWiredLogs.AddRange(taken.Concat(later), _wiredLogsKept);
 
             return false;
         }
@@ -314,29 +308,31 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
 
         await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
 
+        // No more than the last write kept of each source.
         var rows = await dbCtx
             .RoomWiredLogs.AsNoTracking()
             .Where(x => x.RoomEntityId == _state.RoomId.Value)
-            .OrderByDescending(x => x.Id)
-            .Take(count)
+            .OrderBy(x => x.Id)
             .ToListAsync(ct);
+        var lines = new WiredRoomLogLines();
 
-        return
-        [
-            .. rows.OrderBy(x => x.Id)
-                .Select(x => new WiredRoomLogEntrySnapshot
-                {
-                    Id = x.Id,
-                    Level = x.Level,
-                    Source = x.Source,
-                    Message = x.Message,
-                    TimestampMs = new DateTimeOffset(
-                        DateTime.SpecifyKind(x.CreatedAt, DateTimeKind.Utc)
-                    ).ToUnixTimeMilliseconds(),
-                    // The room writes it in its own time zone when it lists the line.
-                    TimestampText = string.Empty,
-                }),
-        ];
+        lines.AddRange(
+            rows.Select(x => new WiredRoomLogEntrySnapshot
+            {
+                Id = x.Id,
+                Level = x.Level,
+                Source = x.Source,
+                Message = x.Message,
+                TimestampMs = new DateTimeOffset(
+                    DateTime.SpecifyKind(x.CreatedAt, DateTimeKind.Utc)
+                ).ToUnixTimeMilliseconds(),
+                // The room writes it in its own time zone when it lists the line.
+                TimestampText = string.Empty,
+            }),
+            count
+        );
+
+        return lines.TakeAll();
     }
 
     private static string Truncate(string value, int max) =>

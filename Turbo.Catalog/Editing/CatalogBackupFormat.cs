@@ -13,13 +13,13 @@ using Turbo.Database.Entities.Catalog;
 namespace Turbo.Catalog.Editing;
 
 /// <summary>
-/// How a catalog backup keeps its rows: JSON with the pages as a tree, each with its offers and
-/// each offer with its products, then the front page's featured items. It leaves nothing out:
-/// every column of every row is there, under its column's name in camel case, ids included;
-/// only the column that says what a row is under (a page's parent, an offer's page, a product's
-/// offer) is left to where the row is. Kept gzipped, and read gzipped or not. Read back through
-/// the model, so every value comes back as its property's type, and a column the file leaves
-/// out comes back as a new row would have it.
+/// How a catalog backup keeps its rows: JSON laid out as a capture of Habbo's catalogue is, the
+/// pages as a tree, each with its offers and each offer with its products, then the front page's
+/// featured items. Unlike a capture it leaves nothing out: every column of every row is there,
+/// under its column's name in camel case, ids included; only the column that says what a row is
+/// under (a page's parent, an offer's page, a product's offer) is left to where the row is. Kept
+/// gzipped, and read gzipped or not. Read back through the model, so every value comes back as
+/// its property's type, and a column the file leaves out comes back as a new row would have it.
 /// A backup taken before this layout (each table's rows under the table's name) is still read.
 /// </summary>
 internal static class CatalogBackupFormat

@@ -34,6 +34,8 @@ public sealed record PluginsResponse(
 /// <see cref="Versions"/> are the earlier versions kept to roll back to, newest first.
 /// <see cref="Policies"/> are the game policies it registered; one with another owner in its
 /// <c>SharedWith</c> is a conflict to show (both plugins decide that kind, in order).
+/// <see cref="WaitingVersion"/> is the version on disk that starts when the server restarts (a
+/// plugin that requires a restart), null when none waits.
 /// </summary>
 public sealed record PluginView(
     string Key,
@@ -51,7 +53,8 @@ public sealed record PluginView(
     IReadOnlyList<string> Migrations,
     DateTime? LoadedAtUtc,
     IReadOnlyList<string> Versions,
-    IReadOnlyList<RegisteredPolicy> Policies
+    IReadOnlyList<RegisteredPolicy> Policies,
+    string? WaitingVersion
 )
 {
     public static PluginView From(PluginSnapshot p, IReadOnlyList<string>? versions = null) =>
@@ -71,7 +74,8 @@ public sealed record PluginView(
             [.. p.Migrations],
             p.LoadedAtUtc,
             versions ?? [],
-            p.Policies.IsDefault ? [] : [.. p.Policies]
+            p.Policies.IsDefault ? [] : [.. p.Policies],
+            p.WaitingVersion
         );
 
     public static string StateName(PluginStateType state) =>

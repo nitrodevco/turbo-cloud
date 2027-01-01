@@ -36,6 +36,7 @@ public sealed class WiredLinkBoxesTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredLinkBoxesTests()
     {
@@ -161,6 +162,31 @@ public sealed class WiredLinkBoxesTests
         box.GetDefaultIntParams()
             .Should()
             .Equal([0, .. Enumerable.Range(0, 12).SelectMany(_ => new[] { 0, 0, -20 })]);
+    }
+
+    /// <summary>
+    /// qlab-ctx29 e5 (official client capture 2026-12-21): four ints and no text opened as 37 ints,
+    /// each row [0, 0, -20], and the text "[]". Ours kept the text empty.
+    /// </summary>
+    [Fact]
+    public async Task A_send_dataframe_of_no_rows_is_stored_with_an_empty_list()
+    {
+        var box = _room.AddBox<WiredActionSendDataframe>(1, 0, 0, "wf_act_send_dataframe");
+
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                1,
+                intParams: [0, 0, 0, -20],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        box.GetSnapshot()
+            .IntParams.Should()
+            .Equal([0, .. Enumerable.Range(0, 12).SelectMany(_ => new[] { 0, 0, -20 })]);
+        box.GetSnapshot().StringParam.Should().Be("[]");
     }
 
     [Theory]
@@ -297,7 +323,7 @@ public sealed class WiredLinkBoxesTests
 
         await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Message = "lab hello" });
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Contain("relay: lab hello");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Contain("relay: lab hello");
     }
 
     [Fact]
@@ -313,7 +339,7 @@ public sealed class WiredLinkBoxesTests
         await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Message = "x" }, LINK + 10);
         await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Rows = [new("a", "1")] });
 
-        Wired.GetRoomLogs().Should().BeEmpty();
+        Monitor.GetRoomLogs().Should().BeEmpty();
     }
 
     [Fact]
@@ -343,7 +369,7 @@ public sealed class WiredLinkBoxesTests
             }
         );
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Contain("df: 42 / hi_there");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Contain("df: 42 / hi_there");
     }
 
     /// <summary>
@@ -427,7 +453,7 @@ public sealed class WiredLinkBoxesTests
             new WiredLinkPayload { SourceRoomId = 2, Rows = [new("a", ""), new("c", sent)] }
         );
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal($"R a= b=null cv={held}");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Equal($"R a= b=null cv={held}");
     }
 
     /// <summary>A dataframe with no rows fires the receiver, every row empty-handed (ctx25 d15).</summary>
@@ -438,7 +464,7 @@ public sealed class WiredLinkBoxesTests
 
         await ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Rows = [] });
 
-        Wired.GetRoomLogs().Select(x => x.Message).Should().Equal("R a=null b=null cv=-1");
+        Monitor.GetRoomLogs().Select(x => x.Message).Should().Equal("R a=null b=null cv=-1");
     }
 
     /// <summary>
@@ -519,6 +545,25 @@ public sealed class WiredLinkBoxesTests
         bubble.ReceiverRoomIndex.Should().Be(VIEWER);
         bubble.HideUsername.Should().BeTrue();
         bubble.Location.Should().Be(new ChatBubbleLocation(3, 2));
+    }
+
+    [Fact]
+    public async Task A_speaker_does_not_wait_for_one_viewer_before_it_speaks_to_the_next()
+    {
+        _room.Enter(VIEWER, 1, 1);
+        _room.Enter(VIEWER + 1, 2, 1);
+        _room.AddBox<WiredAddonLinkSpeaker>(1, 3, 2, "wf_xtra_link_speaker");
+        (await _room.SaveAsync<UpdateAddonMessage>(1, intParams: [1, 1], stuffIds: [LINK]))
+            .Should()
+            .BeTrue();
+        await StartAsync(3, 2);
+
+        await _room.Harness.Fakes.WithoutAnswersToSendsAsync(() =>
+            ReceiveAsync(new WiredLinkPayload { SourceRoomId = 2, Message = "lab hello" })
+        );
+
+        BubblesTo(100 + VIEWER).Should().ContainSingle();
+        BubblesTo(100 + VIEWER + 1).Should().ContainSingle();
     }
 
     [Fact]

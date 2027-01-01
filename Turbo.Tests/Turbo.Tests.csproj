@@ -19,6 +19,8 @@
     <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <!-- In the plugin test kit, whose grain silo takes its port there too. -->
+    <Using Include="Turbo.Testing.TestPorts" Alias="TestPorts" />
     <EmbeddedResource Include="Protocol\Fixtures\achievements.json" />
     <!-- Why each wired and room setting exists (ConfigAllowlistTests). -->
     <EmbeddedResource
@@ -83,6 +85,7 @@
     <ProjectReference Include="..\Turbo.Main\Turbo.Main.csproj" />
     <ProjectReference Include="..\Turbo.Commands\Turbo.Commands.csproj" />
     <ProjectReference Include="..\Turbo.Assets\Turbo.Assets.csproj" />
+    <ProjectReference Include="..\Turbo.Habbo\Turbo.Habbo.csproj" />
     <ProjectReference Include="..\Turbo.Gamedata\Turbo.Gamedata.csproj" />
     <ProjectReference Include="..\Turbo.WebApi\Turbo.WebApi.csproj" />
     <ProjectReference Include="..\Turbo.Operations\Turbo.Operations.csproj" />

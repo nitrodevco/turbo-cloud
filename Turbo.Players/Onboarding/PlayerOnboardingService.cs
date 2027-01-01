@@ -13,6 +13,7 @@ using Turbo.Players.Configuration;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Avatars;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.NameChange;
 using Turbo.Primitives.Players.Onboarding;
@@ -30,7 +31,8 @@ public sealed class PlayerOnboardingService(
     IWordFilter wordFilter,
     IOptions<OnboardingConfig> config,
     IPlayerNamePolicy namePolicy,
-    IPlayerNameChangeService nameChanges
+    IPlayerNameChangeService nameChanges,
+    IPlayerAvatarService avatars
 ) : IPlayerOnboardingService
 {
     /// <summary>The words suggestions are made with when the hotel names none.</summary>
@@ -83,6 +85,7 @@ public sealed class PlayerOnboardingService(
     public async Task<NameCheck> CheckNameAsync(
         PlayerId playerId,
         string name,
+        NameCheckPurpose purpose,
         CancellationToken ct
     )
     {
@@ -94,31 +97,46 @@ public sealed class PlayerOnboardingService(
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
-        // Another player's name or one they keep reserved; the player's own, either way, is
-        // theirs to keep.
+        var namePending =
+            config.Value.Enabled
+            && await db
+                .Players.AsNoTracking()
+                .Where(x => x.Id == playerId.Value)
+                .Select(x => x.OnboardingNamePending)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+
+        var isOtherAvatars = purpose == NameCheckPurpose.FirstName && !namePending;
+
+        // Another player's name or one they keep reserved. The player's own, either way, is
+        // theirs to keep, but not to give to another avatar.
         var owner = await db.FindNameHolderAsync(PlayerNames.Key(name), ct).ConfigureAwait(false);
 
-        if (owner is not null && owner != playerId.Value)
+        if (owner is not null && (owner != playerId.Value || isOtherAvatars))
             return new(
                 NameCheckResult.Taken,
                 name,
                 await SuggestAsync(db, name, ct).ConfigureAwait(false)
             );
 
-        var pending = await db
-            .Players.AsNoTracking()
-            .Where(x => x.Id == playerId.Value)
-            .Select(x => x.OnboardingNamePending)
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
+        var mayTake = purpose switch
+        {
+            NameCheckPurpose.PaidChange => await nameChanges
+                .MayChangeNowAsync(playerId, ct)
+                .ConfigureAwait(false),
+            NameCheckPurpose.FirstName => namePending
+                || await avatars.MayCreateAsync(playerId, ct).ConfigureAwait(false),
+            _ => namePending
+                || await nameChanges.MayChangeNowAsync(playerId, ct).ConfigureAwait(false),
+        };
 
-        // As Habbo answers once the name is chosen: any free name is 6, unless the player may
-        // change their name now (client build 116's paid name change asks with this check).
-        return
-            (pending && config.Value.Enabled)
-            || await nameChanges.MayChangeNowAsync(playerId, ct).ConfigureAwait(false)
-            ? new(NameCheckResult.Available, name, [])
-            : new(NameCheckResult.ChangeNotAllowed, name, []);
+        // As Habbo answers once the name is chosen: any free name is 6 to a player who has
+        // nothing to take it for.
+        return new(
+            mayTake ? NameCheckResult.Available : NameCheckResult.ChangeNotAllowed,
+            name,
+            []
+        );
     }
 
     public async Task<NameCheck> ChooseNameAsync(
@@ -127,7 +145,8 @@ public sealed class PlayerOnboardingService(
         CancellationToken ct
     )
     {
-        var check = await CheckNameAsync(playerId, name, ct).ConfigureAwait(false);
+        var check = await CheckNameAsync(playerId, name, NameCheckPurpose.OwnName, ct)
+            .ConfigureAwait(false);
 
         if (check.Result != NameCheckResult.Available)
             return check;

@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Orleans;
+using Turbo.Database.Entities.Permissions;
 using Turbo.Database.Entities.Room;
 using Turbo.Plugins;
 using Turbo.Plugins.Configuration;
@@ -14,6 +15,7 @@ using Turbo.Plugins.Content;
 using Turbo.Plugins.Data;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Accounts;
+using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins;
 using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Plugins.Enums;
@@ -49,7 +51,6 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
     };
 
     private readonly RoomCopyWorld _copies = new();
-    private readonly HotelOwner _owner = new() { Player = RoomCopyWorld.OWNER };
     private readonly string _folder = Path.Combine(
         Path.GetTempPath(),
         "turbo-room-content-" + Guid.NewGuid().ToString("N")
@@ -77,14 +78,23 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
                 }
             );
 
+        world.Db.Insert(
+            new PlayerPermissionNodeEntity
+            {
+                PlayerEntityId = RoomCopyWorld.OWNER,
+                Node = PermissionNodes.Permissions.SUPERUSER,
+                Value = true,
+            }
+        );
+
         var ledger = new PluginContentLedger(world.Db);
         var host = new ServiceCollection()
             .AddSingleton<IContentSection>(
                 new RoomContentSection(
                     _service,
-                    _owner,
                     world.Db,
                     world.Fakes.Create<IGrainFactory>(),
+                    TimeProvider.System,
                     NullLogger<RoomContentSection>.Instance
                 )
             )
@@ -284,9 +294,10 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_hotel_whose_owner_has_not_signed_up_is_asked_whose_the_rooms_become()
+    public async Task A_hotel_with_no_owner_is_asked_whose_the_rooms_become()
     {
-        _owner.Player = null;
+        await using (var db = _copies.World.Db.CreateDbContext())
+            await db.PlayerPermissionNodes.ExecuteDeleteAsync(Ct);
 
         var install = await InstallAsync("1.0.0", ("lobby", await FileAsync(LAMP)));
         var refused = install.Content!.Sections.Single().Items.Single();
@@ -498,21 +509,4 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
 
     private List<int> FurniOf(int room) =>
         [.. _copies.World.Rows().Where(x => x.RoomEntityId == room).Select(x => x.Id)];
-
-    /// <summary>The hotel's owner, when they have signed up.</summary>
-    private sealed class HotelOwner : IOwnerBootstrap
-    {
-        public PlayerId? Player { get; set; }
-
-        public Task<PlayerId?> FindOwnerAsync(CancellationToken ct) => Task.FromResult(Player);
-
-        public Task<bool> PlayerCreatedAsync(PlayerId player, string name, CancellationToken ct) =>
-            Task.FromResult(false);
-
-        public Task<bool> DiscordLinkedAsync(
-            PlayerId player,
-            string discordId,
-            CancellationToken ct
-        ) => Task.FromResult(false);
-    }
 }

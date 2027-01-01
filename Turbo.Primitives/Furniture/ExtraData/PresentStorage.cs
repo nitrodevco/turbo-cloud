@@ -5,7 +5,8 @@ namespace Turbo.Primitives.Furniture.ExtraData;
 /// ribbon it was wrapped in, both 0 for the free box. The wrapped item is not named here: it is
 /// the furniture row held by the present (its <c>chest_item_id</c>), which keeps it out of every
 /// inventory until the present is opened, and returns it to its owner if the present is ever
-/// deleted unopened.
+/// deleted unopened. A gifted membership is no furniture, so that one is kept here
+/// (<see cref="Membership"/>).
 /// </summary>
 public sealed record PresentStorage
 {
@@ -22,6 +23,9 @@ public sealed record PresentStorage
     /// to the client: the badge arrives on its own when the opening starts.
     /// </summary>
     public string? BadgeCode { get; init; }
+
+    /// <summary>The membership or furni limit upgrade it gives instead of an item; null for none.</summary>
+    public PresentMembership? Membership { get; init; }
 
     /// <summary>
     /// The item's <c>extra</c> number, which the client's gift visualization reads as

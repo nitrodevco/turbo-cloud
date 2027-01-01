@@ -50,11 +50,12 @@ opened.
 
 `wf_label`, `FurnitureLabelLogic`. A player who may modify wired writes it.
 
-- The text is sent when the input loses focus. Here it is cut at 1000 characters
-  (`WiredConfig.FurnitureLabelMaxLength`).
+- The text is sent when the input loses focus and cut at 1000 characters, as Habbo cut one of 1200
+  (`WiredConfig.FurnitureLabelMaxLength`; `qlab-ctx64`, 2026-12-25).
 - The settings are a colour, one of the eight the window offers
   (`FurnitureLabelData.COLORS`), who sees the label (0 everyone, 1 wired inspectors) and
-  "always open", which the window sends only for a label everyone sees.
+  "always open", which the window sends only for a label everyone sees. Habbo drops it for one that
+  wired inspectors see, and ignores a save with another colour.
 - Every label goes to everyone who enters, and the client hides the ones it should.
 
 ## Antenna
@@ -62,7 +63,8 @@ opened.
 `wf_antenna1`, `wf_antenna2`. The client has nothing of its own for an antenna: it is a furni
 Send Signal and Receive Signal pick, and a click turns either from 0 to 1 and back (official
 client capture 2026-12-13). Here a pick that is not one is refused with the hotel's
-"Can only select antenna furni." (`WiredConfig.AntennaLogicNames`).
+"Can only select antenna furni." (`WiredConfig.AntennaLogicNames`). Toggle Furni State and a write
+to `@state` do nothing to one (`qlab-ctx48`).
 
 ## Counters
 
@@ -73,8 +75,9 @@ client capture 2026-12-13). Here a pick that is not one is refused with the hote
 | `wf_upcounter2` Hourglass Counter | `furniture_multistate`, animated | 0 at rest, 1 running, 2 held | 0 |
 
 The clock counters draw the state as minutes and seconds and wrap the picture at 100 minutes;
-here they are `FurnitureCounterClockLogic` and send whole seconds
-([Room Games](room-games.md)).
+here they are `FurnitureCounterClockLogic` and send whole seconds. What starting, stopping,
+holding, resetting and toggling a counter does is the same for every kind, one that counts down
+too, and is in [Room Games](room-games.md#counters-and-the-game-they-own).
 
 The Hourglass Counter has no digits, and it is a counter all the same
 (`FurnitureHourglassCounterLogic`; official client capture 2026-12-13):
@@ -88,6 +91,8 @@ The Hourglass Counter has no digits, and it is a counter all the same
   it was over two seconds 1.3 s later. A click while it runs puts it back to rest at 0, where
   the other counters hold: after five seconds running it was not over two, and the next click
   counted from 0. The click's parameter does not matter (0, 1 and 2, two each).
+- It comes back at rest when its room loads again: one left running and one held both showed 0
+  once a Room Initialized stack had run (official client capture 2026-12-21).
 - Its state changing does not fire Furni State Changes (7 changes, none); a click fires Furni
   Is Used, as on any furni.
 
@@ -108,7 +113,16 @@ The Hourglass Counter has no digits, and it is a counter all the same
 - A name is 30 characters and a description 200. The appearance is a state of 0 to 3, a
   preview of 0 to 7 and 1 to 4 items.
 - The chest's owner locks and unlocks it and sets auto-lock and the capacity; the room's owner
-  may lock it; nobody else does either.
+  may lock it; nobody else does either. A chest that is no wired chest stays locked, whoever asks,
+  and keeps its capacity, and takes the auto-lock (`qlab-ctx66`).
+- Withdrawing more than it holds gives all it holds; from an empty one, or for none, the answer is
+  10.
+- A wired chest's capacity goes from 0 to what its upgrades allow, and a higher one is cut to that
+  (5001 to 5000, `qlab-ctx67`).
+- It shows the items of its preview while it stands open, and none while it is closed.
+- Making a chest a wired chest is free and cannot be undone. It changes nothing else.
+- What it gives, and what an open trade sets aside in it, is in
+  [Wired Stacks](wired-stacks.md#gives-and-transactions).
 
 ## Contracts
 
@@ -121,8 +135,9 @@ saves.
   and a reward only the second.
 - A payment adds its mode, the text shown on receipt (60 characters) and a layout ("generic" or
   "games"); a reward its category (11 or 13), whether a dialog shows and its text (200).
-- A save the window could not make is answered with the hotel's one error, "Invalid or empty
-  requirements".
+- A save the window could not make is answered with `invalid_rules`, "Invalid or empty
+  requirements", and a reward with another category with `invalid_earning_category`, for which the
+  hotel has no text. A payment keeps its save whatever its category says.
 
 ## Where ours differs
 
@@ -138,20 +153,25 @@ A furni here does what Habbo's does and nothing more
   sand ran for the first second and stood still, and a click while it ran held it. It has its
   own logic now (`hourglass_counter`).
 
+- The owner could unlock a chest that is no wired chest and change its capacity, and a closed chest
+  carried its preview ([Wired Stacks at Runtime](wired-stacks.md#chests)).
+- A withdrawal of more than a chest holds failed. Habbo gave the two there were for five.
+- A contract asking for credit furni as furni was refused. Habbo saved one for a bronze coin and
+  opened its window (`qlab-ctx64`).
+- A reward contract with a category that is not offered was saved as Games, and a withdrawal of 0
+  got no answer (`qlab-ctx68`).
+- A payment of credits into a full credit chest failed, where a furni chest passed the overflow to
+  its owner; a deposit into a full chest opened a window that took nothing; and a coin offered to a
+  contract that asks for no credits was an invalid item (`qlab-ctx69`, `ctx70`).
+- Credits wired gave came with a "new earnings" notice beside the reward window (`qlab-ctx69`,
+  `ctx70`).
+
 Not known, because the client never sends it or the answer is the server's alone:
 
-- Whether Habbo takes a label's text past 1000 characters, or its "always open" with wired
-  inspectors only; here the text is cut and the flag dropped.
 - How many networks one player may have; here 500 (`WiredConfig.LinkNetworkLimit`), and Habbo's
   is above 264.
-- What a withdrawal of 0, or of more than a chest holds, is answered with. Here 0 gets no
-  answer and too much fails.
-- Whether a contract may ask for credit furni; here it is refused, as a chest refuses to hold
-  it.
-- Whether a chest that is not a wired chest takes options, and whether the wired menu's "lock
-  mine" needs the right to modify wired. Here both are taken from the chest's owner.
+- Whether the wired menu's "lock mine" needs the right to modify wired; here it is taken from the
+  chest's owner.
 - How many furni one chest trade may offer; the client stops at 1500 and here it is 500.
-- What an hourglass left running or held shows when its room loads again; here it comes back
-  at rest at 0.
 - Whether a link dataframe with fewer ints or ids than the editor always sends, or with a key
   not yet in its stored form, is taken; here it is.

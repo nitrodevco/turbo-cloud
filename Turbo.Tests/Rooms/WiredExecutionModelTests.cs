@@ -43,6 +43,7 @@ public sealed class WiredExecutionModelTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     public WiredExecutionModelTests()
     {
@@ -79,7 +80,7 @@ public sealed class WiredExecutionModelTests
 
         Logged("ping").Should().Be(100, "the visit past the cap is dropped, not carried on");
         Logged("pong").Should().Be(100);
-        Wired.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
+        Monitor.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
     }
 
     [Fact]
@@ -246,8 +247,8 @@ public sealed class WiredExecutionModelTests
 
         // Five actions fit the cap; the sixth takes the usage past it and the rest never run.
         Logged("step").Should().Be(5);
-        Wired.GetErrorLogs(_now)[0].ErrorName.Should().Be("EXECUTION_CAP");
-        Wired.GetErrorLogs(_now)[0].ThrowCount.Should().Be(1);
+        Monitor.GetErrorLogs(_now)[0].ErrorName.Should().Be("EXECUTION_CAP");
+        Monitor.GetErrorLogs(_now)[0].ThrowCount.Should().Be(1);
 
         var usage = Wired.GetExecutionCost(_now);
 
@@ -376,7 +377,7 @@ public sealed class WiredExecutionModelTests
         Wired.IsHeavy.Should().BeTrue();
         Logged("busy").Should().Be(2, "heavy is a warning, not a stop");
 
-        var errors = Wired.GetErrorLogs(_now);
+        var errors = Monitor.GetErrorLogs(_now);
 
         errors[3].ErrorName.Should().Be("MARKED_AS_HEAVY");
         errors[3].ThrowCount.Should().Be(1, "it is counted when the room becomes heavy");
@@ -394,7 +395,7 @@ public sealed class WiredExecutionModelTests
         await TickAsync(3);
 
         Wired.IsHeavy.Should().BeFalse();
-        Wired.GetErrorLogs(_now)[3].ThrowCount.Should().Be(0);
+        Monitor.GetErrorLogs(_now)[3].ThrowCount.Should().Be(0);
     }
 
     [Fact]
@@ -411,8 +412,8 @@ public sealed class WiredExecutionModelTests
         await TickAsync(4);
 
         Logged("later").Should().Be(3);
-        Wired.GetErrorLogs(_now)[1].ErrorName.Should().Be("DELAYED_EVENTS_CAP");
-        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(2);
+        Monitor.GetErrorLogs(_now)[1].ErrorName.Should().Be("DELAYED_EVENTS_CAP");
+        Monitor.GetErrorLogs(_now)[1].ThrowCount.Should().Be(1, "it counts once per cooldown");
     }
 
     /// <summary>
@@ -432,7 +433,7 @@ public sealed class WiredExecutionModelTests
 
         await TickAsync(4);
 
-        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(2);
+        Monitor.GetErrorLogs(_now)[1].ThrowCount.Should().Be(1, "it counts once per cooldown");
         // Filtered by its text: on a loaded machine the room may also be marked heavy.
         var notice = ErrorNotices()
             .Where(x => x.Notice.Parameters["message"] == "${room.error.wired.delayed_events_cap}")
@@ -475,7 +476,7 @@ public sealed class WiredExecutionModelTests
             await TickAsync(10);
         }
 
-        Wired.GetErrorLogs(_now)[0].ThrowCount.Should().Be(2);
+        Monitor.GetErrorLogs(_now)[0].ThrowCount.Should().Be(2);
         ErrorNotices()
             .Select(x => x.Notice.Parameters["message"])
             .Should()
@@ -506,7 +507,7 @@ public sealed class WiredExecutionModelTests
 
         await TickAsync(4);
 
-        Wired.GetErrorLogs(_now)[1].ThrowCount.Should().Be(2);
+        Monitor.GetErrorLogs(_now)[1].ThrowCount.Should().Be(1, "it counts once per cooldown");
         ErrorNotices().Should().BeEmpty();
     }
 
@@ -541,8 +542,8 @@ public sealed class WiredExecutionModelTests
         await TickAsync(3);
 
         (Logged("ping") + Logged("pong")).Should().BeInRange(1, 20);
-        Wired.GetErrorLogs(_now)[5].ErrorName.Should().Be("RECURSION_TIMEOUT");
-        Wired.GetErrorLogs(_now)[5].ThrowCount.Should().Be(1);
+        Monitor.GetErrorLogs(_now)[5].ErrorName.Should().Be("RECURSION_TIMEOUT");
+        Monitor.GetErrorLogs(_now)[5].ThrowCount.Should().Be(1);
     }
 
     [Fact]
@@ -558,8 +559,8 @@ public sealed class WiredExecutionModelTests
         await TickAsync(1);
 
         Logged("click").Should().Be(1);
-        Wired.GetErrorLogs(_now)[4].ErrorName.Should().Be("KILLED");
-        Wired.GetErrorLogs(_now)[4].ThrowCount.Should().Be(1);
+        Monitor.GetErrorLogs(_now)[4].ErrorName.Should().Be("KILLED");
+        Monitor.GetErrorLogs(_now)[4].ThrowCount.Should().Be(1);
         Wired.IsKilled(_now).Should().BeTrue();
 
         await ClickAsync();
@@ -593,7 +594,7 @@ public sealed class WiredExecutionModelTests
 
         Logged("x").Should().Be(1);
         Wired.IsHeavy.Should().BeFalse("the machine stalled, the room's clock stood still");
-        Wired.GetErrorLogs(_now)[3].ThrowCount.Should().Be(0);
+        Monitor.GetErrorLogs(_now)[3].ThrowCount.Should().Be(0);
     }
 
     // action.30.X2: a ring of two stacks (one receives A, counts and sends to B; the other
@@ -623,7 +624,7 @@ public sealed class WiredExecutionModelTests
         await TickAsync(4);
 
         Logged("count").Should().Be(100);
-        Wired.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
+        Monitor.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
     }
 
     // action.30.R1: Send Signal with no antenna is a no-op: no receiver fires and no error is
@@ -646,7 +647,7 @@ public sealed class WiredExecutionModelTests
 
         Logged("sent").Should().Be(1);
         Logged("received").Should().Be(0);
-        Wired.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
+        Monitor.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
     }
 
     // trigger.17.R6: a receiver listening on the signal's furni (source 201) fires only when the
@@ -699,7 +700,7 @@ public sealed class WiredExecutionModelTests
         await TickAsync(1);
 
         Logged("count").Should().Be(2);
-        Wired.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
+        Monitor.GetErrorLogs(_now).Should().OnlyContain(x => x.ThrowCount == 0);
     }
 
     // action.18.X4: K calls X: each counts once; K and X calling each other: still each once per
@@ -726,7 +727,7 @@ public sealed class WiredExecutionModelTests
 
         Logged("k").Should().Be(1);
         Logged("x").Should().Be(1);
-        Wired.GetErrorLogs(_now).Should().OnlyContain(e => e.ThrowCount == 0);
+        Monitor.GetErrorLogs(_now).Should().OnlyContain(e => e.ThrowCount == 0);
     }
 
     // --- builds ---
@@ -946,7 +947,7 @@ public sealed class WiredExecutionModelTests
             .FloorItem(CLICK_ME)
             .Logic.OnClickAsync(ActionContext.CreateForPlayer((PlayerId)105, (RoomId)1), 0, Ct);
 
-    private int Logged(string text) => Wired.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries;
+    private int Logged(string text) => Monitor.GetRoomLogPage(1, 10_000, -1, -1, text).TotalEntries;
 
     private async Task TickAsync(int ticks)
     {

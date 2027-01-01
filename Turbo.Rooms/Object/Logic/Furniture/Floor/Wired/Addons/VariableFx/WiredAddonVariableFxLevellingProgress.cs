@@ -43,6 +43,17 @@ public class WiredAddonVariableFxLevellingProgress(
 
     protected override bool UsesValueRange => false;
 
+    /// <summary>
+    /// The level's own range is shown, so Habbo stores none: -1 in all four ints whatever was sent
+    /// (official client capture 2026-12-25, qlab-ctx64 and ctx65; a Number Display, which has none
+    /// either, keeps what it was sent).
+    /// </summary>
+    protected override void StoreRange(List<int> ints)
+    {
+        for (var i = PARAM_DEFAULT_MIN; i <= PARAM_DEFAULT_MAX + 1; i++)
+            ints[i] = -1;
+    }
+
     protected override IEnumerable<IWiredParamRule> GetCategoryParamRules() =>
         [
             new WiredRangeParamRule(

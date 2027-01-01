@@ -110,13 +110,14 @@ public sealed class GameCounterOwnershipTests
         await TickSecondsAsync(2);
         (first.GetState(), second.GetState()).Should().Be((28, 58), "the first counts on");
 
-        // The first counter's hold and reset are its own.
+        // The first counter's hold and reset are its own. By hand a counter is reset held.
         await first.OnUseAsync(Owner, 0, Ct);
         (Game.IsGameRunning, Game.IsGamePaused).Should().Be((true, false));
 
         await first.OnUseAsync(Owner, 2, Ct);
         Game.IsGameRunning.Should().BeTrue("only the owner's reset ends the game");
 
+        await second.OnUseAsync(Owner, 0, Ct);
         await second.OnUseAsync(Owner, 2, Ct);
         Game.IsGameRunning.Should().BeFalse();
     }
@@ -185,6 +186,7 @@ public sealed class GameCounterOwnershipTests
         (Game.IsGameRunning, Game.IsGamePaused).Should().Be((true, false));
         Game.GetScore(GameTeamType.Green).Should().Be(2, "the same game goes on");
 
+        await counter.OnUseAsync(Owner, 0, Ct);
         await counter.OnUseAsync(Owner, 2, Ct);
 
         Game.IsGameRunning.Should().BeFalse("the owner's reset ends the game");
@@ -243,10 +245,12 @@ public sealed class GameCounterOwnershipTests
         await WiredTickAsync();
         (starts.Logic.GetState(), ends.Logic.GetState()).Should().Be((0, 0));
 
+        await first.OnUseAsync(Owner, 0, Ct);
         await first.OnUseAsync(Owner, 2, Ct);
         await WiredTickAsync();
         ends.Logic.GetState().Should().Be(0, "the first counter owns no game");
 
+        await second.OnUseAsync(Owner, 0, Ct);
         await second.OnUseAsync(Owner, 2, Ct);
         await WiredTickAsync();
         ends.Logic.GetState().Should().Be(1);

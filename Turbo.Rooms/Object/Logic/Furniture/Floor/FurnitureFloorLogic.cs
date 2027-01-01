@@ -5,6 +5,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Rooms;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Events.Avatar;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
@@ -36,6 +37,8 @@ public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
     public virtual bool ListensForTileClicks() => false;
 
     public virtual bool KeepsLying(IRoomAvatar avatar) => false;
+
+    public virtual Rotation? TurnsAvatarTo(IRoomAvatar avatar) => null;
 
     public override bool CanRoll() => true;
 
@@ -96,6 +99,18 @@ public class FurnitureFloorLogic(IStuffDataFactory stuffDataFactory, IRoomFloorI
     public virtual Task OnWalkOffAsync(IRoomAvatar avatar, CancellationToken ct) =>
         _ctx.PublishRoomEventAsync(
             new AvatarWalkOffFurniEvent
+            {
+                RoomId = _ctx.RoomId,
+                CausedBy = ActionContext.CreateForAvatar(avatar, _ctx.RoomId),
+                ObjectId = avatar.ObjectId,
+                FurniId = _ctx.ObjectId,
+            },
+            ct
+        );
+
+    public virtual Task OnStepAcrossAsync(IRoomAvatar avatar, CancellationToken ct) =>
+        _ctx.PublishRoomEventAsync(
+            new AvatarStepOnFurniEvent
             {
                 RoomId = _ctx.RoomId,
                 CausedBy = ActionContext.CreateForAvatar(avatar, _ctx.RoomId),

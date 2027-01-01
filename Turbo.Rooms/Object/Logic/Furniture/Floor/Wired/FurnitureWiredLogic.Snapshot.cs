@@ -56,6 +56,18 @@ public abstract partial class FurnitureWiredLogic
         _snapshotItemsVersion = -1;
     }
 
+    /// <summary>
+    /// The snapshots a run that kept the box as it was reads, less the furni gone since: those of
+    /// the save made meanwhile are not its own.
+    /// </summary>
+    private void UseHeldSnapshots(WiredHeldConfig held)
+    {
+        var picks = GetStuffIds();
+
+        _furniSnapshot = held.FurniSnapshot?.Where(x => picks.Contains(x.Key)).ToDictionary();
+        _wallSnapshot = held.WallSnapshot?.Where(x => picks.Contains(x.Key)).ToDictionary();
+    }
+
     /// <summary>The wall snapshot. Read-only: the dictionary is shared between reads.</summary>
     protected Dictionary<int, WiredWallSnapshotEntry> GetWallSnapshot()
     {
@@ -84,6 +96,11 @@ public abstract partial class FurnitureWiredLogic
     /// </summary>
     private void DropEntriesOfFurniNoLongerPicked()
     {
+        // The stored sections are the saved box's, not the held one's: dropping what the held picks
+        // do not name lost the entries of the furni picked since.
+        if (_runsHeldConfig)
+            return;
+
         var itemsVersion = FurniModule.ItemsVersion;
 
         if (itemsVersion == _snapshotItemsVersion)

@@ -11,6 +11,7 @@ using Turbo.Database.Entities.Players;
 using Turbo.Gamedata.ChatStyles;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo.Client;
 using Turbo.Players.Providers;
 using Turbo.Plugins;
 using Turbo.Plugins.Configuration;
@@ -453,8 +454,9 @@ public sealed class ChatStyleContentTests
             Provider = new ChatStyleProvider(Db, NullLogger<IChatStyleProvider>.Instance);
             _client = new HabboClientService(
                 _habbo,
-                _assets.Store,
-                new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
+                _assets.Store.ClientOptions(
+                    new TestOptionsMonitor<GamedataConfig>(new GamedataConfig())
+                ),
                 TimeProvider.System,
                 NullLogger<HabboClientService>.Instance
             );
@@ -565,7 +567,7 @@ public sealed class ChatStyleContentTests
         {
             TestClientRelease.Serve(
                 (url, data) => _habbo.Files[url] = data,
-                (ChatStyleService.CLIENT_LIBRARY, ChatStyleServiceTests.ChatLibrary(newer: false))
+                (ChatStyleLibrary.CLIENT_LIBRARY, ChatStyleServiceTests.ChatLibrary(newer: false))
             );
             await _client.CheckAsync(wait: true, Ct);
             await Styles.ImportFromClientAsync(STAFF, replaceChanged: false, Ct);
@@ -580,11 +582,11 @@ public sealed class ChatStyleContentTests
                             File.ReadAllBytes(
                                 _assets.Store.FullPathOf(
                                     AssetBundleKind.Template,
-                                    ChatStyleService.LIBRARY
+                                    ChatStyleLibrary.LIBRARY
                                 )
                             )
                         )
-                        .Files[ChatStyleService.DEFINITIONS_FILE]
+                        .Files[ChatStyleLibrary.DEFINITIONS_FILE]
                 )!["styles"]!
                     .AsArray()
                     .Select(x => x!["id"]!.GetValue<int>()),

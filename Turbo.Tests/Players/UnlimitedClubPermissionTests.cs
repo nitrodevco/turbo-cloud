@@ -16,8 +16,8 @@ namespace Turbo.Tests.Players;
 
 /// <summary>
 /// A membership held by permission: a player holding <c>club.habbo_club.unlimited</c> or
-/// <c>club.builders_club.unlimited</c> is a member of that club, at the highest Builders Club
-/// furni limit, for as long as they hold it, without a row being written. A node that runs out
+/// <c>club.builders_club.unlimited</c> is a member of that club, at a Builders Club furni limit
+/// of its own, for as long as they hold it, without a row being written. A node that runs out
 /// shows its own end; a permanent one shows 7 days of Habbo Club or 24 hours of Builders Club
 /// left, which never come closer. Granting or taking the node away tells everything that reads
 /// the membership.
@@ -109,7 +109,7 @@ public sealed class UnlimitedClubPermissionTests : IDisposable
     }
 
     [Fact]
-    public async Task APermanentBuildersClubNode_LendsAtTheHighestLimit_ShowingADayLeft()
+    public async Task APermanentBuildersClubNode_LendsAtALimitOfItsOwn_ShowingADayLeft()
     {
         _held[PermissionNodes.Club.BUILDERS_CLUB_UNLIMITED] = null;
         var grain = Grain();
@@ -127,7 +127,7 @@ public sealed class UnlimitedClubPermissionTests : IDisposable
         builders.IsActive.Should().BeTrue();
         builders.SecondsLeft.Should().BeInRange(24 * 3600 - 60, 24 * 3600);
         builders.FurniLimit.Should().Be(1000);
-        builders.MaxFurniLimit.Should().Be(1000);
+        builders.MaxFurniLimit.Should().Be(2_000_000, "the ceiling is the hotel's, not theirs");
 
         _held.Clear();
 

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Assets;
 using Turbo.Assets.Nitro;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
@@ -39,9 +40,7 @@ internal sealed class ClientFigureNumbers(
 
     private Read Current()
     {
-        var file = new FileInfo(
-            store.FullPathOf(AssetBundleKind.Template, ClientBundleBuilder.AVATAR_LIBRARY)
-        );
+        var file = new FileInfo(store.FullPathOf(AssetBundleKind.Template, ClientLibraries.AVATAR));
 
         lock (_gate)
         {

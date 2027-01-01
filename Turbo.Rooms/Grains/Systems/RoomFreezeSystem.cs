@@ -21,21 +21,23 @@ namespace Turbo.Rooms.Grains.Systems;
 /// <summary>
 /// Freeze, played on the room's game (<see cref="RoomGameSystem"/>) by the avatars who joined a
 /// team through a Freeze gate: the teams, the scores, the counter that owns the game and its end
-/// are the game's, and what is Freeze's own is here. The rules are Arcturus Morningstar's
-/// (<c>FreezeGame</c>, <c>FreezeGamePlayer</c>, <c>FreezeHandleSnowballExplosion</c>), an
-/// inference with no official capture, and every number is an option of <c>RoomConfig</c>:
+/// are the game's, and what is Freeze's own is here. The rules are Habbo's as one player showed
+/// them (official client capture 2026-12-24, qlab-ctx31 to qlab-ctx42), and every number is an
+/// option of <c>RoomConfig</c>:
 /// <list type="bullet">
-/// <item>A game starts each player with lives and snowballs. A player throws by using a Freeze
-/// tile they stand on or beside; the snowball lies for the fuse, then blasts along the field.</item>
-/// <item>A player the blast reaches loses a life and stands frozen, then thaws shielded. The
-/// thrower's team gains points for an enemy and loses them for a teammate or themselves. Out of
-/// lives, a player goes to an exit tile and out of their team.</item>
-/// <item>A whole ice block stops the blast and breaks, sometimes leaving a power-up.</item>
+/// <item>A player starts with a snowball, and with lives in a room with an Exit Tile. They throw
+/// by using a Freeze tile they stand on or beside; the snowball lies from the next beat, and
+/// blasts two seconds after it, a tile further along the field every tenth of a second.</item>
+/// <item>A player the blast reaches loses a life and its points, stands frozen for five seconds
+/// and is shielded for five more. Out of lives, they go to an exit once thawed, and out of their
+/// team.</item>
+/// <item>A whole ice block stops the blast and breaks, sometimes leaving a power-up. A snowball
+/// it reaches blasts at once.</item>
+/// <item>A held game takes no throw, and nothing else waits for it: a snowball lands and blasts,
+/// a player thaws and a shield ends as if it ran (qlab-ctx41 m2, qlab-ctx42 m1 to m4).</item>
 /// </list>
-/// Unlike Arcturus: the blast stops at a whole block and at the field's edge (there it passes
-/// through), the frozen and shield effects are shown (there a room effect is dropped for anyone
-/// in a game), and the game ends once one team is left. A held game holds the snowballs, the
-/// thaws and the shields with it.
+/// Inferences, from having had one player: the thrower's team gains points for an enemy, and the
+/// game ends once one team is left of several.
 /// </summary>
 public sealed class RoomFreezeSystem(RoomGrain roomGrain)
     : RoomGrainComponent(roomGrain),
@@ -46,11 +48,15 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
     /// <summary>The state of a tile a snowball blasted: 11000 and the delay it is drawn with.</summary>
     private const int BLAST_STATE = 11000;
 
-    /// <summary>The state of a tile a snowball lies on: a thousand for each tile it will reach.</summary>
-    private const int SNOWBALL_STATE_PER_TILE = 1000;
-
-    /// <summary>How often the game looks at its clock while its counter holds it.</summary>
-    private const int HELD_RETRY_MS = 250;
+    /// <summary>
+    /// The state of a tile a snowball lies on: a thousand, and another for every second range
+    /// power-up of its thrower up to four, or six for a mega snowball (official client capture
+    /// 2026-12-24, qlab-ctx40: 1000 with one, 2000 with two and three, 3000 with four and five,
+    /// 4000 with six to eight).
+    /// </summary>
+    private const int SNOWBALL_STATE = 1000;
+    private const int LARGEST_SNOWBALL = 4;
+    private const int MEGA_SNOWBALL = 6;
 
     private const string FROZE_A_HABBO = "esa";
     private const string POWER_UP_TAKEN = "freezepowerup";
@@ -75,32 +81,64 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
         public long ShieldUntilMs;
     }
 
+    /// <summary>
+    /// A thrown snowball: it lies on the tile from <paramref name="LandsAtMs"/> and blasts at
+    /// <paramref name="BlastsAtMs"/>.
+    /// </summary>
     private sealed record Snowball(
-        long DueAtMs,
+        long LandsAtMs,
+        long BlastsAtMs,
         RoomObjectId ThrowerId,
         RoomObjectId TileId,
+        int Size,
         int Reach,
         bool Diagonal,
         bool Straight
+    )
+    {
+        public bool HasLanded { get; set; }
+
+        public long DueAtMs => HasLanded ? BlastsAtMs : LandsAtMs;
+    }
+
+    /// <summary>
+    /// One arm of a blast on its way, at the tile it reaches at <paramref name="ArrivesAtMs"/> and
+    /// with <paramref name="Left"/> more to go.
+    /// </summary>
+    private sealed record Front(
+        long ArrivesAtMs,
+        int X,
+        int Y,
+        (int X, int Y) Direction,
+        int Left,
+        RoomObjectId ThrowerId
     );
 
     private readonly Dictionary<RoomObjectId, FreezePlayer> _players = [];
     private readonly List<Snowball> _snowballs = [];
 
-    /// <summary>Blasted tiles and when each shows plain ice again.</summary>
-    private readonly Dictionary<RoomObjectId, long> _blastedUntilMs = [];
+    /// <summary>The blasts under way, by when each gets to its next tile.</summary>
+    private readonly PriorityQueue<Front, long> _fronts = new();
     private readonly Random _random = Random.Shared;
     private int _teamsAtStart;
+
+    /// <summary>
+    /// Whether the game is played for lives, which takes an Exit Tile as it starts. Without one a
+    /// hit freezes and shields a player and no more: they have no lives, the start and the hits no
+    /// points, and no block leaves a life (official client capture 2026-12-24, qlab-ctx38: five
+    /// hits in a game, 40 blocks).
+    /// </summary>
+    private bool _hasLives;
 
     public async Task OnRoomEventAsync(RoomEvent evt, CancellationToken ct)
     {
         switch (evt)
         {
-            case GameStartedEvent:
-                await StartAsync(ct);
-                break;
             case GameEndedEvent:
                 await EndAsync(ct);
+                break;
+            case GameTeamChangedEvent changed:
+                await ForgetAsync(changed.AvatarId, ct);
                 break;
             case PlayerLeftEvent left:
                 await ForgetAsync(left.ObjectId, ct);
@@ -143,37 +181,38 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
         _players.TryGetValue(avatarId, out var player) && player.ShieldUntilMs > 0;
 
     /// <summary>
-    /// A player used a Freeze tile: they throw a snowball onto it when they play, are not frozen,
-    /// have one to throw, stand on it or beside it, and nothing lies on it already.
+    /// A player used a Freeze tile: they throw a snowball onto it when they play, are not frozen by
+    /// one, have one to throw, stand on it or beside it, and none lies on it already. Where a
+    /// blast was makes no difference, nor being off the field or frozen by wired (official client
+    /// capture 2026-12-24, qlab-ctx37 h1, h6 and h10). It lies there from the room's next beat
+    /// (<see cref="RoomGameSystem.NextBeatMs"/>) and blasts exactly <c>FreezeFuseMs</c> after it.
     /// </summary>
-    public async Task<bool> ThrowAsync(
-        RoomObjectId avatarId,
-        FurnitureFreezeTileLogic tile,
-        CancellationToken ct
-    )
+    public bool Throw(RoomObjectId avatarId, FurnitureFreezeTileLogic tile)
     {
         if (
             !GameSystem.IsGameInPlay
             || !_players.TryGetValue(avatarId, out var player)
             || player.FrozenUntilMs > 0
             || player.Snowballs <= 0
-            || tile.GetState() != 0
+            || _snowballs.Any(x => x.TileId == tile.ObjectId)
             || !AvatarModule.TryGetAvatar(avatarId, out var avatar)
             || Math.Max(Math.Abs(avatar.X - tile.X), Math.Abs(avatar.Y - tile.Y)) > 1
         )
             return false;
 
         var mega = player.NextMega;
-        var reach = (mega ? RoomConfig.FreezeMaxExtraRange : player.ExtraRange) + 1;
+        var landsAtMs = GameSystem.NextBeatMs();
 
         _snowballs.Add(
             new Snowball(
-                NowMs() + RoomConfig.FreezeFuseMs,
+                landsAtMs,
+                landsAtMs + RoomConfig.FreezeFuseMs,
                 avatarId,
                 tile.ObjectId,
-                reach,
+                mega ? MEGA_SNOWBALL : Math.Min(LARGEST_SNOWBALL, 1 + player.ExtraRange / 2),
+                mega ? RoomConfig.FreezeMegaRange : RoomConfig.FreezeRange + player.ExtraRange,
                 Diagonal: mega || player.NextDiagonal,
-                Straight: true
+                Straight: mega || !player.NextDiagonal
             )
         );
 
@@ -181,38 +220,36 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
         player.NextMega = false;
         player.NextDiagonal = false;
 
-        await tile.SetStateAsync(reach * SNOWBALL_STATE_PER_TILE);
-
         ScheduleAgenda();
 
         return true;
     }
 
     /// <summary>
-    /// A player stepped onto a broken block: they take the power-up lying on it. False when
-    /// nothing was taken (a life past the most a player holds stays lying).
+    /// A player stepped onto a broken block and took what lay on it. No points come with it, nor
+    /// with breaking a block (official client capture 2026-12-24, qlab-ctx37 h1 to h3), and a life
+    /// past the most a player holds is taken for nothing (qlab-ctx34 g5: 6100 became 16000 at
+    /// three lives).
     /// </summary>
-    public async Task<bool> TakePowerUpAsync(
+    public async Task TakePowerUpAsync(
         RoomObjectId avatarId,
         FreezePowerUpType powerUp,
-        RoomObjectId blockId,
         CancellationToken ct
     )
     {
         if (
-            !GameSystem.IsGameInPlay
-            || !_players.TryGetValue(avatarId, out var player)
+            !_players.TryGetValue(avatarId, out var player)
             || !AvatarModule.TryGetAvatar(avatarId, out var avatar)
         )
-            return false;
+            return;
 
         switch (powerUp)
         {
             case FreezePowerUpType.Range:
-                player.ExtraRange = Math.Min(RoomConfig.FreezeMaxExtraRange, player.ExtraRange + 1);
+                player.ExtraRange++;
                 break;
             case FreezePowerUpType.Snowball:
-                player.Snowballs = Math.Min(RoomConfig.FreezeMaxSnowballs, player.Snowballs + 1);
+                player.Snowballs++;
                 break;
             case FreezePowerUpType.Diagonal:
                 player.NextDiagonal = true;
@@ -221,79 +258,100 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
                 player.NextMega = true;
                 break;
             case FreezePowerUpType.Life:
-                if (player.Lives >= RoomConfig.FreezeMaxLives)
-                    return false;
+                if (!_hasLives || player.Lives >= RoomConfig.FreezeMaxLives)
+                    break;
 
                 player.Lives++;
                 SendLives(avatar, player);
+                await ScoreAsync(player.Team, RoomConfig.FreezeLifePoints, avatarId, avatarId, ct);
                 break;
             case FreezePowerUpType.Shield:
-                await ShieldAsync(avatar, player, ct);
+                await ShieldAsync(avatar, player, RoomConfig.FreezeShieldMs, ct);
                 break;
-            default:
-                return false;
         }
-
-        await GameSystem.GiveScoreAsync(
-            player.Team,
-            RoomConfig.FreezePowerUpPoints,
-            blockId,
-            avatarId,
-            0,
-            ct
-        );
 
         // "For collecting %limit% Freeze power-ups" (badge_desc_ACH_FreezePowerUp).
         if (avatar is IRoomPlayer taker)
             GameSystem.RecordFacts(
                 (taker.PlayerId, AchievementSources.ROOM_GAME_ACTION, POWER_UP_TAKEN, 1)
             );
-
-        return true;
     }
 
-    private async Task StartAsync(CancellationToken ct)
+    /// <summary>
+    /// Sets the players up as a game starts. Who stands on the field with a Freeze team plays; who
+    /// has one and stands anywhere else is out of it, also in a room without a field. A player on
+    /// the field in no team is teleported to an exit; one in a wired or a Banzai team stays, and
+    /// does not play. Everyone on the field in a team, whatever its kind, brings it
+    /// <c>FreezeStartingPoints</c> in a game with lives (official client capture 2026-12-24,
+    /// qlab-ctx31 f6 and f23, ctx33 d10, ctx34 g17 to g21, ctx37 h1). Pets stay too (2/2, ctx37).
+    /// <para>
+    /// <see cref="RoomGameSystem"/> calls it before the game runs and before anyone hears of it:
+    /// Habbo's Banzai sphere showed red leading a game that did not run yet, and then the start
+    /// (2026-12-25, qlab-ctx46 q1).
+    /// </para>
+    /// </summary>
+    internal async Task StartAsync(CancellationToken ct)
     {
-        await ClearAsync(ct);
+        Clear();
 
-        for (var team = GameTeamType.Red; team <= GameTeamType.Yellow; team++)
+        _hasLives = !FurniModule.LogicsOf<FurnitureFreezeExitLogic>().IsEmpty;
+
+        var bystanders = new List<IRoomAvatar>();
+        var scorers = new List<(RoomObjectId AvatarId, GameTeamType Team)>();
+
+        foreach (var avatar in AvatarModule.Avatars.ToList())
         {
-            foreach (var avatarId in GameSystem.GetTeamMembers(team).ToList())
+            var team = GameSystem.GetTeam(avatar.ObjectId);
+            var plays =
+                team != GameTeamType.None
+                && GameSystem.GetTeamType(avatar.ObjectId) == WiredTeamType.Freeze;
+
+            if (TileAt(avatar.X, avatar.Y) is null)
             {
-                if (
-                    GameSystem.GetTeamType(avatarId) != WiredTeamType.Freeze
-                    || !AvatarModule.TryGetAvatar(avatarId, out var avatar)
-                )
-                    continue;
+                if (plays)
+                    await GameSystem.LeaveTeamAsync(avatar.ObjectId, ct);
 
-                var player = new FreezePlayer
-                {
-                    Team = team,
-                    Lives = RoomConfig.FreezeStartingLives,
-                    Snowballs = RoomConfig.FreezeStartingSnowballs,
-                };
-
-                _players[avatarId] = player;
-
-                SendLives(avatar, player);
+                continue;
             }
+
+            if (team == GameTeamType.None)
+            {
+                if (avatar is IRoomPlayer)
+                    bystanders.Add(avatar);
+
+                continue;
+            }
+
+            scorers.Add((avatar.ObjectId, team));
+
+            if (!plays)
+                continue;
+
+            var player = new FreezePlayer
+            {
+                Team = team,
+                Lives = _hasLives ? RoomConfig.FreezeStartingLives : 0,
+                Snowballs = RoomConfig.FreezeStartingSnowballs,
+            };
+
+            _players[avatar.ObjectId] = player;
+
+            SendLives(avatar, player);
         }
 
         _teamsAtStart = _players.Values.Select(x => x.Team).Distinct().Count();
 
-        if (_players.Count == 0)
-            return;
+        if (_hasLives)
+            foreach (var (avatarId, team) in scorers)
+                await GameSystem.AddPointsAsync(
+                    team,
+                    RoomConfig.FreezeStartingPoints,
+                    avatarId,
+                    ct
+                );
 
-        // Whoever stands on the field without playing is sent off it.
-        foreach (var avatar in AvatarModule.Avatars.ToList())
-        {
-            if (
-                !_players.ContainsKey(avatar.ObjectId)
-                && TileAt(avatar.X, avatar.Y) is not null
-                && RandomExit() is { } exit
-            )
-                await AvatarModule.RelocateAvatarAsync(avatar, exit, ct);
-        }
+        foreach (var avatar in bystanders)
+            await SendToExitAsync(avatar, ct);
     }
 
     private async Task EndAsync(CancellationToken ct)
@@ -303,34 +361,56 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
             if (!AvatarModule.TryGetAvatar(avatarId, out var avatar))
                 continue;
 
-            avatar.SetFrozen(false);
             player.FrozenUntilMs = 0;
             player.ShieldUntilMs = 0;
 
             await DressAsync(avatar, player, ct);
         }
 
-        await ClearAsync(ct);
+        Clear();
     }
 
-    /// <summary>Nothing lies on the field and nobody plays: the tiles are plain ice again.</summary>
-    private async Task ClearAsync(CancellationToken ct)
+    private void Clear()
     {
         TimerSystem.Cancel(AGENDA_TIMER_KEY);
 
-        foreach (
-            var tileId in _snowballs.Select(x => x.TileId).Concat(_blastedUntilMs.Keys).ToList()
-        )
-            await ResetTileAsync(tileId);
-
         _snowballs.Clear();
-        _blastedUntilMs.Clear();
+        _fronts.Clear();
         _players.Clear();
         _teamsAtStart = 0;
     }
 
-    private Task ForgetAsync(RoomObjectId avatarId, CancellationToken ct) =>
-        _players.Remove(avatarId) ? EndIfDecidedAsync(ct) : Task.CompletedTask;
+    /// <summary>
+    /// A player is out of the game: out of lives, out of their team or gone from the room. What
+    /// was left of their lives is taken from the team's score, ten points for each and ten for the
+    /// player: one who left with two lives took 30 (official client capture 2026-12-24,
+    /// qlab-ctx37 h12), one out of lives the last 10 (qlab-ctx34 g17).
+    /// </summary>
+    private async Task ForgetAsync(RoomObjectId avatarId, CancellationToken ct)
+    {
+        if (!_players.Remove(avatarId, out var player))
+            return;
+
+        // Frozen or shielded still, they are not any more.
+        if (AvatarModule.TryGetAvatar(avatarId, out var avatar))
+        {
+            player.FrozenUntilMs = 0;
+            player.ShieldUntilMs = 0;
+
+            await DressAsync(avatar, player, ct);
+        }
+
+        if (_hasLives)
+            await ScoreAsync(
+                player.Team,
+                -(player.Lives + 1) * RoomConfig.FreezeLifePoints,
+                avatarId,
+                default,
+                ct
+            );
+
+        await EndIfDecidedAsync(ct);
+    }
 
     private void ScheduleAgenda()
     {
@@ -345,8 +425,8 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
         foreach (var snowball in _snowballs)
             Consider(snowball.DueAtMs);
 
-        foreach (var until in _blastedUntilMs.Values)
-            Consider(until);
+        if (_fronts.Count > 0)
+            Consider(GameSystem.NextBeatMs());
 
         foreach (var player in _players.Values)
         {
@@ -362,35 +442,22 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
 
     private async Task OnAgendaAsync(CancellationToken ct)
     {
-        // Held by its counter, the game waits: what was due happens when it goes on.
-        if (GameSystem.IsGamePaused)
-        {
-            TimerSystem.Schedule(AGENDA_TIMER_KEY, HELD_RETRY_MS, OnAgendaAsync);
-
-            return;
-        }
-
-        var now = NowMs();
-
-        foreach (var (tileId, _) in _blastedUntilMs.Where(x => x.Value <= now).ToList())
-        {
-            _blastedUntilMs.Remove(tileId);
-
-            await ResetTileAsync(tileId);
-        }
+        var now = GameSystem.BeatMs();
 
         foreach (var (avatarId, player) in _players.ToList())
         {
-            if (!AvatarModule.TryGetAvatar(avatarId, out var avatar))
+            // One who went out before may have ended the game for the rest.
+            if (!IsPlaying(avatarId) || !AvatarModule.TryGetAvatar(avatarId, out var avatar))
                 continue;
 
             if (player.FrozenUntilMs > 0 && player.FrozenUntilMs <= now)
             {
-                // A thawed player is shielded for a while (Arcturus's unfreeze).
                 player.FrozenUntilMs = 0;
-                avatar.SetFrozen(false);
 
-                await ShieldAsync(avatar, player, ct);
+                if (_hasLives && player.Lives <= 0)
+                    await PutOutAsync(avatar, ct);
+                else
+                    await ShieldAsync(avatar, player, RoomConfig.FreezeThawShieldMs, ct);
             }
             else if (player.ShieldUntilMs > 0 && player.ShieldUntilMs <= now)
             {
@@ -402,82 +469,129 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
 
         foreach (var snowball in _snowballs.Where(x => x.DueAtMs <= now).ToList())
         {
-            _snowballs.Remove(snowball);
+            if (snowball.HasLanded)
+            {
+                // Its own tile is drawn with its first ring.
+                if (TileOf(snowball.TileId) is { } tile)
+                    Send(
+                        new Front(
+                            now + RoomConfig.FreezeBlastStepMs,
+                            tile.X,
+                            tile.Y,
+                            default,
+                            0,
+                            snowball.ThrowerId
+                        )
+                    );
 
-            await BlastAsync(snowball, ct);
+                SetOff(snowball, now);
+            }
+            else
+                await LandAsync(snowball);
         }
+
+        await BlastAsync(now, ct);
+
+        // What the game itself did on the beat goes out on it.
+        await GameSystem.SendGameFurniAsync(ct);
 
         if (GameSystem.IsGameRunning)
             ScheduleAgenda();
     }
 
-    private async Task BlastAsync(Snowball snowball, CancellationToken ct)
+    private async Task LandAsync(Snowball snowball)
     {
-        if (
-            !FurniModule.TryGetFloorItem(snowball.TileId, out var item)
-            || item.Logic is not FurnitureFreezeTileLogic origin
-        )
-            return;
+        snowball.HasLanded = true;
 
-        // The snowball is the thrower's to throw again.
+        if (TileOf(snowball.TileId) is { } tile)
+            await tile.ShowAsync(snowball.Size * SNOWBALL_STATE);
+    }
+
+    /// <summary>
+    /// A snowball blasts at <paramref name="atMs"/>: every arm of it is a step on its way, and the
+    /// snowball the thrower's to throw again.
+    /// </summary>
+    private void SetOff(Snowball snowball, long atMs)
+    {
+        _snowballs.Remove(snowball);
+
         if (_players.TryGetValue(snowball.ThrowerId, out var thrower))
-            thrower.Snowballs = Math.Min(RoomConfig.FreezeMaxSnowballs, thrower.Snowballs + 1);
+            thrower.Snowballs++;
 
-        List<(FurnitureFreezeTileLogic Tile, int Distance)> reached = [(origin, 0)];
-
-        await BreakBlockAsync(origin.X, origin.Y, 0, snowball, ct);
+        if (TileOf(snowball.TileId) is not { } tile)
+            return;
 
         foreach (
             var direction in (snowball.Straight ? STRAIGHT : []).Concat(
                 snowball.Diagonal ? DIAGONAL : []
             )
         )
+            Send(
+                new Front(
+                    atMs + RoomConfig.FreezeBlastStepMs,
+                    tile.X + direction.X,
+                    tile.Y + direction.Y,
+                    direction,
+                    snowball.Reach - 1,
+                    snowball.ThrowerId
+                )
+            );
+    }
+
+    private void Send(Front front) => _fronts.Enqueue(front, front.ArrivesAtMs);
+
+    /// <summary>
+    /// The blasts go on until the next beat: a tile further for every <c>FreezeBlastStepMs</c>,
+    /// along the field and no further, up to and with a whole block, and each snowball they get to
+    /// blasts from there. A tile shows the first to reach it on the beat, with the milliseconds it
+    /// takes from there (official client capture 2026-12-24, qlab-ctx39 p1: two tiles from one
+    /// that blasted, at 11200, another did at once instead of half a second later, 11300 around it
+    /// and 11500 three tiles off; the sixth tile showed 11100 on the next beat).
+    /// </summary>
+    private async Task BlastAsync(long beatMs, CancellationToken ct)
+    {
+        var nextBeatMs = GameSystem.NextBeatMs();
+        var shown = new HashSet<RoomObjectId>();
+
+        while (_fronts.TryPeek(out var front, out _) && front.ArrivesAtMs <= nextBeatMs)
         {
-            for (var distance = 1; distance <= snowball.Reach; distance++)
-            {
-                var (x, y) = (origin.X + direction.X * distance, origin.Y + direction.Y * distance);
+            _fronts.Dequeue();
 
-                // The blast runs along the field and no further, and a whole block stops it.
-                if (TileAt(x, y) is not { } tile)
-                    break;
+            if (TileAt(front.X, front.Y) is not { } tile)
+                continue;
 
-                reached.Add((tile, distance));
+            var delayMs = (int)(front.ArrivesAtMs - beatMs);
 
-                if (await BreakBlockAsync(x, y, distance, snowball, ct))
-                    break;
-            }
-        }
+            if (shown.Add(tile.ObjectId))
+                await tile.ShowAsync(BLAST_STATE + delayMs);
 
-        var until = NowMs() + RoomConfig.FreezeBlastShownMs;
+            if (_snowballs.Find(x => x.HasLanded && x.TileId == tile.ObjectId) is { } snowball)
+                SetOff(snowball, front.ArrivesAtMs);
 
-        foreach (var (tile, distance) in reached)
-        {
-            _blastedUntilMs[tile.ObjectId] = until;
-
-            await tile.SetStateAsync(BLAST_STATE + distance * RoomConfig.FreezeBlastStepMs);
-        }
-
-        foreach (var (tile, _) in reached)
-        {
             foreach (
                 var avatar in AvatarModule
-                    .GetAvatarsOnTile(MapModule.ToIdx(tile.X, tile.Y))
+                    .GetAvatarsOnTile(MapModule.ToIdx(front.X, front.Y))
                     .ToList()
             )
-                await HitAsync(avatar, snowball, ct);
-        }
+                await HitAsync(avatar, front.ThrowerId, tile.ObjectId, beatMs, ct);
 
-        await EndIfDecidedAsync(ct);
+            if (await BreakBlockAsync(front.X, front.Y, delayMs) || front.Left <= 0)
+                continue;
+
+            Send(
+                front with
+                {
+                    ArrivesAtMs = front.ArrivesAtMs + RoomConfig.FreezeBlastStepMs,
+                    X = front.X + front.Direction.X,
+                    Y = front.Y + front.Direction.Y,
+                    Left = front.Left - 1,
+                }
+            );
+        }
     }
 
     /// <summary>Breaks the whole block on a tile; false when there was none.</summary>
-    private async Task<bool> BreakBlockAsync(
-        int x,
-        int y,
-        int distance,
-        Snowball snowball,
-        CancellationToken ct
-    )
+    private async Task<bool> BreakBlockAsync(int x, int y, int delayMs)
     {
         var block = FurniModule
             .GetFloorItemsOnTile(MapModule.ToIdx(x, y))
@@ -488,28 +602,49 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
         if (block is null)
             return false;
 
-        var powerUp =
-            _random.Next(100) < RoomConfig.FreezePowerUpChancePercent
-                ? (FreezePowerUpType)
-                    _random.Next((int)FreezePowerUpType.Range, (int)FreezePowerUpType.Shield + 1)
-                : FreezePowerUpType.None;
-
-        await block.BreakAsync(powerUp, distance * RoomConfig.FreezeBlastStepMs);
-
-        if (_players.TryGetValue(snowball.ThrowerId, out var thrower))
-            await GameSystem.GiveScoreAsync(
-                thrower.Team,
-                RoomConfig.FreezeBlockPoints,
-                block.ObjectId,
-                snowball.ThrowerId,
-                0,
-                ct
-            );
+        await block.BreakAsync(PickPowerUp(), delayMs);
 
         return true;
     }
 
-    private async Task HitAsync(IRoomAvatar avatar, Snowball snowball, CancellationToken ct)
+    /// <summary>
+    /// What a block leaves as it breaks, by <c>FreezePowerUpWeights</c>; no life in a game without
+    /// them.
+    /// </summary>
+    private FreezePowerUpType PickPowerUp()
+    {
+        var weights = RoomConfig
+            .FreezePowerUpWeights.Select(
+                (weight, i) =>
+                    !_hasLives && FreezePowerUpType.None + i == FreezePowerUpType.Life ? 0 : weight
+            )
+            .ToArray();
+        var picked = _random.Next(Math.Max(1, weights.Sum()));
+
+        for (var i = 0; i < weights.Length; i++)
+        {
+            picked -= weights[i];
+
+            if (picked < 0)
+                return FreezePowerUpType.None + i;
+        }
+
+        return FreezePowerUpType.None;
+    }
+
+    /// <summary>
+    /// A blast reached a player: they lose a life, which costs their team its ten points, and
+    /// stand frozen; also with their last life, and only then are they out (official client capture
+    /// 2026-12-24, qlab-ctx34 g17: 40, 30, 20 and 10 with the hits, 0 as they went). Neither
+    /// <c>@is_frozen</c> nor Unfreeze User knows of it: the box did not thaw them (qlab-ctx37 h5).
+    /// </summary>
+    private async Task HitAsync(
+        IRoomAvatar avatar,
+        RoomObjectId throwerId,
+        RoomObjectId tileId,
+        long beatMs,
+        CancellationToken ct
+    )
     {
         if (
             !_players.TryGetValue(avatar.ObjectId, out var player)
@@ -518,66 +653,58 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
         )
             return;
 
-        if (_players.TryGetValue(snowball.ThrowerId, out var thrower))
+        if (_hasLives)
         {
-            var enemy = thrower.Team != player.Team;
+            player.Lives--;
 
-            await GameSystem.GiveScoreAsync(
-                thrower.Team,
-                enemy ? RoomConfig.FreezeHitPoints : RoomConfig.FreezeFriendlyHitPoints,
-                snowball.TileId,
-                snowball.ThrowerId,
-                0,
-                ct
-            );
+            SendLives(avatar, player);
+
+            await ScoreAsync(player.Team, -RoomConfig.FreezeLifePoints, tileId, default, ct);
+        }
+
+        if (_players.TryGetValue(throwerId, out var thrower) && thrower.Team != player.Team)
+        {
+            await ScoreAsync(thrower.Team, RoomConfig.FreezeHitPoints, tileId, throwerId, ct);
 
             // "For freezing %limit% Habbos in Freeze" (badge_desc_ACH_EsA1). Inference: an
             // enemy, since a teammate could be frozen for it at will.
-            if (
-                enemy
-                && AvatarModule.TryGetAvatar(snowball.ThrowerId, out var by)
-                && by is IRoomPlayer freezer
-            )
+            if (AvatarModule.TryGetAvatar(throwerId, out var by) && by is IRoomPlayer freezer)
                 GameSystem.RecordFacts(
                     (freezer.PlayerId, AchievementSources.ROOM_GAME_ACTION, FROZE_A_HABBO, 1)
                 );
         }
 
-        player.Lives--;
-
-        SendLives(avatar, player);
-
-        if (player.Lives <= 0)
-        {
-            await PutOutAsync(avatar, ct);
-
-            return;
-        }
-
-        player.FrozenUntilMs = NowMs() + RoomConfig.FreezeFrozenMs;
-        player.Snowballs = Math.Max(
-            Math.Min(player.Snowballs, RoomConfig.FreezeStartingSnowballs),
-            player.Snowballs - RoomConfig.FreezeSnowballsLostOnHit
-        );
-        player.ExtraRange = Math.Max(0, player.ExtraRange - RoomConfig.FreezeRangeLostOnHit);
+        // Their snowballs and their range they keep (qlab-ctx39 p1, two hits).
+        player.FrozenUntilMs = beatMs + RoomConfig.FreezeFrozenMs;
 
         await AvatarModule.StopWalkingAsync(avatar, ct);
-
-        avatar.SetFrozen(true);
 
         await DressAsync(avatar, player, ct);
     }
 
-    /// <summary>Out of lives: to an exit tile, and out of the team.</summary>
+    /// <summary>
+    /// Out of lives: teleported to an exit, straight from the effect of the frozen, and out of the
+    /// team and so of the game (official client capture 2026-12-24, qlab-ctx39 p1).
+    /// </summary>
     private async Task PutOutAsync(IRoomAvatar avatar, CancellationToken ct)
     {
-        _players.Remove(avatar.ObjectId);
-
-        if (RandomExit() is { } exit)
-            await AvatarModule.RelocateAvatarAsync(avatar, exit, ct);
+        await SendToExitAsync(avatar, ct);
 
         await GameSystem.RetireFromTeamAsync(avatar.ObjectId, ct);
     }
+
+    private Task SendToExitAsync(IRoomAvatar avatar, CancellationToken ct) =>
+        RandomExit() is { } exit
+            ? AvatarModule.TeleportAvatarAsync(avatar, exit, fast: false, ct)
+            : Task.CompletedTask;
+
+    private Task ScoreAsync(
+        GameTeamType team,
+        int points,
+        RoomObjectId sourceId,
+        RoomObjectId scorerId,
+        CancellationToken ct
+    ) => GameSystem.GiveScoreAsync(team, points, sourceId, scorerId, 0, ct);
 
     /// <summary>
     /// The game is over once nobody plays Freeze any more, or one team is left of several. A
@@ -611,32 +738,51 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
         return false;
     }
 
-    private async Task ShieldAsync(IRoomAvatar avatar, FreezePlayer player, CancellationToken ct)
+    private async Task ShieldAsync(
+        IRoomAvatar avatar,
+        FreezePlayer player,
+        int shieldMs,
+        CancellationToken ct
+    )
     {
-        var now = NowMs();
-
-        if (player.ShieldUntilMs <= 0)
-            player.ShieldUntilMs = now + RoomConfig.FreezeShieldMs;
-        else if (RoomConfig.FreezeShieldStacks)
-            player.ShieldUntilMs += RoomConfig.FreezeShieldMs;
+        player.ShieldUntilMs = Math.Max(player.ShieldUntilMs, GameSystem.BeatMs() + shieldMs);
 
         await DressAsync(avatar, player, ct);
 
         ScheduleAgenda();
     }
 
-    /// <summary>The effect of what the player is now: frozen, shielded, or their team's.</summary>
+    /// <summary>
+    /// The effect of what the player is now, frozen or shielded, over their team's, which they
+    /// keep.
+    /// </summary>
     private Task DressAsync(IRoomAvatar avatar, FreezePlayer player, CancellationToken ct)
     {
         var effectId =
             player.FrozenUntilMs > 0 ? RoomConfig.FreezeFrozenEffectId
             : player.ShieldUntilMs > 0 ? EffectOf(RoomConfig.FreezeShieldEffectIds, player.Team)
-            : EffectOf(RoomConfig.FreezeTeamEffectIds, player.Team);
+            : NO_EFFECT;
 
-        return avatar.EffectId == effectId
-            ? Task.CompletedTask
-            : AvatarModule.SetAvatarEffectAsync(avatar.ObjectId, effectId, ct);
+        if (effectId > 0)
+            return AvatarModule.SetAvatarEffectAsync(
+                avatar.ObjectId,
+                effectId,
+                AvatarEffectSource.Freeze,
+                ct
+            );
+
+        // A teleport's effect, or wired's Freeze, ends by itself.
+        return IsGameEffect(avatar.EffectId, player.Team)
+            ? AvatarModule.PutKeptEffectBackAsync(avatar, ct)
+            : Task.CompletedTask;
     }
+
+    private bool IsGameEffect(int effectId, GameTeamType team) =>
+        effectId > 0
+        && (
+            effectId == RoomConfig.FreezeFrozenEffectId
+            || effectId == EffectOf(RoomConfig.FreezeShieldEffectIds, team)
+        );
 
     private static int EffectOf(int[] effectIds, GameTeamType team) =>
         (int)team < effectIds.Length ? effectIds[(int)team] : NO_EFFECT;
@@ -645,24 +791,22 @@ public sealed class RoomFreezeSystem(RoomGrain roomGrain)
     /// The player's lives, for the gauge the client draws on their avatar
     /// (<c>RoomMessageHandler.onGamePlayerNumberValue</c>, by room index).
     /// </summary>
-    private void SendLives(IRoomAvatar avatar, FreezePlayer player) =>
-        _roomGrain.SendComposerToRoomAndForget(
-            new GamePlayerValueMessageComposer
-            {
-                UserId = avatar.ObjectId.Value,
-                Value = Math.Max(0, player.Lives),
-            }
-        );
-
-    private async Task ResetTileAsync(RoomObjectId tileId)
+    private void SendLives(IRoomAvatar avatar, FreezePlayer player)
     {
-        if (
-            FurniModule.TryGetFloorItem(tileId, out var item)
-            && item.Logic is FurnitureFreezeTileLogic tile
-            && tile.GetState() != 0
-        )
-            await tile.SetStateAsync(0);
+        if (_hasLives)
+            _roomGrain.SendComposerToRoomAndForget(
+                new GamePlayerValueMessageComposer
+                {
+                    UserId = avatar.ObjectId.Value,
+                    Value = player.Lives,
+                }
+            );
     }
+
+    private FurnitureFreezeTileLogic? TileOf(RoomObjectId tileId) =>
+        FurniModule.TryGetFloorItem(tileId, out var item)
+            ? item.Logic as FurnitureFreezeTileLogic
+            : null;
 
     private FurnitureFreezeTileLogic? TileAt(int x, int y) =>
         MapModule.InBounds(x, y)

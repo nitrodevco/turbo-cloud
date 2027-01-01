@@ -204,8 +204,25 @@ public interface IFurnitureCustody
         CancellationToken ct
     );
 
-    /// <summary>None -> inventory: one row per furni, in order.</summary>
+    /// <summary>
+    /// None -> inventory: one row per furni, in order. When <paramref name="cause"/> was charged,
+    /// this is what it paid for, and the same transaction closes the charge.
+    /// </summary>
     Task<IReadOnlyList<CustodyFurni>> CreateInInventoryAsync(
+        PlayerId owner,
+        IReadOnlyList<FurniToMake> furni,
+        MovementCause cause,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// <see cref="CreateInInventoryAsync(PlayerId, IReadOnlyList{FurniToMake}, MovementCause, CancellationToken)"/>
+    /// in the caller's unit of work (a bought offer's furni beside its pets, a marketplace item
+    /// beside the sale). The rows are saved, so their ids exist, when it answers; the caller
+    /// closes the charge, commits, and has the inventory list them.
+    /// </summary>
+    Task<IReadOnlyList<CustodyFurni>> CreateInInventoryAsync(
+        TurboDbContext dbCtx,
         PlayerId owner,
         IReadOnlyList<FurniToMake> furni,
         MovementCause cause,
@@ -226,10 +243,12 @@ public interface IFurnitureCustody
     );
 
     /// <summary>
-    /// None -> inventory, two linked teleporters per definition: each row names the other in its
-    /// <c>room_linker</c> section, and no half is ever left unlinked. Answers the rows pair by pair.
+    /// None -> inventory, two linked teleporters per definition, in the caller's unit of work: each
+    /// row names the other in its <c>room_linker</c> section, and no half is ever left unlinked.
+    /// Answers the rows pair by pair.
     /// </summary>
     Task<IReadOnlyList<CustodyFurni>> CreateTeleportPairsInInventoryAsync(
+        TurboDbContext dbCtx,
         PlayerId owner,
         IReadOnlyList<int> definitionIds,
         MovementCause cause,
@@ -242,6 +261,19 @@ public interface IFurnitureCustody
     /// <see cref="TakeOutOfPresentAsync"/>.
     /// </summary>
     Task<CustodyFurni> CreatePresentInInventoryAsync(
+        PlayerId owner,
+        FurniToMake present,
+        FurniToMake content,
+        MovementCause cause,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// <see cref="CreatePresentInInventoryAsync(PlayerId, FurniToMake, FurniToMake, MovementCause, CancellationToken)"/>
+    /// in the caller's unit of work (a recycler's box beside the furni it used up).
+    /// </summary>
+    Task<CustodyFurni> CreatePresentInInventoryAsync(
+        TurboDbContext dbCtx,
         PlayerId owner,
         FurniToMake present,
         FurniToMake content,

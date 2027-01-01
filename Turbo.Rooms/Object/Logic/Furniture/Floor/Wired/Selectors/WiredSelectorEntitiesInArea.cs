@@ -41,7 +41,9 @@ public class WiredSelectorEntitiesInArea(
         );
         foreach (var avatar in AvatarModule.Avatars)
         {
-            if (area.Contains(avatar.X, avatar.Y))
+            var (x, y) = MapModule.TileXYOf(avatar);
+
+            if (area.Contains(x, y))
                 output.SelectedAvatarIds.Add(avatar.ObjectId);
         }
 

@@ -15,7 +15,7 @@ namespace Turbo.Primitives.Catalog.Editing;
 public interface ICatalogEditService
 {
     /// <summary>
-    /// Edits saved since the last publish. A <c>:reload catalog</c> puts them live too, without
+    /// Edits saved since the last publish. A <c>:refresh catalog</c> puts them live too, without
     /// counting; a restart starts at none, the catalogs being loaded fresh.
     /// </summary>
     int UnpublishedChanges { get; }

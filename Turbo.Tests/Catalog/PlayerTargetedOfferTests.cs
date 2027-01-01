@@ -44,7 +44,7 @@ public sealed class PlayerTargetedOfferTests : IDisposable
 
     public PlayerTargetedOfferTests()
     {
-        _fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        _fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
         _fakes.Handlers["GetCatalogSnapshot"] = _ =>
             CatalogSnapshot.Empty with
             {
@@ -174,7 +174,7 @@ public sealed class PlayerTargetedOfferTests : IDisposable
 
         (await grain.PurchaseAsync(OFFER, 2, Ct)).Should().BeTrue();
 
-        var debit = (List<WalletDebitRequest>)_fakes.Log.Of("TryDebitAsync").Single().Args[0]!;
+        var debit = (List<WalletDebitRequest>)_fakes.Log.Of("ChargeAsync").Single().Args[0]!;
 
         debit
             .Select(x => (x.CurrencyKind, x.Amount))
@@ -201,7 +201,7 @@ public sealed class PlayerTargetedOfferTests : IDisposable
 
         (await grain.PurchaseAsync(OFFER, 4, Ct)).Should().BeFalse();
 
-        _fakes.Log.Of("TryDebitAsync").Should().BeEmpty();
+        _fakes.Log.Of("ChargeAsync").Should().BeEmpty();
         _fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty();
     }
 
@@ -209,7 +209,7 @@ public sealed class PlayerTargetedOfferTests : IDisposable
     public async Task A_short_balance_grants_nothing()
     {
         _config.Offers.Add(Offer());
-        _fakes.Handlers["TryDebitAsync"] = _ =>
+        _fakes.Handlers["ChargeAsync"] = _ =>
             Task.FromResult(
                 WalletDebitResult.InsufficientBalance(
                     new WalletDebitFailure { CurrencyKind = CurrencyKind.Credits, Amount = 25 }

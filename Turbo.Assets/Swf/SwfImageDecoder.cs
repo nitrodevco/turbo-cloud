@@ -48,7 +48,7 @@ public static class SwfImageDecoder
             offset++;
         }
 
-        if (width == 0 || height == 0 || width > RgbaImage.MAX_SIDE || height > RgbaImage.MAX_SIDE)
+        if (!RgbaImage.IsTaken(width, height))
             throw new AssetFormatException(
                 $"An SWF bitmap of {width}x{height} is not one this reader takes."
             );

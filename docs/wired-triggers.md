@@ -81,7 +81,10 @@ while one user sat, stood, lay down and slept, and its flash showed what it fire
 | 29 | `wf_trg_receive_message` | Receive Link Message | `WiredTriggerReceiveMessage` | picked, selector | no | `[]` |
 | 30 | `wf_trg_receive_dataframe` | Receive Link Dataframe | `WiredTriggerReceiveDataframe` | picked, selector | no | thirteen `0` |
 
-User Walks On Furni has one int since build 140, "each step"; before it the box opened without.
+User Walks On Furni has one int since build 140, "each step"; before it the box opened without. With
+it on, the box fires for each tile of the furni stepped onto, the first included, straight or
+diagonal; off, once on coming onto the furni (`qlab-ctx72`, 2026-12-27: a walk across a 3x3 pitch
+fired 3 and 1 times). Coming from one furni straight onto another fires either way.
 Codes 31 to 35 came with it and are in [Wired of Client Build 140](wired-build-140.md).
 
 A box nobody saved opens with an empty text, except the dataframe trigger, whose twelve variable
@@ -102,6 +105,8 @@ A trigger not listed here has no options: its editor shows only its furni picker
 The text is the keyword ("What is said:"), at most 1000 characters in the editor, and a longer
 save is cut to that here. "Match all text" greys the keyword box out and fires on any line. The
 two checkboxes are listed hide first, but the editor writes the owner box first and hide last.
+With "Only the room owner can trigger" a bot's line does not fire it, and the owner's does
+(`qlab-ctx73`, 2026-12-27, 2/2 each; another user, or one with rights, was not recorded).
 Habbo fires a keyword of 191 characters and not one of 202, so here a keyword past
 `WiredConfig.ChatTriggerPatternMaxLength` (200) never fires. A `#(name)` marker in the keyword
 hands what was typed there to the Variable Capturer of that name on the stack.
@@ -141,7 +146,8 @@ whoever scored is the triggering user.
 The text is the bot's name, from the "Bot Name" box, which takes 32 characters. The user source,
 titled "Select bots source:", is a bot by that name (100, the default) or a selector's bots
 (200). Bot reaches Furni also picks the furni the bot is to reach (picked or a selector's);
-in its stack the bot is the triggering user and the furni the triggering furni
+in its stack the bot is the triggering user and the furni the triggering furni. In Bot reaches
+user's stack the bot is the triggering user too, and the user it reached is "The reached user"
 ([Wired Stacks](wired-stacks.md#bots-and-pets)).
 
 ### Counter Reaches Set Time (15)
@@ -155,7 +161,10 @@ writes the seconds slider as two ints:
 | 1 | minutes | 0 to 99 |
 | 2 | the half second | 0 or 1 |
 
-Defaults `[0, 0, 0]`. Here it picks counters only, and only those that count up.
+Defaults `[0, 0, 0]`. A value out of range is pulled into it, not refused: seconds 60 was stored as
+59, minutes 100 as 99, a half second of 2 as 1 and -1 as 0 (official client capture 2026-12-24); Adjust
+Counter Time and Counter Time Matches hold their times the same way. Here it picks counters only,
+one that counts down too: it fires as the counter counts to that time.
 
 ### User Performs Action (16)
 
@@ -240,7 +249,9 @@ The clicked user is offered as a user source to the other boxes on the stack.
 No options: the editor shows only Habbo's note that the box triggers when a user completes (or
 fails to complete) a transaction, "select the contract". The furni source is the contract,
 picked or a selector's. Transaction Failed adds a "View in Wired Menu" button, which opens the
-variable overview at `@event.transaction_failed.reason`, the failure's reason.
+variable overview at `@event.transaction_failed.reason`, the failure's reason. The reasons, and
+what fires neither (a give from a chest, a deposit), are in
+[Wired Stacks](wired-stacks.md#gives-and-transactions).
 
 ### Receive Link Message (29)
 
@@ -270,7 +281,9 @@ a context variable a whole number of 64 bits, and -1 for anything else or a key 
 No options. Habbo's text: it fires once when the room initializes, and first; a room initializes
 when someone enters after it has been empty for more than 30 seconds, or when it is reloaded.
 Here a room unloads 35 seconds after its last user left (`RoomGrain`, measured on Habbo), and the
-first wired tick of a loaded room fires the trigger.
+first wired tick of a loaded room fires the trigger. Until then its wired runs on: a Trigger
+Periodically of an empty room sent its Link message on every one of its five-second beats until
+that time (official client capture 2026-12-25, [the Link](wired-stacks.md#the-link)).
 
 ## Not in the checked room
 
@@ -284,6 +297,7 @@ imported room ([Wired Rules](rules/wired.md#wired)). User Enters Room used to ke
 that Morningstar rooms brought; it now fires for anyone, and the importer reports the name as
 lost. User Performs Action fired Sit and Stand from the sit and stand buttons only, Idle on
 every request to sleep and never Lay or Awake; it now fires as Habbo's does. The two bot
-triggers kept a name of up to 2000 characters, and now keep the editor's 32. Nothing else is
+triggers kept a name of up to 2000 characters, and now keep the editor's 32. Bot reaches user
+made the user it reached the triggering user; the bot is now, as on Habbo. Nothing else is
 known to differ. A pet's posture fires nothing and a bot's fires it as a user's does, on Habbo
 and here.

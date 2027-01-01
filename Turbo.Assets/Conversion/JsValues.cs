@@ -10,7 +10,7 @@ namespace Turbo.Assets.Conversion;
 /// rest ignored - <c>"64a"</c> is 64 - and no number is NaN, which JSON writes as <c>null</c>. The
 /// client reads the bundles that converter wrote, so these read alike.
 /// </summary>
-internal static class JsValues
+public static class JsValues
 {
     /// <summary><c>parseInt(text)</c>: null for NaN.</summary>
     public static double? ParseInt(string text, int radix = 10)
@@ -202,7 +202,7 @@ internal static class JsValues
     }
 
     /// <summary>Number.prototype.toString for a finite number: the shortest digits that read back.</summary>
-    internal static string Format(double number)
+    public static string Format(double number)
     {
         if (number == 0)
             return "0";

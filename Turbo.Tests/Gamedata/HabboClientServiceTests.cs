@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo.Client;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
 using Xunit;
@@ -293,11 +294,75 @@ public sealed class HabboClientServiceTests : IDisposable
             .BeEmpty();
     }
 
+    /// <summary>
+    /// A program that keeps the releases its own way takes one through the source alone: told how
+    /// far it is, and able to hold the file to its listing again later.
+    /// </summary>
+    [Fact]
+    public async Task A_release_is_taken_without_the_service_that_keeps_them()
+    {
+        var hab = "HAB\0 a library"u8.ToArray();
+        var asar = TestClientRelease.Asar(
+            (
+                "release-manifest.json",
+                TestClientRelease.Manifest(TestClientRelease.VERSION, ("generated/a.hab", hab))
+            ),
+            ("generated/a.hab", hab)
+        );
+
+        _habbo.Serve(LISTING, TestClientRelease.Listing(asar));
+        _habbo.Serve(ASAR, asar);
+
+        var folder = Directory.CreateDirectory(Path.Combine(_folder.Store.Root, "taken")).FullName;
+        var progress = new Progress();
+        var taken = await new HabboClientSource(_habbo).DownloadAsync(
+            LISTING,
+            folder,
+            progress,
+            Ct
+        );
+        var path = Path.Combine(folder, HabboClientSource.ASAR_FILE);
+
+        taken.Source.Should().Be(ASAR);
+        taken.ReleaseId.Should().Be(TestClientRelease.VERSION);
+        taken.Files.Should().ContainSingle().Which.Path.Should().Be("generated/a.hab");
+        progress.Said.Should().Equal($"from {ASAR}: {asar.Length}", "1 files", "one checked");
+        progress.Bytes.Should().Be(asar.Length);
+
+        var listing = taken.Listing!;
+
+        (await HabboClientSource.MatchesAsync(path, listing.Size, listing.Sha256, Ct))
+            .Should()
+            .BeTrue();
+
+        // The same size, another file.
+        asar[^1] ^= 1;
+        await File.WriteAllBytesAsync(path, asar, Ct);
+        (await HabboClientSource.MatchesAsync(path, listing.Size, listing.Sha256, Ct))
+            .Should()
+            .BeFalse();
+    }
+
+    private sealed class Progress : IHabboClientDownloadProgress
+    {
+        public List<string> Said { get; } = [];
+
+        public long Bytes { get; private set; }
+
+        public void Downloading(string url, HabboClientListing? listing, long? size) =>
+            Said.Add($"from {url}: {size}");
+
+        public void Received(long bytes) => Bytes = bytes;
+
+        public void Checking(int files) => Said.Add($"{files} files");
+
+        public void Checked() => Said.Add("one checked");
+    }
+
     private HabboClientService Client() =>
         new(
             _habbo,
-            _folder.Store,
-            _config,
+            _folder.Store.ClientOptions(_config),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );

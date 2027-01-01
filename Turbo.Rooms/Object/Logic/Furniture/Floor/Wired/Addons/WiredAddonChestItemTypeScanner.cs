@@ -76,20 +76,16 @@ public class WiredAddonChestItemTypeScanner(
 
         var key = new WiredVariableKey(snapshot.VariableId, snapshot.TargetType, 0);
 
-        if (Count(ctx) is not { } amount)
-            return;
-
-        await WiredSystem.StoreValueAsync(variable, key, amount, ct);
+        await WiredSystem.StoreValueAsync(variable, key, Count(ctx), ct);
     }
 
     /// <summary>
-    /// The items of the picked types in the picked chests, as the scanning option counts them, or
-    /// null when the chests hold nothing: the context variable then gets no value, as with no
-    /// scanner on the stack (official client capture 2026-10-24, W7 lab addon.18.R1, a Variable
-    /// Placeholder printed "SC=null" for an empty chest, 4/4 all items, 1/1 previewed). No chest
-    /// picked counts as nothing held (inferred, not measured).
+    /// The items of the picked types in the picked chests, as the scanning option counts them: 0
+    /// for an empty chest, no chest or no type (official client capture 2026-12-25, qlab-ctx52).
+    /// The "SC=null" of the W7 lab (2026-10-24, addon.18.R1) was its context variable, saved
+    /// without a value.
     /// </summary>
-    internal int? Count(IWiredProcessingContext ctx)
+    internal int Count(IWiredProcessingContext ctx)
     {
         var types = GetFloorItems(WiredSlotSelection.ForSlot(this, ctx, SLOT_ITEM_TYPES))
             .Select(x => ChestItemTypes.Of(x.Definition, x.Logic.StuffData.GetSnapshot()))
@@ -100,14 +96,11 @@ public class WiredAddonChestItemTypeScanner(
             .Where(x => x.Kind == WiredChestKind.Furni)
             .ToList();
 
-        if (chests.All(x => x.Summary.ItemCount == 0))
-            return null;
-
         if (types.Count == 0)
             return 0;
 
         if (GetIntParamOrDefault(0, 0) == MODE_PREVIEWED_ONLY)
-            return chests.Sum(chest => chest.Summary.Preview.Count(types.Contains));
+            return chests.Sum(chest => chest.ShownItems.Count(types.Contains));
 
         return chests.Sum(chest =>
             types.Sum(type => chest.Summary.CountsByType.TryGetValue(type, out var n) ? n : 0)

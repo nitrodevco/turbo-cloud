@@ -21,10 +21,16 @@ public sealed class WiredPlaceholderNameRulesTests
     private const int CAPTURER = 4;
 
     private readonly WiredRoom _room = new(8, 8);
+    private readonly WiredAddonUsernamePlaceholder _username;
 
     public WiredPlaceholderNameRulesTests()
     {
-        _room.AddBox<WiredAddonUsernamePlaceholder>(USERNAME, 0, 0, "wf_xtra_text_output_username");
+        _username = _room.AddBox<WiredAddonUsernamePlaceholder>(
+            USERNAME,
+            0,
+            0,
+            "wf_xtra_text_output_username"
+        );
         _room.AddBox<WiredAddonVariablePlaceholder>(VARIABLE, 1, 0, "wf_xtra_text_output_variable");
         _room.AddBox<WiredAddonVariableCapturer>(CAPTURER, 2, 0, "wf_xtra_text_input_variable");
     }
@@ -100,4 +106,46 @@ public sealed class WiredPlaceholderNameRulesTests
             .ErrorKey.Should()
             .Be(WiredSaveErrors.PLACEHOLDER_NAME_SYNTAX);
     }
+
+    /// <summary>
+    /// qlab-ctx29 a1 and a2 (official client capture 2026-12-21): a Username placeholder saved
+    /// "ABC" opened as "abc", one saved "u", a tab and "x" without "show all" opened as "u", and a
+    /// name of 35 was kept; a capturer saved "cap", a tab and "x" was refused with
+    /// <c>name_syntax</c>. Ours kept the case and the text after the tab, and saved the capturer.
+    /// </summary>
+    [Theory]
+    [InlineData(0, "ABC", "abc")]
+    [InlineData(0, "u\tx", "u")]
+    [InlineData(1, "Names\t, ", "names\t, ")]
+    [InlineData(0, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
+    public async Task A_placeholder_is_stored_as_Habbo_stores_it(
+        int showAll,
+        string sent,
+        string stored
+    )
+    {
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                USERNAME,
+                intParams: [showAll],
+                stringParam: sent
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        _username.GetSnapshot().StringParam.Should().Be(stored);
+    }
+
+    [Fact]
+    public async Task A_capturer_name_with_a_tab_is_refused() =>
+        (
+            await _room.SaveWithResultAsync<UpdateAddonMessage>(
+                CAPTURER,
+                intParams: [0],
+                stringParam: "cap\tx"
+            )
+        )
+            .ErrorKey.Should()
+            .Be(WiredSaveErrors.PLACEHOLDER_NAME_SYNTAX);
 }

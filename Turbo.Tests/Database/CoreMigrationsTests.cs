@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -125,6 +126,41 @@ public sealed class CoreMigrationsTests
 
         script.Should().Contain("CREATE TABLE IF NOT EXISTS `__EFMigrationsHistory`");
         script.Should().Contain("IF NOT EXISTS(SELECT 1 FROM `__EFMigrationsHistory`");
+    }
+
+    /// <summary>
+    /// A migration makes and changes tables. What a new hotel starts with is
+    /// in <c>scripts/sql/fresh-start</c>, and a one-time change to an old hotel's rows goes in
+    /// <c>upgrade-old-rows.sql</c>. The five here move rows out of a table or column they then drop,
+    /// or make them unique before the index that asks it, so the rows can't wait for a file run later.
+    /// </summary>
+    [Fact]
+    public void NoMigrationWritesRows_ButTheFiveWhoseOwnTableChangeNeedsIt()
+    {
+        using var db = OfflineContext();
+        var assembly = db.GetService<IMigrationsAssembly>();
+
+        assembly
+            .Migrations.Where(x =>
+                assembly
+                    .CreateMigration(x.Value, db.Database.ProviderName!)
+                    .UpOperations.Any(o =>
+                        o
+                            is SqlOperation
+                                or InsertDataOperation
+                                or UpdateDataOperation
+                                or DeleteDataOperation
+                    )
+            )
+            .Select(x => x.Key)
+            .Should()
+            .Equal(
+                "20260919035059_ReplaceTeleportLinksWithRoomLinkerSection",
+                "20261007050713_ReplaceCatalogTypeWithPageDisplay",
+                "20261011070502_AddPlayerNameKey",
+                "20270101120200_MoveFigureDataToRows",
+                "20270101120300_MoveEffectAndPetNumbersToRows"
+            );
     }
 
     [Fact]

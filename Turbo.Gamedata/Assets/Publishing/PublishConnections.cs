@@ -23,7 +23,7 @@ internal sealed class PublishConnections(
 
     /// <summary>A connection to the target, connected; <paramref name="password"/> is unsealed already.</summary>
     public async Task<IPublishConnection> ConnectAsync(
-        AssetPublishTargetEntity target,
+        PublishTargetEntity target,
         string password,
         CancellationToken ct
     )
@@ -59,30 +59,30 @@ internal sealed class PublishConnections(
     }
 
     /// <summary>Where the target is, in words: <c>sftp://host:22/path</c>, or the folder.</summary>
-    public static string Where(AssetPublishTargetEntity target) =>
-        target.Protocol == AssetPublishProtocol.Folder
+    public static string Where(PublishTargetEntity target) =>
+        target.Protocol == PublishProtocol.Folder
             ? target.RemotePath
             : $"{target.Protocol.ToString().ToLowerInvariant()}://{target.Host}{(target.Port == 0 ? "" : $":{target.Port}")}/{target.RemotePath.TrimStart('/')}";
 
     private IPublishConnection Create(
-        AssetPublishTargetEntity target,
+        PublishTargetEntity target,
         string password,
         TimeSpan timeout
     ) =>
         target.Protocol switch
         {
-            AssetPublishProtocol.Folder => new FolderPublishConnection(target.RemotePath),
-            AssetPublishProtocol.Ftp or AssetPublishProtocol.Ftps => new FtpPublishConnection(
+            PublishProtocol.Folder => new FolderPublishConnection(target.RemotePath),
+            PublishProtocol.Ftp or PublishProtocol.Ftps => new FtpPublishConnection(
                 target.Host,
                 target.Port,
                 target.User,
                 password,
                 target.RemotePath,
-                secure: target.Protocol == AssetPublishProtocol.Ftps,
+                secure: target.Protocol == PublishProtocol.Ftps,
                 target.AllowSelfSigned,
                 timeout
             ),
-            AssetPublishProtocol.Sftp => new SftpPublishConnection(
+            PublishProtocol.Sftp => new SftpPublishConnection(
                 target.Host,
                 target.Port,
                 target.User,

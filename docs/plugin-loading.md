@@ -10,6 +10,9 @@
 - [Load Order](#load-order)
 - [A Plugin That Fails to Load](#a-plugin-that-fails-to-load)
 - [What a Reload Touches](#what-a-reload-touches)
+- [Plugins That Require a Restart](#plugins-that-require-a-restart)
+    - [When to Set It](#when-to-set-it)
+    - [What Waits for a Restart](#what-waits-for-a-restart)
 - [Stopping](#stopping)
 
 ## Introduction
@@ -42,6 +45,10 @@ folder are all the same sources.
   or a `.csproj` outside those build folders, the plugin is **Rejected** with `no sources found`:
   the reason names the globs and the code they missed. Move it under `server/` or set `Sources`.
   A folder with no code is a data plugin (`docs/plugin-data.md`): it runs no code.
+- **RequiresRestart**: `true` when the server is to load the plugin's C# only as it starts, so that
+  changed code waits for a restart. Only a plugin with grains of its own needs it; left out, the
+  server swaps changed code in while the hotel runs
+  ([Plugins That Require a Restart](#plugins-that-require-a-restart)).
 - **Compiled against** the framework (.NET and ASP.NET Core, with `Microsoft.Extensions.*`) and the
   server's plugin surface: `Turbo.Contracts`, `Turbo.Primitives`, `Turbo.Database` (a plugin's own
   tables, `docs/database.md`), EF Core with the MySQL provider, Orleans' serialization and
@@ -83,6 +90,8 @@ and line):
 | `TPP004` | generate code at run time: `System.Reflection.Emit` | code that is not in the sources |
 | `TPP005` | start processes: `Process.Start` | another program, outside the server |
 | `TPP006` | use the compiler: `Microsoft.CodeAnalysis` | compiling code that is not in the sources |
+| `TPP007` | declare a grain without `"RequiresRestart": true` in the manifest | the server takes grains only as it starts, so it has to know by then ([When to Set It](#when-to-set-it)) |
+| `TPP008` | implement one of the hotel's grain interfaces | the hotel's calls would reach the plugin's grain or its own, whichever Orleans took |
 
 A plugin folder that holds an executable file (an assembly or Windows executable, a Linux or macOS
 binary, WebAssembly: `.dll`, `.exe`, `.so`, `.dylib`, `.wasm`, `.nupkg`, or any file whose first
@@ -106,6 +115,8 @@ allowed. A refused plugin is not tried again until a file in its folder changes.
 | **Rejected**: `The manifest's Sources glob "../x" leaves the plugin's folder` | name files inside the plugin's folder |
 | **Failed**: `server/X.cs(42,9): CS0103 The name 'y' does not exist ...` | fix the code; `npm run check` shows the same errors locally |
 | **Failed**: `CS0234 The type or namespace name 'Rooms' does not exist in the namespace 'Turbo'` | the plugin uses the server's internals: use the contracts (`Turbo.Contracts`, `Turbo.Primitives`) instead (below) |
+| **Failed**: `Orleans cannot start with its grains: ...` | a type of the plugin has an `[Alias]` or id that the hotel or another plugin has: change it and restart |
+| **Not loaded**, waits for a restart | nothing is wrong: its manifest says `"RequiresRestart": true`, so its code starts with the server. Restart when it suits the hotel ([What Waits for a Restart](#what-waits-for-a-restart)) |
 | **Failed** with an exception | it compiled and threw as it started: the log has the stack trace with the plugin's file and line |
 
 ### From the Server's Internals to the Contracts
@@ -162,7 +173,8 @@ above apply to it as well, except where it does the same itself.
 When a plugin loads, Turbo Cloud scans its assembly and builds every public, concrete, top-level
 class it declares of these kinds: packet handlers and behaviours, chat commands, suggestion sources
 and argument parsers, permission node sources, room object logic (furni logic and wired boxes),
-wired variables, room event listeners, room games, game reward handlers and access policies.
+wired variables, room event listeners, achievement fact listeners, income reward sources, room games,
+game reward handlers and access policies.
 
 Each is built by constructor from, in order (and so is every class the plugin registers itself by
 type in `Services`/`ConfigureServices`, `AddSingleton<SkillBook>()` or `AddHostedService<T>()`: no
@@ -219,9 +231,14 @@ runs, in this order:
    the gamedata it brings, its `BindExportsAsync`;
 4. its migrations, its hosted services, its `StartAsync`; its admin pages go live;
 5. what its assembly declares (the classes above): commands, permission nodes, packet handlers,
-   room object logic, wired, room event listeners, games...
+   room object logic, wired, room event and achievement fact listeners, income reward sources, games...
 
 The plugin is **Loaded** once all five are done.
+
+A [plugin that requires a restart](#plugins-that-require-a-restart) has its sources compiled and
+loaded before that, as the server is being built, because Orleans takes grain types only then; step 2
+uses that code. Its grains can activate from the end of step 2, over the plugin's services. One turned
+off is not registered.
 
 ## A Plugin That Fails to Load
 
@@ -246,15 +263,69 @@ A reload replaces the plugins it is about and leaves every other plugin running:
 |---|---|
 | A file of a plugin's code changes on disk (`manifest.json`, `*.cs`), when the server runs in the Development environment with `Turbo:Plugin:HotReloadEnabled`; or the panel's **Rescan** | the plugins new or changed since they loaded, and the ones not live (failed, waiting for a dependency); unchanged live ones keep running. Removed folders are unloaded |
 | The panel's **Reload**, an upload, turning a plugin on, the console's `reload-plugin <key>` | that plugin, whether it changed or not |
-| The console's `reload-plugins`, `:reload plugins` | every plugin |
+| The console's `reload-plugins`, `:refresh plugins` | every plugin |
+
+A plugin that requires a restart is reloaded the same way, except when its code changed: that waits
+([What Waits for a Restart](#what-waits-for-a-restart)).
 
 A plugin's other files (texts, client module files) are read by reloading it. Whenever a plugin is
 replaced, the plugins that depend on it, directly or through another, are unloaded first
 (dependents of dependents before them) and loaded again after it, bound to its new exports. A
 dependent that fails to load again is marked Failed; the plugin asked for keeps its result.
 
+## Plugins That Require a Restart
+
+The server normally swaps a plugin's new code in while the hotel runs. One setting in `manifest.json`
+gives that up:
+
+```json
+{ "Name": "Auctions", "Key": "auctions", "Version": "1.0.0", "Author": "you", "RequiresRestart": true }
+```
+
+With it, the server loads the plugin's C# once, as it starts, and keeps that code until it stops. New
+code waits for the next restart. In return the plugin may declare **grains** of its own: objects that
+each keep the state of one thing (an auction, a match) and take one call at a time, however many
+players call at once. [Orleans](grains.md), which runs them, is told every kind of grain as the server
+starts and can't be told of another later, which is why the two go together.
+
+The setting never restarts the server. It says what the plugin's code waits for; when to restart
+stays yours to decide.
+
+### When to Set It
+
+- **Your plugin declares a grain**: set it. The server refuses the plugin otherwise (`TPP007`), and
+  so does `npm run check`. [Grains of a Plugin](grains.md#grains-of-a-plugin) shows how to write one.
+- **It declares none**: leave it out, as most plugins do. The setting would bring nothing, and every
+  fix to your code would cost the hotel a restart.
+- **You are not sure it needs a grain**: it probably doesn't. A service or a table keeps most
+  plugins' state ([Keeping State in a Plugin](grains.md#keeping-state-in-a-plugin)). Using the
+  hotel's own grains, through `IHotel` or `IGrainFactory`, does not need the setting either.
+
+### What Waits for a Restart
+
+| What you do | Without the setting | With `"RequiresRestart": true` |
+| --- | --- | --- |
+| install the plugin, or turn on one that was off as the server started | at once | at the next restart |
+| change its C# sources, or update to a version that does | at once | at the next restart; the version running goes on until then |
+| change its texts, settings, client module, theme or only its version | at once | at once |
+| turn off and on again, or uninstall, one the server started with | at once | at once |
+| reload a plugin it depends on | at once | at once, unless changed code of its own waits: then it stops until the restart |
+
+Adding the setting to a plugin, or taking it out, waits for a restart as changed code does.
+
+The new code is compiled as it arrives, so a mistake in it is reported then, not at the restart. The
+panel's Plugins page tags the plugin **waits for a restart** and names the version that waits; the
+console and `:refresh plugins` say it too. Putting the old sources back takes the wait away. While a
+version waits, the files in `wwwroot/src/` are already the new version's.
+
+Because the code stays loaded, **static fields outlive the plugin**: one keeps its value when the
+plugin is turned off and on. Keep state in a service or a grain.
+
+In a [test hotel](plugin-testing.md#grains) nothing waits: loading changed sources starts them at once.
+
 ## Stopping
 
 A plugin stops in the reverse of its start: its hosted services, its `StopAsync`, then everything
-it registered is taken back and its assembly context unloaded. When the server stops, every plugin
+it registered is taken back and its assembly context unloaded. Its own grains, when it has any, are
+deactivated before its services go, and their code stays loaded. When the server stops, every plugin
 is stopped after the plugins that depend on it, so each stops while what it depends on still runs.

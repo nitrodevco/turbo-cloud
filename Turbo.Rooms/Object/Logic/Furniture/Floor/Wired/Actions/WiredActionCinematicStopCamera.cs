@@ -25,18 +25,19 @@ public class WiredActionCinematicStopCamera(
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             new WiredRangeParamRule(0, MAX_ZOOM_DURATION_MS, DEFAULT_ZOOM_DURATION_MS),
-            new WiredBoolParamRule(false),
+            // A fresh box ends the effects too (official client capture 2026-12-21).
+            new WiredBoolParamRule(true),
         ];
 
     public override async Task<bool> ExecuteAsync(IWiredExecutionContext ctx, CancellationToken ct)
     {
         var zoomBackMs = GetIntParamOrDefault(0, DEFAULT_ZOOM_DURATION_MS);
-        var stopEffects = GetIntParamOrDefault(1, false);
-        var stopped = false;
+        var stopEffects = GetIntParamOrDefault(1, true);
+        var viewers = GetViewers(ctx);
 
-        foreach (var viewer in GetViewers(ctx))
-            stopped |= await CinematicSystem.StopAsync(viewer, zoomBackMs, stopEffects, ct);
+        foreach (var viewer in viewers)
+            await CinematicSystem.StopAsync(viewer, zoomBackMs, stopEffects, ct);
 
-        return stopped;
+        return viewers.Count > 0;
     }
 }

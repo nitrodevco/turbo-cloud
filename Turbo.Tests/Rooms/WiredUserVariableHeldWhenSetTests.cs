@@ -119,7 +119,8 @@ public sealed class WiredUserVariableHeldWhenSetTests
         (await WriteAsync(wiredEffect, WIRED)).Should().BeTrue();
 
         Read(wiredEffect).Should().Be(WIRED);
-        Read(effect).Should().Be(WORN, "the worn effect is covered, not replaced");
+        Read(effect).Should().Be(WIRED, "it is the effect the room is shown");
+        _avatar.EffectId.Should().Be(WORN, "the worn effect is covered, not replaced");
         _avatar.GetSnapshot().EffectId.Should().Be(WIRED, "a player arriving later is shown it");
 
         (await WriteAsync(wiredEffect, 0)).Should().BeTrue();

@@ -46,5 +46,5 @@ public class WiredTriggerReceiveMessage(
         );
 
     public override Task<bool> CanTriggerAsync(IWiredProcessingContext ctx, CancellationToken ct) =>
-        Task.FromResult(ctx.Event is WiredLinkReceivedEvent);
+        Task.FromResult(WiredLinkBoxes.IsReceivedBy(this, ctx));
 }

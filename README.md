@@ -4,6 +4,11 @@ The documentation starts at [docs/documentation.md](docs/documentation.md), from
 [Installation](docs/installation.md) to writing plugins; `docs-site/` builds it into a website
 ([Contribution Guide](docs/contributions.md#building-the-site)).
 
+## A Live Hotel
+On an empty Ubuntu or Debian server, one command asks what your hotel should be and installs all of it: the
+server, the admin panel, the site, the client and its imager, with their database and web server. It keeps them
+up to date too: [Your Own Linux Server](docs/linux-server.md).
+
 ## 5-Minute Quickstart
 1. Clone and enter the repo.
 2. Run bootstrap once.
@@ -32,26 +37,22 @@ sh scripts/bootstrap.sh
 
 Set `Turbo:Database:ConnectionString` in `appsettings.Development.json`, then run:
 
-PowerShell:
-
-```powershell
-$env:DOTNET_ENVIRONMENT="Development"; dotnet run --project Turbo.Main/Turbo.Main.csproj
-```
-
-bash/zsh:
-
 ```bash
-DOTNET_ENVIRONMENT=Development dotnet run --project Turbo.Main/Turbo.Main.csproj
+dotnet run --project Turbo.Main
 ```
 
 ## From a Server to a Hotel
-The server makes and migrates its own database, but ships no dump: a new hotel has the rules and
-none of the content. Habbo's furniture, texts, products and clothing are downloaded by the server
-and taken in from the admin panel; the catalog is built in the panel's editor or comes in a pack;
-the room layouts, the navigator's tabs and categories and the currencies come with the starter
-pack, installed from the panel's Plugins page; the first player is yours to add. Each step, what it fills and
-how to check it: [The First Hotel](docs/first-hotel.md). Without it the client opens on an empty
-shop, a navigator with no tabs and a "Create room" that refuses every layout.
+Set up a new hotel once, before its first start:
+
+```bash
+dotnet run --project Turbo.Main -- setup
+```
+
+It makes the database's tables, fills in what a hotel starts with (permission groups, currencies, room
+models, the navigator, pets, quests...; all of it, or the groups you pick) and prints
+the link you make your account on, in the admin panel, which owns the hotel. Habbo's furniture, texts, products and clothing
+are downloaded by the server and taken in from the admin panel; the catalog is imported from a capture of
+Habbo's. Each step, what it fills and how to check it: [The First Hotel](docs/first-hotel.md).
 
 ## What This Repository Is
 `Turbo.Cloud.sln` is the main Turbo emulator solution.
@@ -79,7 +80,7 @@ dotnet --version
 - Full quality gate (pre-push + CI):
   - `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`
 - AI policy rollout phase:
-  - Default is `TurboAIPolicyPhase=1` (warn-first).
+  - Default is `TurboAIPolicyPhase=1`: every warning fails the build.
   - Preview strict mode with `-p:TurboAIPolicyPhase=2`.
 
 Hooks are repository-managed in `.githooks`:
@@ -90,15 +91,13 @@ Hooks are repository-managed in `.githooks`:
 | Command | Scope | Default? | Use when |
 | --- | --- | --- | --- |
 | `dotnet build Turbo.Main/Turbo.Main.csproj` | Core emulator only | Yes | Normal core development and CI-compatible local checks |
-| `dotnet build Turbo.Cloud.sln` | All projects currently in solution (including sample plugin) | No | One-window integrated core + plugin work |
-| `dotnet build ../turbo-sample-plugin/TurboSamplePlugin/TurboSamplePlugin.csproj` | Sample plugin only | No | Plugin-only iteration |
+| `dotnet build Turbo.Cloud.sln` | Every project in the solution, `Turbo.Tests` included | No | One-window work across the host and its tests |
 
-`TurboSamplePlugin` intentionally stays in `Turbo.Cloud.sln` for IDE convenience, but the default repo build contract is project-scoped to `Turbo.Main`.
+The default repo build contract is project-scoped to `Turbo.Main`.
 
 ## Daily Commands
 - Core build (default): `dotnet build Turbo.Main/Turbo.Main.csproj`
 - Integrated solution build (optional): `dotnet build Turbo.Cloud.sln`
-- Plugin build only (optional): `dotnet build ../turbo-sample-plugin/TurboSamplePlugin/TurboSamplePlugin.csproj`
 - Fast checks: `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudFastCheck`
 - Full quality gate: `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`
 - Run in Development: `dotnet run --project Turbo.Main/Turbo.Main.csproj`
@@ -121,7 +120,7 @@ from `Turbo:Plugin:DevPluginPaths`:
 }
 ```
 
-If the same plugin key exists in both places, `DevPluginPaths` wins and a warning is logged. You can
+If the same plugin key exists in both places, `DevPluginPaths` wins. You can
 list several plugin folders when developing several plugins at once.
 
 A new plugin with a server half and a client module: `dotnet new turbo-plugin` from `docs/examples/turbo-plugin` gives both, tests and one `npm run dev` (`docs/client-modules.md`, "Start from the template").
@@ -133,14 +132,8 @@ A plugin made before the server compiled plugins (one that ships a `.dll`): `doc
 Every change that affects plugin authors, newest first: `docs/plugin-changelog.md`.
 
 ### Plugin hot-reload limitations
-- Grain types cannot be hot-reloaded because Orleans grain type registration happens at silo startup.
+- A plugin with grains of its own says `"RequiresRestart": true` in its manifest, and its changed C# waits for a restart: Orleans registers grain types once, as the server starts (`docs/plugin-loading.md`, "Plugins That Require a Restart").
 - Memory may grow over many reloads if assembly references are retained; restart periodically during long sessions.
-
-### Integrated plugin dev loop (single terminal flow)
-Canonical integrated workflow lives in the plugin repo:
-- Guide: `../turbo-sample-plugin/README.md`
-- PowerShell: `pwsh -File ../turbo-sample-plugin/scripts/dev-integrated.ps1`
-- bash/zsh: `sh ../turbo-sample-plugin/scripts/dev-integrated.sh`
 
 ## Orleans Notes
 Turbo Cloud uses Orleans as its core runtime model for stateful domain workflows.
@@ -165,16 +158,8 @@ If you see `Unable to connect to any of the specified MySQL hosts`, or `Cannot u
 ### Quality check failures
 1. Run `dotnet tool restore`.
 2. Run `dotnet csharpier format .`.
-3. Run `dotnet format style`.
-4. Run `dotnet format analyzers`.
-5. Re-run `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`.
-
-### Solution build fails but core build passes
-If `dotnet build Turbo.Cloud.sln` fails because of plugin project state, use the default core build command:
-
-```bash
-dotnet build Turbo.Main/Turbo.Main.csproj
-```
+3. Fix each warning the build names: a warning fails it.
+4. Re-run `dotnet build Turbo.Main/Turbo.Main.csproj -t:TurboCloudQualityGate`.
 
 ## AI-Assisted Development
 Canonical AI context files:

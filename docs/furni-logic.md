@@ -61,9 +61,9 @@ public sealed class FortuneMachineLogic : FurniLogic
 
 There is nothing to register. The server finds the class as the plugin loads, gives every furni
 whose definition's logic is `fortune_machine` to it, and gives them back to their old logic when the
-plugin unloads. A key core already has is replaced while the plugin is loaded, and the room
-inspector says so. One instance is made per furni, by the plugin's container, so the constructor
-can take the plugin's services and `IHotel`.
+plugin unloads. A key core already has is replaced while the plugin is loaded, and the panel's
+plugin inspector says so. One instance is made per furni, by the plugin's container, so the
+constructor can take the plugin's services and `IHotel`.
 
 ### Generating Logic
 

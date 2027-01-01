@@ -44,7 +44,16 @@ public sealed record CatalogProductSnapshot
     [Id(11)]
     public SubscriptionType? SubscriptionType { get; init; }
 
-    /// <summary>Days of membership the product grants; zero unless it grants a subscription.</summary>
+    /// <summary>
+    /// Days of membership the product grants; zero unless it grants a subscription, and for a
+    /// furni limit upgrade.
+    /// </summary>
     [Id(12)]
     public int SubscriptionDays { get; init; }
+
+    /// <summary>
+    /// A Builders Club furni limit upgrade: how many furni it adds to what a member may borrow.
+    /// </summary>
+    [Id(13)]
+    public int FurniLimitIncrease { get; init; }
 }

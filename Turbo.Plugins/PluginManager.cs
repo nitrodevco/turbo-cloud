@@ -29,6 +29,7 @@ using Turbo.Plugins.Compilation;
 using Turbo.Plugins.Configuration;
 using Turbo.Plugins.Exceptions;
 using Turbo.Plugins.Exports;
+using Turbo.Plugins.Grains;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Plugins;
@@ -71,6 +72,9 @@ public sealed class PluginManager(
 
     // A test host's changes to how a plugin loads (Turbo.Testing's TestHotel); none on a server.
     private readonly PluginTestHooks? _testHooks = host.GetService<PluginTestHooks>();
+
+    // The plugins whose grains the silo started with; none in a host without a silo.
+    private readonly PluginGrainHost? _grains = host.GetService<PluginGrainHost>();
 
     // The host's services behind a plugin's own: never asked for the plugin's types.
     private readonly IServiceProvider _hostForPlugins = new PluginHostServiceProvider(
@@ -131,69 +135,13 @@ public sealed class PluginManager(
         ValidateOnBuild = false,
     };
 
-    private List<(PluginManifest manifest, string folder)> DiscoverPlugins()
+    private List<(PluginManifest Manifest, string Folder)> DiscoverPlugins()
     {
-        var list = new List<(PluginManifest, string)>(capacity: 16);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var unreadable = new List<(string, string)>();
+        var found = PluginDiscovery.Find(_config, _logger);
 
-        foreach (var devPath in _config.DevPluginPaths)
-        {
-            var dir = Path.GetFullPath(devPath);
+        _unreadable = [.. found.Unreadable];
 
-            if (!Directory.Exists(dir))
-                continue;
-
-            try
-            {
-                var manifest = PluginHelpers.ReadManifest(dir);
-
-                if (seen.Add(manifest.Key))
-                {
-                    list.Add((manifest, dir));
-                    _logger.LogDebug("Discovered dev plugin {Key} from {Dir}", manifest.Key, dir);
-                }
-            }
-            catch (Exception ex)
-            {
-                unreadable.Add((dir, ex.Message));
-                _logger.LogError(ex, "Failed to read dev plugin manifest in {Dir}", dir);
-            }
-        }
-
-        if (!Directory.Exists(_config.PluginFolderPath))
-        {
-            _unreadable = [.. unreadable];
-
-            return list;
-        }
-
-        {
-            foreach (var dir in Directory.EnumerateDirectories(_config.PluginFolderPath))
-            {
-                // Dot-folders are the server's own (".versions": earlier versions kept to roll back to).
-                if (Path.GetFileName(dir).StartsWith('.'))
-                    continue;
-
-                try
-                {
-                    // The hotel's own data plugin is stamped with this server's plugin API.
-                    var manifest = HotelDataPlugin.Own(dir, PluginHelpers.ReadManifest(dir));
-
-                    if (seen.Add(manifest.Key))
-                        list.Add((manifest, dir));
-                }
-                catch (Exception ex)
-                {
-                    unreadable.Add((dir, ex.Message));
-                    _logger.LogError(ex, "Failed to read plugin manifest in {Dir}", dir);
-                }
-            }
-        }
-
-        _unreadable = [.. unreadable];
-
-        return list;
+        return found.Plugins;
     }
 
     /// <summary>
@@ -316,6 +264,10 @@ public sealed class PluginManager(
         var failure = await TryLoadAsync(match.Manifest, match.Folder, plugins, ct)
             .ConfigureAwait(false);
 
+        // Nothing of it was replaced, so nothing that depends on it is either.
+        if (failure is null && IsWaiting(key))
+            return;
+
         if (failure is null)
             _logger.LogInformation("Reloaded plugin {Key}", key);
 
@@ -362,7 +314,7 @@ public sealed class PluginManager(
                 _live.ContainsKey(key)
                 || DiscoverPlugins()
                     .Any(x =>
-                        string.Equals(x.manifest.Key, key, StringComparison.OrdinalIgnoreCase)
+                        string.Equals(x.Manifest.Key, key, StringComparison.OrdinalIgnoreCase)
                     )
                 || Directory
                     .EnumerateFileSystemEntries(Path.GetFullPath(_config.PluginFolderPath))
@@ -434,7 +386,8 @@ public sealed class PluginManager(
     /// Loads or replaces one plugin, holding its key gate. Its live dependents are unloaded first
     /// (dependents of dependents before them); the caller loads them again after it. A failure
     /// marks the plugin Failed with the reason the panel shows, is logged, and is answered rather
-    /// than thrown.
+    /// than thrown. A plugin that requires a restart and whose code is not what the silo started with
+    /// is left as it is, to start with the server (<see cref="WaitsForRestartAsync"/>).
     /// </summary>
     private async Task<Exception?> TryLoadAsync(
         PluginManifest m,
@@ -449,13 +402,19 @@ public sealed class PluginManager(
 
         try
         {
+            // Before anything is read: a change while it loads is seen by the next scan.
+            var fingerprint = PluginHelpers.CodeFingerprint(folder);
+
+            if (await WaitsForRestartAsync(m, folder, ct).ConfigureAwait(false))
+                return null;
+
             foreach (var (dependent, _) in Enumerable.Reverse(DependentsOf(m.Key, plugins)))
             {
                 if (_live.ContainsKey(dependent.Key))
                     await UnloadAsync(dependent.Key, ct).ConfigureAwait(false);
             }
 
-            await LoadAndProcessAsync(m, folder, ct).ConfigureAwait(false);
+            await LoadAndProcessAsync(m, folder, fingerprint, ct).ConfigureAwait(false);
             _rejected.TryRemove(m.Key, out _);
 
             return null;
@@ -528,6 +487,71 @@ public sealed class PluginManager(
     }
 
     /// <summary>
+    /// Whether the plugin's code can only start with the server: its manifest says it requires a
+    /// restart, or said so as the silo started, and it is not the code the silo has. It is compiled
+    /// all the same, so one that is refused or does not compile says so now and not at the restart;
+    /// then the version running, if any, is left running, and the status names the one that waits.
+    /// </summary>
+    private async Task<bool> WaitsForRestartAsync(
+        PluginManifest m,
+        string folder,
+        CancellationToken ct
+    )
+    {
+        var started = _grains?.Find(m.Key);
+
+        if (!m.RequiresRestart && started is null)
+            return false;
+
+        if (PluginApi.Refusal(m) is { } refusal)
+            throw new InvalidOperationException(refusal);
+
+        var hash = await _compiler.CheckAsync(m, folder, ct).ConfigureAwait(false);
+
+        if (started?.Code.Hash == hash)
+            return false;
+
+        if (_grains?.RefusalOf(m.Key, hash) is { } reason)
+            throw new InvalidOperationException(reason);
+
+        if (_live.TryGetValue(m.Key, out var live))
+            _status[m.Key] = new PluginStatus(
+                live.Manifest,
+                live.Folder,
+                PluginStateType.Loaded,
+                null,
+                _status.TryGetValue(m.Key, out var was) ? was.Migrations : [],
+                live.LoadedAtUtc,
+                m.Version
+            );
+        else
+            SetStatus(m, folder, PluginStateType.NotLoaded, null, m.Version);
+
+        _rejected.TryRemove(m.Key, out _);
+        _logger.LogInformation(
+            "{Name}@{Version} requires a restart, so it starts when the server restarts{Running}",
+            m.Name,
+            m.Version,
+            live is null ? "" : $"; {live.Manifest.Version} runs until then"
+        );
+
+        return true;
+    }
+
+    /// <summary>A version of the plugin on disk starts as the server restarts.</summary>
+    private bool IsWaiting(string key) =>
+        _status.TryGetValue(key, out var status) && status.WaitingVersion is not null;
+
+    /// <summary>The plugins whose code on disk starts as the server restarts, as their name and that version.</summary>
+    public IReadOnlyList<string> WaitingForRestart =>
+        [
+            .. _status
+                .Values.Where(x => x.WaitingVersion is not null)
+                .Select(x => $"{x.Manifest.Name} {x.WaitingVersion}")
+                .Order(StringComparer.OrdinalIgnoreCase),
+        ];
+
+    /// <summary>
     /// The plugins on disk that depend on <paramref name="key"/>, directly or through another, in
     /// load order.
     /// </summary>
@@ -571,8 +595,8 @@ public sealed class PluginManager(
     {
         var discovered = DiscoverPlugins();
         var byKey = discovered.ToDictionary(
-            d => d.manifest.Key,
-            d => d.folder,
+            d => d.Manifest.Key,
+            d => d.Folder,
             StringComparer.OrdinalIgnoreCase
         );
 
@@ -581,7 +605,7 @@ public sealed class PluginManager(
         return
         [
             .. PluginHelpers
-                .SortManifests([.. discovered.Select(d => d.manifest)])
+                .SortManifests([.. discovered.Select(d => d.Manifest)])
                 .Select(m => (m, byKey[m.Key])),
         ];
     }
@@ -596,12 +620,18 @@ public sealed class PluginManager(
     /// module as it starts, so its handlers must not wait on the old assembly being collected,
     /// which a reference left behind holds up for the whole unload timeout.
     /// </summary>
-    private async Task LoadAndProcessAsync(PluginManifest m, string folder, CancellationToken ct)
+    private async Task LoadAndProcessAsync(
+        PluginManifest m,
+        string folder,
+        string fingerprint,
+        CancellationToken ct
+    )
     {
         // Clients are told its messages and packets once, not once for each it registers.
         using var told = host.GetService<IPluginMessageDirectory>()?.Hold();
 
-        var (asm, next, replaced) = await LoadPluginAsync(m, folder, ct).ConfigureAwait(false);
+        var (asm, next, replaced) = await LoadPluginAsync(m, folder, fingerprint, ct)
+            .ConfigureAwait(false);
 
         try
         {
@@ -648,7 +678,7 @@ public sealed class PluginManager(
         LoadedAssembly Assembly,
         PluginEnvelope Envelope,
         WeakReference? Replaced
-    )> LoadPluginAsync(PluginManifest m, string folder, CancellationToken ct)
+    )> LoadPluginAsync(PluginManifest m, string folder, string fingerprint, CancellationToken ct)
     {
         // A folder copied in by hand is held to the API as an installed package is.
         if (PluginApi.Refusal(m) is { } refusal)
@@ -676,15 +706,16 @@ public sealed class PluginManager(
                 deps.Where(_live.ContainsKey)
             );
 
-        // Checks come first so a refused load does not leave an assembly context behind. Its code
-        // is fingerprinted before it is read: a change while it loads is seen by the next scan.
+        // Checks come first so a refused load does not leave an assembly context behind.
         // It is compiled before the live version stops: one that is refused or does not compile
         // leaves that version running.
         // A test host runs its own build of the sources that just compiled, so its types are the plugin's.
-        var fingerprint = PluginHelpers.CodeFingerprint(folder);
-        var code = await _compiler
-            .LoadAsync(m, folder, _testHooks?.BuiltCode(m), ct)
-            .ConfigureAwait(false);
+        // A plugin that requires a restart runs the code the silo started with, which is these sources'.
+        var code = _grains?.Find(m.Key) is { } grains
+            ? grains.Code
+            : await _compiler
+                .LoadAsync(m, folder, _testHooks?.BuiltCode(m), ct)
+                .ConfigureAwait(false);
 
         var asm = code.Assembly;
         WeakReference? unloading = null;
@@ -870,6 +901,19 @@ public sealed class PluginManager(
             contributions
         );
         var disposables = new List<object> { sp };
+
+        // Its grains activate from here on, and are deactivated before its services go.
+        if (_grains?.Of(asm.Assembly) is { } grains)
+            disposables.Insert(
+                0,
+                grains.Open(
+                    sp,
+                    sp.GetService<IHostServices>() as IServiceProvider ?? _hostForPlugins,
+                    TimeSpan.FromMilliseconds(_config.GrainStopWaitMs),
+                    _logger
+                )
+            );
+
         var started = new List<IHostedService>();
 
         // Its client module goes when it stops, whether or not it took it away itself.
@@ -1022,13 +1066,15 @@ public sealed class PluginManager(
             throw;
         }
 
+        var loadedAt = DateTime.UtcNow;
+
         _status[m.Key] = new PluginStatus(
             m,
             folder,
             PluginStateType.Loaded,
             null,
             await ReadMigrationsAsync(sp, contexts, ct).ConfigureAwait(false),
-            DateTime.UtcNow
+            loadedAt
         );
 
         return new PluginEnvelope
@@ -1040,6 +1086,7 @@ public sealed class PluginManager(
             Manifest = m,
             Folder = folder,
             Fingerprint = fingerprint,
+            LoadedAtUtc = loadedAt,
             Instance = inst,
             ServiceProvider = sp,
             Disposables = disposables,
@@ -1432,7 +1479,8 @@ public sealed class PluginManager(
                         .. policies.Where(x =>
                             string.Equals(x.Owner, m.Key, StringComparison.OrdinalIgnoreCase)
                         ),
-                    ]
+                    ],
+                    status.WaitingVersion
                 )
             );
         }
@@ -1684,36 +1732,32 @@ public sealed class PluginManager(
             if (_live.ContainsKey(m.Key) && !disabled.Contains(m.Key))
                 continue;
 
+            var was = _status.GetValueOrDefault(m.Key);
+            var off = disabled.Contains(m.Key);
+
             SetStatus(
                 m,
                 folder,
-                disabled.Contains(m.Key) ? PluginStateType.Disabled
-                    : _status.TryGetValue(m.Key, out var known) ? known.State
-                    : PluginStateType.NotLoaded,
-                _status.TryGetValue(m.Key, out var was) ? was.Error : null
+                off ? PluginStateType.Disabled : was?.State ?? PluginStateType.NotLoaded,
+                was?.Error,
+                off ? null : was?.WaitingVersion
             );
         }
     }
 
-    private ImmutableHashSet<string> ReadDisabled()
-    {
-        try
-        {
-            return State.Disabled;
-        }
-        catch (Exception ex)
-        {
-            // A broken file turns nothing off rather than stopping every plugin from loading.
-            _logger.LogError(ex, "Could not read {File}; no plugin is turned off", State.Path);
+    private ImmutableHashSet<string> ReadDisabled() => State.ReadDisabled(_logger);
 
-            return ImmutableHashSet<string>.Empty;
-        }
-    }
-
-    private void SetStatus(PluginManifest m, string folder, PluginStateType state, string? error)
+    private void SetStatus(
+        PluginManifest m,
+        string folder,
+        PluginStateType state,
+        string? error,
+        string? waitingVersion = null
+    )
     {
-        // Turned off or failed: what it served in the panel answers "off" until it is back.
-        if (state != PluginStateType.Loaded)
+        // Turned off or failed: what it served in the panel answers "off" until it is back. A
+        // version still running (its replacement does not compile) goes on answering.
+        if (!_live.ContainsKey(m.Key))
         {
             Routes?.Off(m.Key);
             WebRoutes?.Off(m.Key);
@@ -1721,7 +1765,7 @@ public sealed class PluginManager(
             ApprovalHandlers?.Off(m.Key);
         }
 
-        _status[m.Key] = new PluginStatus(m, folder, state, error, [], null);
+        _status[m.Key] = new PluginStatus(m, folder, state, error, [], null, waitingVersion);
     }
 
     /// <summary>Forgets plugins whose folder is gone and that are not live.</summary>
@@ -1753,6 +1797,7 @@ public sealed class PluginManager(
                     Error = null,
                     LoadedAtUtc = null,
                     Migrations = [],
+                    WaitingVersion = null,
                 };
         }
         finally

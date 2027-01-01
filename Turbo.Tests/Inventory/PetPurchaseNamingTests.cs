@@ -1,20 +1,14 @@
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Database.Achievements;
 using Turbo.Database.Entities.Players;
-using Turbo.Inventory.Grains;
-using Turbo.Inventory.Grains.Modules;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Furniture.Providers;
-using Turbo.Primitives.Inventory.Factories;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Pets;
 using Turbo.Primitives.Messages.Outgoing.Users;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Pets.Enums;
-using Turbo.Primitives.Pets.Providers;
 using Turbo.Primitives.Pets.Snapshots;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Rooms.Enums;
@@ -206,38 +200,14 @@ public sealed class PetPurchaseNamingTests : IDisposable
     /// <summary>The buyer's inventory grain with its real pet section over this database.</summary>
     private IInventoryGrain NewInventory()
     {
-        var grain = GrainHarness.Create<InventoryGrain>(_fakes, _db, BUYER);
+        var grain = TestInventory.Create(_fakes, _db, BUYER);
 
         GrainHarness.Replace<IAchievementFactRecorder>(
             grain,
             _fakes.Create<IAchievementFactRecorder>()
         );
 
-        var module = new InventoryPetModule(
-            grain,
-            GrainHarness.Get<InventoryLiveState>(grain),
-            _db,
-            _fakes.Create<IPetBreedProvider>(),
-            NullLogger.Instance
-        );
-
-        GrainHarness.Replace<InventoryPetModule>(grain, module);
-
-        // The purchase hands an empty furniture list to the furni section after the pets.
-        var furniModule = new InventoryFurniModule(
-            grain,
-            GrainHarness.Get<InventoryLiveState>(grain),
-            _db,
-            TestCustody.Over(_db),
-            _fakes.Create<IInventoryFurnitureLoader>(),
-            _fakes.Create<IFurnitureDefinitionProvider>(),
-            _fakes.Create<ICatalogService>(),
-            NullLogger.Instance
-        );
-
-        GrainHarness.Replace<InventoryFurniModule>(grain, furniModule);
-
-        return (IInventoryGrain)grain;
+        return grain;
     }
 
     /// <summary>A hotel filter that finds a forbidden word in everything.</summary>

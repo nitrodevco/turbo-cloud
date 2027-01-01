@@ -15,6 +15,13 @@ public sealed record WalletDebitResult
     [Id(2)]
     public bool AlreadyApplied { get; init; }
 
+    /// <summary>
+    /// A price was taken and stays open until what it bought is handed over: a free purchase
+    /// opens none.
+    /// </summary>
+    [Id(3)]
+    public bool ChargeOpened { get; init; }
+
     public static WalletDebitResult Success() => new() { Succeeded = true };
 
     public static WalletDebitResult Repeated() => new() { Succeeded = true, AlreadyApplied = true };

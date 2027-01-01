@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Media;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Primitives.Gamedata;
@@ -17,16 +18,19 @@ namespace Turbo.Admin.Catalog;
 
 /// <summary>
 /// The catalog's pictures - the headers and teasers its pages show - as the files in
-/// <c>images/catalog</c> (<c>docs/asset-bundles.md</c>), however they got there, each with the
-/// pages that show it. The Images tab and a page's picture picker both list them from here. An
-/// upload is a GIF or a PNG, written into the folder as <c>&lt;name&gt;.gif</c>, the file the
-/// client asks for, and recorded so a publish sends it; players see it once the assets are published.
+/// <c>c_images/catalogue</c> (<c>docs/asset-bundles.md</c>), however they got there, each with the
+/// pages that show it. The folder is the client's image library's, so the front page's promos and
+/// the wallpapers' pictures are there too, with what shows those. The Images tab and a page's
+/// picture picker both list them from here. An upload is a GIF or a PNG, written into the folder as
+/// <c>&lt;name&gt;.gif</c>, the file the client asks for, and recorded so a publish sends it;
+/// players see it once the assets are published.
 /// </summary>
 public sealed class AdminCatalogImages(
     IDbContextFactory<TurboDbContext> database,
     IAssetBundleStore store,
     TimeProvider time,
-    ILogger<AdminCatalogImages> logger
+    ILogger<AdminCatalogImages> logger,
+    MediaLibrary? media = null
 )
 {
     /// <summary>The most pictures a page of the list holds: enough for the picker to take them all.</summary>
@@ -38,7 +42,7 @@ public sealed class AdminCatalogImages(
     /// <summary>Every picture.</summary>
     public const string SHOW_ALL = "all";
 
-    /// <summary>Pictures no page shows.</summary>
+    /// <summary>Pictures nothing shows, a page or anything else.</summary>
     public const string SHOW_UNUSED = "unused";
 
     private const string GIF = ".gif";
@@ -84,16 +88,17 @@ public sealed class AdminCatalogImages(
         await using var dbScope = db.ConfigureAwait(false);
 
         var usage = await UsageAsync(db, ct).ConfigureAwait(false);
+        var elsewhere = await ElsewhereAsync(ct).ConfigureAwait(false);
         var words = query?.Trim() ?? string.Empty;
         var matches = store
             .NamesOnDisk(KIND)
-            .Where(file => IsPictureFile(file) && store.IsValidName(file))
+            .Where(file => IsPictureFile(file) && store.IsValidName(KIND, file))
             .Where(file =>
                 words.Length == 0
                 || NameOf(file).Contains(words, StringComparison.OrdinalIgnoreCase)
             )
-            .Select(file => ItemOf(file, usage))
-            .Where(x => show != SHOW_UNUSED || x.Pages.Length == 0)
+            .Select(file => ItemOf(file, usage, elsewhere))
+            .Where(x => show != SHOW_UNUSED || x is { Pages: [], Elsewhere: [] })
             .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -121,7 +126,7 @@ public sealed class AdminCatalogImages(
         [
             .. usage
                 .Where(x => !onDisk.Contains(x.Key))
-                .Select(x => new CatalogImageItem(NameOf(x.Key), x.Key, 0, null, x.Value))
+                .Select(x => new CatalogImageItem(NameOf(x.Key), x.Key, 0, null, x.Value, []))
                 .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase),
         ];
     }
@@ -131,7 +136,7 @@ public sealed class AdminCatalogImages(
     {
         var file = FileOf(name);
 
-        if (!store.IsValidName(file))
+        if (!store.IsValidName(KIND, file))
             return null;
 
         var path = store.FullPathOf(KIND, file);
@@ -195,7 +200,11 @@ public sealed class AdminCatalogImages(
             hash
         );
 
-        return ItemOf(file, await UsageAsync(db, ct).ConfigureAwait(false));
+        return ItemOf(
+            file,
+            await UsageAsync(db, ct).ConfigureAwait(false),
+            await ElsewhereAsync(ct).ConfigureAwait(false)
+        );
     }
 
     /// <summary>
@@ -279,7 +288,7 @@ public sealed class AdminCatalogImages(
     {
         var file = FileOf(name);
 
-        if (!store.IsValidName(file))
+        if (!store.IsValidName(KIND, file))
             return false;
 
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -334,7 +343,7 @@ public sealed class AdminCatalogImages(
 
         var file = given + GIF;
 
-        if (given.Length == 0 || !store.IsValidName(file))
+        if (given.Length == 0 || !store.IsValidName(KIND, file))
             throw new ArgumentException(
                 $"\"{given}\" can't be a picture's name: letters, digits, _ - and . only."
             );
@@ -349,10 +358,18 @@ public sealed class AdminCatalogImages(
         file.EndsWith(GIF, StringComparison.OrdinalIgnoreCase)
         || file.EndsWith(PNG, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>A file in the folder, as the file says, with the pages that show it.</summary>
+    private async Task<IReadOnlyDictionary<string, string[]>> ElsewhereAsync(
+        CancellationToken ct
+    ) =>
+        media is null
+            ? new Dictionary<string, string[]>()
+            : await media.CatalogPicturesElsewhereAsync(ct).ConfigureAwait(false);
+
+    /// <summary>A file in the folder, as the file says, with the pages that show it and what else does.</summary>
     private CatalogImageItem ItemOf(
         string file,
-        IReadOnlyDictionary<string, CatalogImagePage[]> usage
+        IReadOnlyDictionary<string, CatalogImagePage[]> usage,
+        IReadOnlyDictionary<string, string[]> elsewhere
     )
     {
         var info = new FileInfo(store.FullPathOf(KIND, file));
@@ -362,7 +379,8 @@ public sealed class AdminCatalogImages(
             file,
             info.Exists ? info.Length : 0,
             info.Exists ? info.LastWriteTimeUtc : null,
-            usage.TryGetValue(file, out var pages) ? pages : []
+            usage.TryGetValue(file, out var pages) ? pages : [],
+            elsewhere.TryGetValue(file, out var titles) ? titles : []
         );
     }
 
@@ -388,7 +406,7 @@ public sealed class AdminCatalogImages(
             .SelectMany(page =>
                 (page.ImageData ?? [])
                     .Select(x => x.Trim())
-                    .Where(x => x.Length > 0 && store.IsValidName(FileOf(x)))
+                    .Where(x => x.Length > 0 && store.IsValidName(KIND, FileOf(x)))
                     .Select(FileOf)
                     .Distinct(StringComparer.Ordinal)
                     .Select(file =>

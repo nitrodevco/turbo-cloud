@@ -32,10 +32,13 @@ public sealed class WiredGiveVariableTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    // A high word other than the sign is taken too: 5 and 7 gave 5 * 2^32 + 7 (official client
+    // capture 2026-12-25, qlab-ctx63). Ours refused the save.
     [Theory]
     [InlineData(7)]
     [InlineData(-5)]
-    public async Task The_initial_value_is_given_whatever_its_sign(int initial)
+    [InlineData((5L << 32) + 7)]
+    public async Task The_initial_value_is_given_whatever_its_sign(long initial)
     {
         var mark = await PlaceMarkAsync();
         var give = _room.AddBox<WiredActionGiveVariable>(BOX, 0, 0, "wf_act_give_var");
@@ -43,7 +46,13 @@ public sealed class WiredGiveVariableTests
         (
             await _room.SaveAsync<UpdateActionMessage>(
                 BOX,
-                intParams: [(int)WiredVariableTargetType.User, initial < 0 ? -1 : 0, initial, 0],
+                intParams:
+                [
+                    (int)WiredVariableTargetType.User,
+                    (int)(initial >> 32),
+                    unchecked((int)initial),
+                    0,
+                ],
                 definitionSpecifics: [0],
                 variableIds: [mark.GetVarSnapshot().VariableId.ToString()]
             )

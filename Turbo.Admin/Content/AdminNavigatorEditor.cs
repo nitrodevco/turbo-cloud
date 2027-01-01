@@ -156,7 +156,13 @@ public sealed class AdminNavigatorEditor(
 
                     var row = Row(rows, item.Id, "category");
 
-                    if (holders.TryGetValue(name, out var named) && !ReferenceEquals(named, row))
+                    // Asked only of a new name: Habbo's own categories hold two pairs of one name
+                    // (Trading and a hidden TRADING), and each can still be changed otherwise.
+                    if (
+                        row?.Name != name
+                        && holders.TryGetValue(name, out var named)
+                        && !ReferenceEquals(named, row)
+                    )
                         throw new ArgumentException(
                             $"There is a category {name}: its name is its search code, so it must be its own."
                         );

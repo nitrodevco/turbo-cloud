@@ -7,8 +7,8 @@ using Turbo.Rooms.Grains;
 namespace Turbo.Rooms.Wired.Variables.User;
 
 /// <summary>
-/// A <c>@transaction.*</c> variable: read off the player's open contract transaction, and held
-/// only while they have one. Habbo sends all six as not always available (official client
+/// A <c>@transaction.*</c> variable: read off the player's open trade with wired, a contract's or
+/// a deposit into a chest, and held only while they have one. Habbo sends all six as not always available (official client
 /// capture, WIN63-202610121709); <c>in_trade</c> and <c>can_accept</c> carry no value.
 /// </summary>
 public abstract class UserTransactionVariable(RoomGrain roomGrain)

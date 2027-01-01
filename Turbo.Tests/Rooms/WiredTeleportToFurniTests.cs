@@ -1,10 +1,12 @@
 using FluentAssertions;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
+using Turbo.Primitives.Messages.Outgoing.Room.Action;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
+using Turbo.Rooms.Object.Logic.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Wired;
 using Turbo.Tests.Support;
@@ -190,51 +192,208 @@ public sealed class WiredTeleportToFurniTests
     // and 10-18, 16 fires); a click between two, so it all comes sooner (2026-10-24, B4 +1.15 /
     // +1.65 / +3.15 s). Ours sent no update before the landing, landed 2.0 s after any fire and
     // its landing went out on the cycle after that.
+    // Fast, a click between two cycles (2026-12-27, lab ctx71 t1 and ctx75 q): shown on the first
+    // cycle, landed on the second, AvatarEffect 0 half a second later. Ours landed 1.0 s after any
+    // fire and told the room on the cycle after that.
     [Theory]
-    [InlineData(0, 1_500, 2_000, 3_500)]
-    [InlineData(200, 1_300, 1_800, 3_300)]
+    [InlineData(false, 0, 1_500, 2_000, 3_500)]
+    [InlineData(false, 200, 1_300, 1_800, 3_300)]
+    [InlineData(true, 0, 500, 1_000, 1_500)]
+    [InlineData(true, 200, 300, 800, 1_300)]
     public async Task ATeleport_ShowsTheUserWhereTheyStandOnceMore_ThenLandsOnTheNextAvatarCycle(
+        bool fast,
         int intoCycle,
         int stillAt,
         int landsAt,
         int effectOffAt
     )
     {
-        var box = await PlaceBoxAsync(WiredPlayerSourceType.SignalUsers);
-        var firedAt = FIRED_AT + intoCycle;
-
-        for (var t = FIRED_AT; t <= firedAt; t += ROOM_TICK_MS)
-            await TickRoomAsync(t);
+        var box = await PlaceBoxAsync(WiredPlayerSourceType.SignalUsers, fast: fast);
+        await TickUntilAsync(FIRED_AT + intoCycle);
 
         var context = await RunAsync(box, signalUsers: [5]);
 
         context.UserMoves.Should().BeEmpty();
-        _room.Avatars[5].EffectId.Should().Be(4);
+        _room.Avatars[5].EffectId.Should().Be(fast ? 235 : 4);
 
-        var updates = new List<string>();
-        var effectOff = -1L;
-
-        for (var t = firedAt + ROOM_TICK_MS; t <= firedAt + 4_000; t += ROOM_TICK_MS)
-        {
-            var before = _room.Harness.Fakes.AvatarUpdates().Count;
-
-            await TickRoomAsync(t);
-
-            updates.AddRange(
-                _room
-                    .Harness.Fakes.AvatarUpdates()
-                    .Skip(before)
-                    .SelectMany(x => x)
-                    .Where(x => x.ObjectId == 5)
-                    .Select(x => $"+{t - firedAt} {x.X},{x.Y}")
-            );
-
-            if (effectOff < 0 && _room.Avatars[5].EffectId == 0)
-                effectOff = t - firedAt;
-        }
+        var (updates, effectOff) = await WatchAsync(FIRED_AT + intoCycle);
 
         updates.Should().Equal($"+{stillAt} 1,1", $"+{landsAt} 5,5");
         effectOff.Should().Be(effectOffAt);
+    }
+
+    // Official client capture 2026-12-27 (lab ctx71 t0 and t1, 3/3 each): a user walking when the
+    // box fires walks on until the cycle before they land, where they stand on the tile they were
+    // stepping onto; with "fast teleportation" that is the next one. The walk does not go on
+    // after the landing. Ours kept a normal teleport's user walking until they landed.
+    [Theory]
+    [InlineData(false, "+300 1,2>1,3", "+800 1,3>1,4", "+1300 1,4", "+1800 5,5")]
+    [InlineData(true, "+300 1,2", "+800 5,5")]
+    public async Task ATeleport_EndsAWalkOneCycleBeforeItLands(bool fast, params string[] shown)
+    {
+        var box = await PlaceBoxAsync(WiredPlayerSourceType.SignalUsers, fast: fast);
+        await TickUntilAsync(FIRED_AT - ROOM_TICK_MS);
+        (
+            await _room
+                .Harness.Module<RoomAvatarModule>()
+                .WalkAvatarToAsync(_room.Avatars[5], 1, 7, Ct)
+        )
+            .Should()
+            .BeTrue();
+
+        for (var t = FIRED_AT; t <= FIRED_AT + 200; t += ROOM_TICK_MS)
+            await TickRoomAsync(t);
+
+        _room.Avatars[5].NextTileId.Should().Be(_room.Map.ToIdx(1, 2));
+
+        await RunAsync(box, signalUsers: [5]);
+
+        (await WatchAsync(FIRED_AT + 200)).Updates.Should().Equal(shown);
+        _room.Avatars[5].IsWalking.Should().BeFalse();
+    }
+
+    // Official client capture 2026-12-27 (lab ctx75 p, 2/2 each): a standing user who asks to walk
+    // while the teleport is on its way sets out until the cycle before they land, which drops a walk
+    // asked for just before it; one asked for after it starts where they land.
+    [Theory]
+    [InlineData(300, "+800 1,1>1,2", "+1300 1,2", "+1800 5,5")]
+    [InlineData(1_100, "+1300 1,1", "+1800 5,5")]
+    [InlineData(1_500, "+1300 1,1", "+1800 5,5>4,6")]
+    public async Task AWalkAskedForDuringATeleport_IsDroppedOnlyJustBeforeItLands(
+        int asksAt,
+        params string[] shown
+    )
+    {
+        var box = await PlaceBoxAsync(WiredPlayerSourceType.SignalUsers);
+        await TickUntilAsync(FIRED_AT + 200);
+        await RunAsync(box, signalUsers: [5]);
+
+        var updates = new List<string>();
+
+        for (var at = 0; at < 1_800; at += ROOM_TICK_MS)
+        {
+            if (at == asksAt)
+                await _room
+                    .Harness.Module<RoomAvatarModule>()
+                    .WalkAvatarToAsync(_room.Avatars[5], 1, 7, Ct);
+
+            updates.AddRange(await UpdatesOfTickAsync(at + ROOM_TICK_MS, FIRED_AT + 200));
+        }
+
+        updates.Should().Equal(shown);
+    }
+
+    /// <summary>The room's ticks up to and with <paramref name="until"/>.</summary>
+    private async Task TickUntilAsync(long until)
+    {
+        for (var t = FIRED_AT - 1_000; t <= until; t += ROOM_TICK_MS)
+            await TickRoomAsync(t);
+    }
+
+    /// <summary>
+    /// What the room is told of user 5 in the four seconds after a fire (where they stand, and the
+    /// tile they step onto), and when their effect went.
+    /// </summary>
+    private async Task<(List<string> Updates, long EffectOffAt)> WatchAsync(long firedAt)
+    {
+        var updates = new List<string>();
+        var effectOff = -1L;
+
+        for (var after = ROOM_TICK_MS; after <= 4_000; after += ROOM_TICK_MS)
+        {
+            updates.AddRange(await UpdatesOfTickAsync(after, firedAt));
+
+            if (effectOff < 0 && _room.Avatars[5].EffectId == 0)
+                effectOff = after;
+        }
+
+        return (updates, effectOff);
+    }
+
+    private async Task<List<string>> UpdatesOfTickAsync(int after, long firedAt)
+    {
+        var before = _room.Harness.Fakes.AvatarUpdates().Count;
+
+        await TickRoomAsync(firedAt + after);
+
+        return
+        [
+            .. _room
+                .Harness.Fakes.AvatarUpdates()
+                .Skip(before)
+                .SelectMany(x => x)
+                .Where(x => x.ObjectId == 5)
+                .Select(x => $"+{after} {x.X},{x.Y}{StepOf(x.Status)}"),
+        ];
+
+        static string StepOf(string status) =>
+            status.Split('/').FirstOrDefault(x => x.StartsWith("mv ")) is { } step
+                ? ">" + string.Join(',', step[3..].Split(',').Take(2))
+                : string.Empty;
+    }
+
+    // Official client capture 2026-12-23: AvatarEffect 4 over a wired 5, and 5 again after it.
+    [Fact]
+    public async Task ATeleport_ShowsItsEffectOverAWiredOne()
+    {
+        var box = await PlaceBoxAsync(WiredPlayerSourceType.SignalUsers);
+        _room.Avatars[5].SetWiredEffect(5);
+        await TickRoomAsync(FIRED_AT);
+
+        await RunAsync(box, signalUsers: [5]);
+        _room.Avatars[5].ShownEffectId.Should().Be(4);
+
+        for (var t = FIRED_AT + ROOM_TICK_MS; t <= FIRED_AT + 4_000; t += ROOM_TICK_MS)
+            await TickRoomAsync(t);
+
+        _room.Avatars[5].ShownEffectId.Should().Be(5);
+    }
+
+    // Official client capture 2026-12-24 (Teleport To): one who had kept a tile's 233 was sent 4 and
+    // then 233; one put on a trampoline 4 and then 193, not on landing; one held in a snow trap 163,
+    // 4 and then 0, and they walked off half a second after landing.
+    [Theory]
+    [InlineData(233, false, false, 4, 233)]
+    [InlineData(0, true, false, 4, 193)]
+    [InlineData(0, false, true, 4, 0)]
+    public async Task What_comes_on_after_a_teleport_is_the_kept_effect_or_that_of_the_area_landed_on(
+        int kept,
+        bool ontoATrampoline,
+        bool outOfATrap,
+        params int[] sent
+    )
+    {
+        var box = await PlaceBoxAsync(
+            WiredPlayerSourceType.SignalUsers,
+            trampoline: ontoATrampoline
+        );
+        var avatar = _room.Avatars[5];
+        avatar.SetEffect(kept);
+        await TickRoomAsync(FIRED_AT);
+
+        if (outOfATrap)
+        {
+            avatar.SetEffect(163, AvatarEffectSource.Trap, FIRED_AT + 2_500);
+            avatar.HeldUntilMs = _room.Harness.NowMs() + 60_000;
+            (await WalkAwayAsync()).Should().BeFalse();
+        }
+
+        await RunAsync(box, signalUsers: [5]);
+
+        for (var t = FIRED_AT + ROOM_TICK_MS; t <= FIRED_AT + 4_000; t += ROOM_TICK_MS)
+            await TickRoomAsync(t);
+
+        _room.Positions()[0].Should().Be("5@5,5");
+        _room
+            .Harness.Fakes.SentToRoom<AvatarEffectMessageComposer>()
+            .Where(x => x.ObjectId == 5)
+            .Select(x => x.EffectId)
+            .Should()
+            .Equal(sent);
+        (await WalkAwayAsync()).Should().BeTrue();
+
+        Task<bool> WalkAwayAsync() =>
+            _room.Harness.Module<RoomAvatarModule>().WalkAvatarToAsync(avatar, 6, 6, Ct);
     }
 
     /// <summary>A room tick as the room runs it: the avatars on their cycle, then wired.</summary>
@@ -242,36 +401,6 @@ public sealed class WiredTeleportToFurniTests
     {
         await _room.Harness.Room.AvatarTickSystem.ProcessAvatarsAsync(t, Ct);
         await Wired.ProcessWiredAsync(t, dormant: false, Ct);
-    }
-
-    // Official client capture 2026-10-16 (walk-on + Teleport To with "fast teleportation", 2 of 2
-    // runs): AvatarEffect 235 with the box flash, the walk ends on the tile being stepped onto,
-    // UserUpdate at the target +1.0 s, AvatarEffect 0 +1.5 s, no WiredMovements. Ours sent a
-    // WiredMovements with no animation time in the tick the box fired.
-    [Fact]
-    public async Task FastTeleportation_ShowsEffect235_StopsTheWalk_AndLandsOneSecondLater()
-    {
-        var box = await PlaceBoxAsync(WiredPlayerSourceType.SignalUsers, fast: true);
-        var avatars = _room.Harness.Module<RoomAvatarModule>();
-        await Wired.ProcessWiredAsync(FIRED_AT, dormant: false, Ct);
-        (await avatars.WalkAvatarToAsync(_room.Avatars[5], 1, 6, Ct)).Should().BeTrue();
-        _room.Avatars[5].IsWalking.Should().BeTrue();
-
-        var context = await RunAsync(box, signalUsers: [5]);
-
-        context.UserMoves.Should().BeEmpty();
-        _room.Avatars[5].EffectId.Should().Be(235);
-        _room.Avatars[5].IsWalking.Should().BeFalse();
-
-        await Wired.ProcessWiredAsync(FIRED_AT + 950, dormant: false, Ct);
-        _room.Positions()[0].Should().NotBe("5@5,5");
-
-        await Wired.ProcessWiredAsync(FIRED_AT + 1_000, dormant: false, Ct);
-        _room.Positions()[0].Should().Be("5@5,5");
-        _room.Avatars[5].EffectId.Should().Be(235);
-
-        await Wired.ProcessWiredAsync(FIRED_AT + 1_500, dormant: false, Ct);
-        _room.Avatars[5].EffectId.Should().Be(0);
     }
 
     [Fact]
@@ -311,10 +440,21 @@ public sealed class WiredTeleportToFurniTests
     private async Task<WiredActionTeleportTo> PlaceBoxAsync(
         WiredPlayerSourceType playerSource,
         bool targetCanWalk = true,
-        bool fast = false
+        bool fast = false,
+        bool trampoline = false
     )
     {
-        _room.AddFloorItem(TARGET, 5, 5, canWalk: targetCanWalk);
+        if (trampoline)
+            _room.AddFloorItem(
+                TARGET,
+                5,
+                5,
+                canWalk: true,
+                customParams: "193",
+                createLogic: (stuff, ctx) => new FurnitureEffectAreaLogic(stuff, ctx)
+            );
+        else
+            _room.AddFloorItem(TARGET, 5, 5, canWalk: targetCanWalk);
 
         var box = _room.AddBox<WiredActionTeleportTo>(BOX, 2, 2, "wf_act_teleport_to");
 

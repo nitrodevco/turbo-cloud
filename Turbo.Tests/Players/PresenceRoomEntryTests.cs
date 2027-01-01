@@ -75,6 +75,25 @@ public sealed class PresenceRoomEntryTests
     }
 
     /// <summary>
+    /// A room's chat flood mute stays with the player: the next room they enter reads it back.
+    /// </summary>
+    [Fact]
+    public async Task AChatFloodMute_IsStillTheirsInTheNextRoom()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var presence = Presence(new Fakes());
+        var until = new DateTime(2026, 12, 25, 12, 0, 30, DateTimeKind.Utc);
+
+        await presence.SetActiveRoomAsync(ROOM, (PlayerId)2, ct);
+        (await presence.GetChatFloodMutedUntilAsync(ct)).Should().BeNull();
+        await presence.SetChatFloodMutedUntilAsync(until, ct);
+
+        await presence.SetActiveRoomAsync(RoomId.Parse(43), (PlayerId)2, ct);
+
+        (await presence.GetChatFloodMutedUntilAsync(ct)).Should().Be(until);
+    }
+
+    /// <summary>
     /// What a plugin's furni sends with a forwarded player (an entry extension) is still on the
     /// entry the room makes their avatar with: it survives the presence's forward.
     /// </summary>

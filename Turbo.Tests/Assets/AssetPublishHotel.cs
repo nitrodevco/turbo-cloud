@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Net.Http;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -13,6 +14,7 @@ using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Pets;
+using Turbo.Habbo;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -78,6 +80,65 @@ internal sealed class AssetPublishHotel : IDisposable
 
             return Task.FromResult<VariableEntrySnapshot>(null!);
         };
+        // The ones given that it has none of, as the variable service seeds them.
+        Fakes.Handlers[nameof(IGamedataVariableService.SeedAsync)] = call =>
+        {
+            using var dbCtx = Db.CreateDbContext();
+            var had = dbCtx.GamedataVariables.Select(x => x.Key).ToHashSet();
+            var added = ((IReadOnlyDictionary<string, string>)call.Args[0]!)
+                .Where(x => !had.Contains(x.Key))
+                .Select(x => new GamedataVariableEntity { Key = x.Key, Value = x.Value })
+                .ToList();
+
+            dbCtx.GamedataVariables.AddRange(added);
+            dbCtx.SaveChanges();
+
+            return Task.FromResult<GamedataChangeSetSnapshot?>(
+                added.Count == 0
+                    ? null
+                    : new GamedataChangeSetSnapshot
+                    {
+                        Id = 2,
+                        Kind = GamedataChangeKind.Edit,
+                        Summary = (string)call.Args[1]!,
+                        PlayerId = null,
+                        ChangeCount = added.Count,
+                        CreatedAt = DateTime.UtcNow,
+                    }
+            );
+        };
+        Fakes.Handlers[nameof(IAssetSyncService.PreviewAsync)] = _ =>
+            Task.FromResult(
+                new AssetSyncPreview
+                {
+                    Domain = "com",
+                    Revision = "r",
+                    ListedAt = DateTime.UtcNow,
+                    Kinds =
+                    [
+                        .. new[]
+                        {
+                            AssetBundleKind.Furniture,
+                            AssetBundleKind.Figure,
+                            AssetBundleKind.Effect,
+                            AssetBundleKind.Pet,
+                            AssetBundleKind.CatalogImage,
+                            AssetBundleKind.LibraryImage,
+                        }.Select(kind => new AssetSyncKindPreview
+                        {
+                            Kind = kind,
+                            Listed = true,
+                            HabboLibraries = 2,
+                            UpToDate = Whole.Contains(kind) ? 2 : 1,
+                            Uploads = 0,
+                            New = Whole.Contains(kind) ? 0 : 1,
+                            Updated = 0,
+                            Items = ImmutableArray<AssetSyncPendingItem>.Empty,
+                            Truncated = false,
+                        }),
+                    ],
+                }
+            );
         Fakes.Handlers[nameof(IGamedataVariableService.SetAsync)] = call =>
         {
             using var dbCtx = Db.CreateDbContext();
@@ -123,12 +184,24 @@ internal sealed class AssetPublishHotel : IDisposable
             TimeProvider.System,
             NullLogger<IAssetJobs>.Instance
         );
+        Sealer = new AssetPasswordSealer(config, Store, NullLogger<AssetPasswordSealer>.Instance);
+        Connections = new PublishConnections(config, NullLogger<PublishConnections>.Instance);
+        Purger = new CloudflarePurge(
+            Fakes.Create<IHttpClientFactory>(),
+            config,
+            NullLogger<CloudflarePurge>.Instance
+        );
         Publishing = new AssetPublishService(
             Db,
             Store,
             Jobs,
-            new AssetPasswordSealer(config, Store, NullLogger<AssetPasswordSealer>.Instance),
-            new PublishConnections(config, NullLogger<PublishConnections>.Instance),
+            new PublishTargetAccess(
+                Db,
+                Sealer,
+                Connections,
+                Purger,
+                NullLogger<PublishTargetAccess>.Instance
+            ),
             new PublishedPets(
                 Db,
                 Store,
@@ -148,11 +221,11 @@ internal sealed class AssetPublishHotel : IDisposable
                 Options.Create(new GamedataConfig()),
                 NullLogger<PublishedFurnitureIcons>.Instance
             ),
-            new PublishedAddresses(Db, Fakes.Create<IGamedataVariableService>()),
-            new CloudflarePurge(
-                Fakes.Create<IHttpClientFactory>(),
-                config,
-                NullLogger<CloudflarePurge>.Instance
+            new PublishedAddresses(
+                Db,
+                Fakes.Create<IGamedataVariableService>(),
+                Fakes.Create<IAssetSyncService>(),
+                config
             ),
             config,
             TimeProvider.System,
@@ -171,6 +244,9 @@ internal sealed class AssetPublishHotel : IDisposable
     /// </summary>
     public Fakes Fakes { get; } = new();
 
+    /// <summary>The kinds a sync has taken all of Habbo's of; the others lack one.</summary>
+    public HashSet<AssetBundleKind> Whole { get; } = [];
+
     /// <summary>What Habbo's hosts serve, by address; 404 for the rest.</summary>
     public ConcurrentDictionary<string, byte[]> Habbo { get; } = new();
 
@@ -178,6 +254,12 @@ internal sealed class AssetPublishHotel : IDisposable
 
     /// <summary>The pet libraries' types, which a sync and an upload give them.</summary>
     public PetLibraries Pets { get; }
+
+    public AssetPasswordSealer Sealer { get; }
+
+    public PublishConnections Connections { get; }
+
+    public CloudflarePurge Purger { get; }
 
     public AssetJobs Jobs { get; }
 
@@ -287,10 +369,10 @@ internal sealed class AssetPublishHotel : IDisposable
         string? folder = null
     ) =>
         Publishing.CreateTargetAsync(
-            new AssetPublishTargetEdit
+            new PublishTargetEdit
             {
                 Name = "Web root",
-                Protocol = AssetPublishProtocol.Folder,
+                Protocol = PublishProtocol.Folder,
                 RemotePath = folder ?? TargetFolder,
             },
             ct
@@ -322,6 +404,10 @@ internal sealed class AssetPublishHotel : IDisposable
 
         return Jobs.Current!;
     }
+
+    /// <summary>The target as the panel's list of them has it.</summary>
+    public async Task<AssetPublishTargetSnapshot> TargetAsync(int targetId, CancellationToken ct) =>
+        (await Publishing.ListTargetsAsync(ct)).Single(x => x.Id == targetId);
 
     public async Task<Dictionary<string, string>> RecordedAsync(int targetId, CancellationToken ct)
     {
@@ -411,7 +497,7 @@ internal sealed class AssetPublishHotel : IDisposable
             );
     }
 
-    private sealed class TestEnvironment(string root) : IHostEnvironment
+    internal sealed class TestEnvironment(string root) : IHostEnvironment
     {
         public string EnvironmentName { get; set; } = "Test";
         public string ApplicationName { get; set; } = "Turbo.Tests";

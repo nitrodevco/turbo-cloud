@@ -1,15 +1,25 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
-- [The catalogue comes from packs (2026-12-21)](#the-catalogue-comes-from-packs-2026-12-21)
-- [Chat styles are plugin content (2026-12-21)](#chat-styles-are-plugin-content-2026-12-21)
-- [Reward tracks come from packs (2026-12-21)](#reward-tracks-come-from-packs-2026-12-21)
-- [Rooms move between hotels in packs (2026-12-20)](#rooms-move-between-hotels-in-packs-2026-12-20)
-- [The recycler's prizes are rows (2026-12-20)](#the-recyclers-prizes-are-rows-2026-12-20)
-- [Furniture behaviours come from packs (2026-12-20)](#furniture-behaviours-come-from-packs-2026-12-20)
-- [Achievements come from packs (2026-12-20)](#achievements-come-from-packs-2026-12-20)
-- [Effects and pet types are rows (2026-12-20)](#effects-and-pet-types-are-rows-2026-12-20)
-- [Figure data is rows (2026-12-20)](#figure-data-is-rows-2026-12-20)
+- [Chat styles are plugin content (2027-01-01)](#chat-styles-are-plugin-content-2027-01-01)
+- [Reward tracks can come in packs (2027-01-01)](#reward-tracks-can-come-in-packs-2027-01-01)
+- [Rooms are exported as packs (2027-01-01)](#rooms-are-exported-as-packs-2027-01-01)
+- [The recycler's prizes are rows (2027-01-01)](#the-recyclers-prizes-are-rows-2027-01-01)
+- [Furniture behaviours come from packs (2027-01-01)](#furniture-behaviours-come-from-packs-2027-01-01)
+- [Achievements come from packs (2027-01-01)](#achievements-come-from-packs-2027-01-01)
+- [Effects and pet types are rows (2027-01-01)](#effects-and-pet-types-are-rows-2027-01-01)
+- [Figure data is rows (2027-01-01)](#figure-data-is-rows-2027-01-01)
+- [Catalog pictures and badges (2027-01-01)](#catalog-pictures-and-badges-2027-01-01)
+- [Chat bubble flags (2027-01-01)](#chat-bubble-flags-2027-01-01)
+- [Unused gamedata methods (2027-01-01)](#unused-gamedata-methods-2027-01-01)
+- [A command named refresh (2027-01-01)](#a-command-named-refresh-2027-01-01)
+- [RequiresRestart (2027-01-01)](#requiresrestart-2027-01-01)
+- [Purchases (2026-12-26)](#purchases-2026-12-26)
+- [The gamedata's address (2026-12-25)](#the-gamedatas-address-2026-12-25)
+- [Wired chest withdrawals (2026-12-25)](#wired-chest-withdrawals-2026-12-25)
+- [The hotel's owner (2026-12-25)](#the-hotels-owner-2026-12-25)
+- [Memberships as gifts (2026-12-25)](#memberships-as-gifts-2026-12-25)
+- [Avatar effects (2026-12-24)](#avatar-effects-2026-12-24)
 - [Plugin files served from src (2026-11-29)](#plugin-files-served-from-src-2026-11-29)
 - [To .NET 11 (2026-11-22)](#to-net-11-2026-11-22)
 - [Furniture-service replacements (2026-10-29)](#furniture-service-replacements-2026-10-29)
@@ -36,51 +46,10 @@ whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per chang
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
 
-## The catalogue comes from packs (2026-12-21)
-
-Catalog pages, the pictures they show and the front page's featured items are sections of a
-plugin's content (`docs/packs.md`, *Catalog pages*). The Catalog page's **Import** tab, which
-read a capture of Habbo's catalogue, is gone with the routes behind it.
-
-**The hotel:**
-
-1. `POST /api/admin/catalog/import` and `/import/preview` are removed, and a capture file is no
-   longer read: there is no converter for one saved before. A catalogue from Habbo or from
-   another hotel is a pack with `content/catalog-pages.json`, installed on the Plugins page.
-   **Make a pack** there writes one from a hotel's pages.
-2. What differs from the import:
-    - a page that sells furni the hotel lacks waits whole and is made when the last of them
-      is; the import made the page and left those offers out;
-    - a page is found by its link key, and only pages a plugin gave are ever changed by it;
-    - pages a newer pack no longer has stay, unless the plan's **Delete what it gave before and
-      no longer has** is ticked, and then only the ones still as the plugin gave them go;
-    - nothing is published unless the plan's tick says so.
-3. **Safe from imports** is gone from a page's settings, and so is its column
-   (`catalog_pages.safe_from_imports`, dropped by the migration
-   `DropCatalogPageSafeFromImports`). The hotel's record of what each plugin gave does its
-   work: a page staff changed is kept as the hotel's on an update, and a page no plugin gave is
-   never touched. `safeFromImports` is no longer in the answers or the body of
-   `/api/admin/catalog/pages`.
-4. The node `admin.catalog.import` is gone. Installing a pack with catalog pages needs
-   `catalog.manage` beside the plugin nodes; a grant of the old node does nothing.
-5. A whole catalogue with its pictures may pass the largest package a hotel takes, uploaded or
-   from a GitHub link (`Turbo:Plugin:MaxUploadBytes`, 16 MB). Raise it for such a pack.
-
-**A plugin's code:**
-
-6. `CatalogPageDraft.SafeFromImports` and `PermissionNodes.Admin.CATALOG_IMPORT` are removed.
-   Drop the argument and the node.
-7. `TurboDbContext.HabboClassNamesByNumberAsync` is removed: nothing in the server reads
-   Habbo's own number for a furni any more. A tool that has one looks the classname up in
-   `habbo_furniture` (`sprite_id`) itself.
-8. New, and nothing to change for: `IContentSection.Prunes` and `Compared`, the options
-   `Prune`, `CatalogParentId` and `PublishCatalog`, and the outcomes `Dropped` and `Pruned`.
-
-## Chat styles are plugin content (2026-12-21)
+## Chat styles are plugin content (2027-01-01)
 
 A plugin's chat bubbles are a section of its content, `content/chat-styles.json`
-(`docs/plugin-data.md`, *Chat bubbles*). The `chatstyles/` folder is no longer read, and the
-panel no longer takes in a `habbo-free-flow-chat-com` bundle file.
+(`docs/plugin-data.md`, *Chat bubbles*). The `chatstyles/` folder is no longer read.
 
 **A plugin or theme with a `chatstyles/` folder:**
 
@@ -96,89 +65,58 @@ panel no longer takes in a `habbo-free-flow-chat-com` bundle file.
 
 **The hotel:**
 
-6. `POST /api/admin/content/chat-styles/import` and **Take in a bundle file** are removed.
-   Styles from another hotel come as a plugin: **Make a pack** on that hotel's Plugins page
-   writes one with the styles chosen and their bitmaps.
-7. A style whose look came from Habbo's client is not written over by a plugin, whatever the
+6. A style whose look came from Habbo's client is not written over by a plugin, whatever the
    install is asked to replace.
 
-**A plugin's code:**
+## Reward tracks can come in packs (2027-01-01)
 
-8. `IChatStyleService.ImportBundleAsync` is removed. Save a style with `SaveAsync`, or ship the
-   styles as content.
-
-## Reward tracks come from packs (2026-12-21)
-
-A reward track is an item of a plugin's `content/reward-tracks.json` (`docs/reward-tracks.md`,
-*Tracks in a pack*). The panel's **Import from Habbo** on the Reward tracks page and the routes
-behind it are gone, and a new hotel is no longer given Habbo's two tracks by a migration.
+A reward track may be an item of a plugin's `content/reward-tracks.json` (`docs/reward-tracks.md`,
+*Tracks in a pack*). The panel's import of a capture stays as it is.
 
 **The hotel:**
 
-1. Nothing changes for the tracks a hotel has: the migration that put Habbo's Introduction and
-   Habboween 2026 tracks in left them there, and only stops doing so for a database made from
-   now on.
-2. A hotel whose two tracks have furni prizes that name no furni (the Reward tracks page lists
-   each as "it names no furni this hotel has") installs the `habbo-reward-tracks` pack from the
-   Plugins page, once Habbo's furniture is in, and ticks **Replace the rows the hotel keeps as
-   its own** in the plan. The pack's tracks take the place of the hotel's two, whole; players
-   keep their points and what they claimed.
-3. A new hotel installs `habbo-reward-tracks` to have the two tracks at all.
-4. `POST /api/admin/reward-tracks/import` and `/import/preview` are removed. A capture of
-   Habbo's `RewardTracks` message is no longer read: tracks from another hotel come as a pack,
-   which names each furni prize by classname. **Make a pack** on the Plugins page writes one
-   from the hotel's tracks.
-5. The command log has no `rewardtracks import` line any more. A track a plugin saved or
-   removed is `rewardtracks save <ids> for <plugin key>`, from `plugin`.
+1. Nothing changes for the tracks a hotel has.
+2. A hotel whose two tracks of Habbo's have furni prizes that name no furni (the Reward tracks page
+   lists each as "it names no furni this hotel has") installs the `habbo-reward-tracks` pack from the
+   Plugins page, once Habbo's furniture is in, and ticks **Replace the rows the hotel keeps as its
+   own** in the plan. The pack's tracks take the place of the hotel's two, whole; players keep their
+   points and what they claimed.
 
-**A plugin's code:**
+## Rooms are exported as packs (2027-01-01)
 
-6. Nothing to change. `AdminRewardTracks`, in the admin project, is not part of the plugin
-   contracts.
-
-## Rooms move between hotels in packs (2026-12-20)
-
-A room is a file in a plugin's `content/rooms/` folder (`docs/packs.md`, *Rooms*). The panel's
-**Rooms → Import** page and the routes behind it and behind a room's Export are gone.
+A room is a file in a plugin's `content/rooms/` folder (`docs/packs.md`, *Rooms*), and a room's
+Export makes a pack of it. **Rooms → Import** still takes one file.
 
 **The hotel:**
 
-1. **Importing a room** is installing a pack that holds it, on the Plugins page. A room file
-   saved before (an export, or one the QX script **Room Copy** wrote) still reads: put it in a
-   folder as `content/rooms/<any name>.json`, add a `manifest.json` beside `content/`
-   (`{ "Name": "My rooms", "Key": "my-rooms", "Version": "1.0.0", "Author": "Me" }`), zip the
-   folder and install it. The plan asks whose the rooms become; left alone, the hotel's owner.
-2. **Exporting a room** is its Export button as before, which now opens Make a pack with the
+1. **Exporting a room** is its Export button as before, which now opens Make a pack with the
    room chosen and downloads a zip. It needs `admin.plugins.view` and `admin.plugins.manage`
-   beside `admin.rooms.export`; `admin.rooms.view` is no longer part of either.
-3. A room built from a pack keeps the name its file has, and goes into the navigator category
-   its file names when the hotel has one of that name. The import page's name and category
-   fields are gone: the owner or staff change both in the room's settings.
-4. Installing a pack again builds no second room, where each build on the import page made
-   another.
-5. `GET /api/admin/rooms/{id}/copy`, `POST /api/admin/rooms/copies` and
-   `POST /api/admin/rooms/copies/preview` are removed. A script that called them packages
-   through `POST /api/admin/plugins/hotel/package` (`content: [{ "section": "rooms", "keys":
-   ["<room id>"] }]`, `contentOnly: true`) and installs through `POST /api/admin/plugins/install`.
-6. The `plugin_content` table has a new column, `room_owner`, added by the migration at startup.
+   beside `admin.rooms.export`; `admin.rooms.view` is no longer part of it.
+2. **Importing one** is installing that pack on the Plugins page, or **Rooms → Import** with the file
+   in its `content/rooms/` folder. A room file saved before still reads there, and so does one the QX
+   script **Room Copy** wrote.
+3. A room built from a pack keeps the name its file has, and goes into the navigator category its
+   file names when the hotel has one of that name. Installing the pack again builds no second room.
+4. `GET /api/admin/rooms/{id}/copy` is removed. A script that called it packages through
+   `POST /api/admin/plugins/hotel/package` (`content: [{ "section": "rooms", "keys":
+   ["<room id>"] }]`, `contentOnly: true`).
+5. The `plugin_content` table has a new column, `room_owner`, added by the migration at startup.
 
 **A plugin's code:**
 
-7. `IContentSection` changed shape. A section over `JsonContentSection<TItem>` that overrides
+6. `IContentSection` changed shape. A section over `JsonContentSection<TItem>` that overrides
    `MissingAsync` adds the `PluginContentOptions options` parameter before the token, and needs
    nothing else. One that implements the interface itself also answers `true` from the new
    `Updates` and `Listed`, and replaces `WritePack(rows)` with
    `WritePackAsync(rows, ct)`, returning the same files in a task.
-8. `ContentBatch` carries the install's options (`Options`), after `DryRun`.
+7. `ContentBatch` carries the install's options (`Options`), after `DryRun`.
    `ContentSectionInfo` has `Listed`, and `PluginContentReport` has `RoomOwner`.
-9. `IOwnerBootstrap` has a new member, `FindOwnerAsync`: the hotel's owner, when they have
-   signed up. A plugin that replaces the owner bootstrap implements it.
-10. `IRoomCopyService.PlanAsync` has an overload that takes the `RoomCopyTarget` and refuses
-    what `BuildAsync` would before making anything. A `RoomCopyTarget` with an empty `Name`
-    builds the room under the copy's own name, and `RoomCopyRoom` has `CategoryName`, the room's
-    navigator category by name.
+8. `IRoomCopyService.PlanAsync` has an overload that takes the `RoomCopyTarget` and refuses
+   what `BuildAsync` would before making anything. A `RoomCopyTarget` with an empty `Name`
+   builds the room under the copy's own name, and `RoomCopyRoom` has `CategoryName`, the room's
+   navigator category by name.
 
-## The recycler's prizes are rows (2026-12-20)
+## The recycler's prizes are rows (2027-01-01)
 
 The recycler's prize table is two tables, `recycler_levels` and `recycler_prizes`, filled by a
 pack or on the panel (`docs/packs.md`, *The recycler*). Nothing of it is in the server or its
@@ -210,7 +148,7 @@ config any more.
    `JsonContentSection<TItem>` brings nothing unless it overrides `Brings(TItem)`; one that
    implements the interface itself answers `[]`.
 
-## Furniture behaviours come from packs (2026-12-20)
+## Furniture behaviours come from packs (2027-01-01)
 
 What a crackable holds, which hand items a vending furni gives and a crafting table's recipes are
 no longer tables in the server. They are the `furniture-behaviours` section of a pack, and
@@ -244,7 +182,7 @@ Habbo's are the `habbo-furniture` pack (`docs/packs.md`, *Furniture behaviours*)
 8. A crackable whose prize names a furni the hotel lacks is no longer destroyed for nothing: the
    cracking hit does not count until the hotel has the furni, and the server log names it.
 
-## Achievements come from packs (2026-12-20)
+## Achievements come from packs (2027-01-01)
 
 Achievement definitions reach a hotel as plugin content (`content/achievements.json`), installed
 by staff. The server installs none as it starts, the definitions compiled into it are gone, and
@@ -279,7 +217,7 @@ an achievement's ID is the hotel's own (`docs/achievements.md`).
 7. A currency an achievement pays in can't be deleted or given another kind on the Content page.
    Turn it off, or publish the achievement without that reward first.
 
-## Effects and pet types are rows (2026-12-20)
+## Effects and pet types are rows (2027-01-01)
 
 An avatar effect and a pet type are rows (`avatar_effects`, `pet_types`), each named for the
 library that draws it, and `asset_bundles.ids` is gone. Every effect and every pet type kept its
@@ -318,7 +256,7 @@ number (`docs/gamedata.md`, *Effect and pet numbers*).
 9. An effect library uploaded before this release is given its row as the server first starts.
    One drawn under a number another effect has gets the next free number, and is stored renamed.
 
-## Figure data is rows (2026-12-20)
+## Figure data is rows (2027-01-01)
 
 The hotel's colours, kinds of clothing, pieces and parts are rows of their own
 (`figure_palettes`, `figure_colors`, `figure_set_types`, `figure_sets`, `figure_set_parts`,
@@ -350,6 +288,128 @@ number (`docs/gamedata.md`, *Numbers*).
 7. A clothing library the hotel uploaded is given the parts its file holds as the server first
    starts. One that redrew a part another library also draws no longer takes that part over:
    upload it again under the other library's name to replace it.
+
+## Catalog pictures and badges (2027-01-01)
+
+Only a plugin that names these pictures' files or addresses itself has anything to do.
+
+1. Build an address from the client's variable, not from a folder: `badge.asset.url`,
+   `asset.urls.catalog` and `catalog.icons.url` name the hotel's own. Where a path is written out,
+   `images/badges/` is `c_images/album1584/`, and `images/catalog/` and `images/catalog-icons/` are
+   `c_images/catalogue/`.
+2. Ask `IAssetBundleStore.PathOf(kind, name)` for a file's path. Before giving the store a path under
+   `c_images/`, take its kind and name from `ImageLibraryPaths.OwnerOf`, which is given the path
+   without that folder (`album1584/ADM.gif`): `WriteAsync` throws for a name its kind does not keep.
+
+## Chat bubble flags (2027-01-01)
+
+Only a plugin that does one of these has anything to do.
+
+1. In place of `ChatStyles.IsPurchasableStyle(id)`, read the style's own flag: `Purchasable` on what
+   `IChatStyleProvider.GetChatStyle(id)` answers. A bubble for owners only may have any id.
+2. A `ChatStyleSnapshot` you build yourself, in a test say, sets `StaffOverrideable`.
+3. To hide a bubble from players, set its flags (`system`, `staffOnly`) in place of the client's
+   `disabled.custom.chat.styles` variable.
+
+## Unused gamedata methods (2027-01-01)
+
+Only a plugin that calls one of these has anything to do.
+
+1. `IGamedataHistoryService.ListAsync(page, ct)` is `(await PageAsync(page, [], ct)).Sets`, and with
+   record types, `(await PageAsync(page, recordTypes, ct)).Sets`.
+2. `IAssetPublishService.GetTargetAsync(id, ct)` is the one with that id in `ListTargetsAsync(ct)`.
+3. `IHabboReleaseService.GetAsync(id, ct)` has nothing in its place. `GetLatestAsync(ct)` answers the
+   newest release.
+
+## A command named refresh (2027-01-01)
+
+Only a plugin with a command or an alias named `refresh` has anything to do.
+
+1. Give it another name: core's `:refresh <subject>` has that one now, and a second registration of a
+   name is refused. A hotel's texts for the command move with it, from `command.refresh.*`.
+
+## RequiresRestart (2027-01-01)
+
+Only a plugin whose `manifest.json` says `"Grains": true` has anything to do.
+
+1. Write `"RequiresRestart": true` in its place. What it does is the same. Left as it was, the plugin
+   is refused with `TPP007`, as its grains are no longer declared.
+
+## Purchases (2026-12-26)
+
+Only a plugin that charges a player for something, or calls one of the methods below itself, has
+anything to do. A policy or an `IPurchaseFulfilment` stays as it is.
+
+1. `IGrainFactory.RefundAsync` is gone. Where you debited, handed something over and refunded when
+   that failed, buy it instead (`docs/purchases.md`): `BuyUnrecordedAsync` for goods of your own,
+   `BuyAsync` for what the hotel makes, and make those under the cause the hand-over is given.
+2. These take the purchase's `MovementCause`, before the cancellation token:
+   `IPlayerSubscriptionGrain.ExtendPurchasedAsync`, `IPlayerGrain.ChangeNameAsync` and
+   `IRoomGrain.CreateEventAsync`. Outside a purchase, pass one of your own
+   (`MovementCause.New(code, actor, causeRef)`); days that nobody paid for are `ExtendAsync`.
+3. `IInventoryGrain.GrantLtdFurnitureAsync` and `ReceiveEcotronBoxAsync` are gone: the raffle and the
+   recycler make these themselves. `GrantFurnitureAsync` makes any other furni.
+4. A test's fake wallet answers `ChargeAsync` where it answered `TryDebitAsync`.
+
+## The gamedata's address (2026-12-25)
+
+Every hotel that has set `Turbo:Gamedata:PublicUrl` has this to do; a plugin only if it reads the setting,
+`IGamedataHost.PublicUrl` or `PluginFileAddresses.ROUTE` itself.
+
+1. On your own hotel, before the new version starts, put `/gamedata` behind the address: Turbo used to
+   add it, and uses the address as it is now. `https://example.com` becomes
+   `https://example.com/gamedata`. It is in `appsettings.*.json`, in `TURBO_GAMEDATA_PUBLIC_URL` of a Ploi
+   site's environment, or, when it was set in the admin panel, in the database: the last part of
+   `scripts/sql/upgrade-old-rows.sql` changes it there. Left as it was, clients are sent to files that
+   aren't there. Your web server's configuration stays as it is.
+2. In a plugin, add only the file's own path to `IGamedataHost.PublicUrl`, without `/gamedata`, and take
+   a plugin's file address from `IClientModuleDirectory.AddressOf`.
+
+## Wired chest withdrawals (2026-12-25)
+
+Only a plugin that sets `WiredChestWithdrawRequest.EarningsCategory` or implements
+`IIncomeRewardService` itself has anything to do.
+
+1. Name the category from `VaultRewardCategoryType` where it was a `WiredEarningsCategory`: `Games`
+   and `Agency` keep their names.
+2. A class of your own that implements `IIncomeRewardService` (a test's fake) adds
+   `DepositQuietlyAsync`, which takes what `DepositAsync` does and tells the player nothing.
+
+## The hotel's owner (2026-12-25)
+
+Only a plugin that handles `OwnerConfirmedEvent` or takes `IOwnerBootstrap` has anything to do. An owner a
+hotel has already stays one.
+
+1. Remove the handler: no player is made the owner while the hotel runs, so nothing raises the event. To
+   know whether a player runs the hotel, ask for the permission node your feature needs.
+2. On your own hotel, remove `Owner` from `Turbo` in `appsettings.Development.json` (`TURBO_OWNER_NAME` and
+   `TURBO_OWNER_DISCORD_ID` from a Ploi site's environment). To make an owner, run
+   [`Turbo.Main setup --data none --owner`](installation.md#another-owner-or-a-lost-link) and open its link.
+
+## Memberships as gifts (2026-12-25)
+
+Only a plugin that names `PresentGrantRequest` or implements `IPlayerSubscriptionGrain` itself has
+anything to do.
+
+1. Set `ProductCode` on a `PresentGrantRequest`: what the client is told the present holds, the
+   furni's class name, or the offer's name key for a membership.
+2. A class of your own that implements `IPlayerSubscriptionGrain` (a test's fake) adds
+   `RaiseFurniLimitAsync(int furni, CancellationToken ct)`, which answers whether the limit was
+   raised.
+
+## Avatar effects (2026-12-24)
+
+Only a plugin that names `IRoomAvatar` or `IFurnitureFloorLogic` itself has anything to do.
+
+1. Read `IRoomAvatar.KeptEffectId` where `EffectBeforeFreeze` was. It is the last effect the avatar
+   put on to keep, whether or not it is frozen, and not a trap's, a pool's or a teleport's.
+2. A class of your own that implements `IRoomAvatar` adds `EffectSource`, `EffectCoversWired`,
+   `KeptEffectId`, `EffectEndsAtMs` and `HeldUntilMs`, and `SetEffect` takes
+   `(int effectId = 0, AvatarEffectSource source = AvatarEffectSource.Kept, long endsAtMs = 0)`.
+   Since 2026-12-25 it adds `ForgetKeptEffect()` too, which sets `KeptEffectId` to 0 and leaves
+   the worn effect.
+3. One that implements `IFurnitureFloorLogic` adds `TurnsAvatarTo`, which answers null for a furni
+   that turns nobody, and `OnStepAcrossAsync`.
 
 ## Plugin files served from src (2026-11-29)
 
@@ -400,6 +460,10 @@ selections, preserves saved access unless requested otherwise, and rejects stale
 `VendingRepairConflictException`. Apply the selected batch and its history in one transaction.
 The built-in implementation supports these methods; ordinary furniture logic plugins need no
 change. See [Gamedata](gamedata.md) for the API and repair behavior.
+
+Since 2026-12-25, `PreviewHabboValuesAsync`, `TakeHabboValuesAsync` and `PreviewVendingRepairAsync`
+also take the ids of the definitions to look at: pass `null` for every one, as before. A replacement
+has `ListIdsAsync` to add too: the ids of everything a search finds, over all its pages.
 
 ## Theme-file providers (2026-10-28)
 

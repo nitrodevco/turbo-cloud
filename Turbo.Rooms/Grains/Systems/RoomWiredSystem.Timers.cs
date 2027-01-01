@@ -17,11 +17,26 @@ namespace Turbo.Rooms.Grains.Systems;
 public sealed partial class RoomWiredSystem
 {
     private readonly Dictionary<RoomObjectId, long> _nextPeriodicAtMs = [];
-    private readonly Dictionary<RoomObjectId, long> _atTimeFiredVersion = [];
+    private readonly Dictionary<RoomObjectId, AtTimeState> _atTimeStates = [];
+
+    /// <summary>
+    /// Where an "at given time" trigger stands: the timer's run and the time it was last asked
+    /// about, and whether it is done with that time, having fired at it or come too late for it.
+    /// </summary>
+    private readonly record struct AtTimeState(long EpochVersion, long TargetMs, bool IsDone);
+
     private long _timersEpochMs = -1;
     private long _timersEpochVersion = 0;
     private bool _restartPeriodicTriggers;
     private bool _timedTriggersStarted;
+
+    /// <summary>
+    /// Whether periodic and "at given time" triggers are counting, which keeps the room awake after
+    /// its last user left, until it unloads: a Trigger Periodically of a second counted 24 in the
+    /// 24 seconds nobody was in its room (official client capture 2026-12-25), and one of five
+    /// sent its Link message up to 33 seconds after. They begin with the first user to enter.
+    /// </summary>
+    internal bool RunsTimers => _timedTriggersStarted && _timedTriggers.Count > 0;
 
     /// <summary>
     /// Restarts the timer that "time elapsed" and "at given time" wired read, and the periodic
@@ -70,7 +85,7 @@ public sealed partial class RoomWiredSystem
     private void ForgetTimedTrigger(RoomObjectId objectId)
     {
         _nextPeriodicAtMs.Remove(objectId);
-        _atTimeFiredVersion.Remove(objectId);
+        _atTimeStates.Remove(objectId);
     }
 
     /// <summary>
@@ -181,32 +196,23 @@ public sealed partial class RoomWiredSystem
                 case WiredTriggerAtTime atTime:
                 {
                     var objectId = atTime.ObjectId;
+                    var targetMs = atTime.GetTargetMs();
+                    var isPast = elapsedMs >= targetMs;
 
-                    // A box new to the room whose time the timer has passed already missed it and
+                    // A box saved with a time the timer has passed already missed it and
                     // waits for the next room load or Timer Reset: a box saved at 1 s in a room
                     // loaded 72 minutes earlier never fired, and fired about 1.45 s after the next
                     // load (official client capture 2026-10-24, wired matrix trigger.3.R5, 4/4).
-                    if (
-                        !_atTimeFiredVersion.ContainsKey(objectId)
-                        && !State.LoadedItemSnapshots.ContainsKey(objectId)
-                        && elapsedMs >= atTime.GetTargetMs()
-                    )
-                    {
-                        _atTimeFiredVersion[objectId] = _timersEpochVersion;
+                    // One saved with a time still to come fires at it, whatever it did before.
+                    var isDone = _atTimeStates.TryGetValue(objectId, out var state)
+                        ? state.EpochVersion == _timersEpochVersion
+                            && (state.TargetMs == targetMs ? state.IsDone : isPast)
+                        : isPast && !State.LoadedItemSnapshots.ContainsKey(objectId);
 
+                    _atTimeStates[objectId] = new(_timersEpochVersion, targetMs, isDone || isPast);
+
+                    if (isDone || !isPast)
                         continue;
-                    }
-
-                    if (
-                        _atTimeFiredVersion.TryGetValue(objectId, out var firedVersion)
-                        && firedVersion == _timersEpochVersion
-                    )
-                        continue;
-
-                    if (elapsedMs < atTime.GetTargetMs())
-                        continue;
-
-                    _atTimeFiredVersion[objectId] = _timersEpochVersion;
 
                     await FireTimedTriggerAsync(trigger, stack, now, ct);
 
@@ -225,8 +231,8 @@ public sealed partial class RoomWiredSystem
     ) =>
         RunExecutionAsync(
             () =>
-                FireTriggerWithEventAsync(
-                    trigger,
+                FireTriggersWithEventAsync(
+                    [trigger],
                     new PeriodicRoomEvent
                     {
                         RoomId = _roomGrain.RoomId,

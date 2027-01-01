@@ -20,9 +20,11 @@ using Turbo.Primitives.Messages.Outgoing.Nux;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Avatars;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Grains;
 using Turbo.Primitives.Players.NameChange;
+using Turbo.Primitives.Players.Onboarding;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Wired.WebApi;
@@ -77,7 +79,8 @@ public sealed class NewUserOnboardingTests : IDisposable
             new Turbo.Players.Accounts.PlayerNamePolicy(
                 Options.Create(new PlayerConfig { BlockedNames = ["Admin", "MOD-*"] })
             ),
-            _fakes.Create<IPlayerNameChangeService>()
+            _fakes.Create<IPlayerNameChangeService>(),
+            _fakes.Create<IPlayerAvatarService>()
         );
 
     [Fact]
@@ -150,23 +153,30 @@ public sealed class NewUserOnboardingTests : IDisposable
     {
         var onboarding = Onboarding();
 
-        (await onboarding.CheckNameAsync(NEW_PLAYER, "Ad", Ct))
+        (await onboarding.CheckNameAsync(NEW_PLAYER, "Ad", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.TooShort);
-        (await onboarding.CheckNameAsync(NEW_PLAYER, "ab cd", Ct))
+        (await onboarding.CheckNameAsync(NEW_PLAYER, "ab cd", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.NotAllowed);
-        (await onboarding.CheckNameAsync(NEW_PLAYER, "Hutch.", Ct))
+        (await onboarding.CheckNameAsync(NEW_PLAYER, "Hutch.", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.Available);
 
         // Their own name is theirs to keep.
-        (await onboarding.CheckNameAsync(NEW_PLAYER, "DHABBOB0-5-81", Ct))
+        (
+            await onboarding.CheckNameAsync(
+                NEW_PLAYER,
+                "DHABBOB0-5-81",
+                NameCheckPurpose.OwnName,
+                Ct
+            )
+        )
             .Result.Should()
             .Be(NameCheckResult.Available);
 
         // Once the step is done, a free name is 6, as Habbo answered after the account was named.
-        (await onboarding.CheckNameAsync(OTHER_PLAYER, "Hutch.", Ct))
+        (await onboarding.CheckNameAsync(OTHER_PLAYER, "Hutch.", NameCheckPurpose.OwnName, Ct))
             .Result.Should()
             .Be(NameCheckResult.ChangeNotAllowed);
     }
@@ -176,7 +186,8 @@ public sealed class NewUserOnboardingTests : IDisposable
     {
         _db.Insert(Player(3, "HutchCool", pending: false));
 
-        var check = await Onboarding().CheckNameAsync(NEW_PLAYER, "hutch", Ct);
+        var check = await Onboarding()
+            .CheckNameAsync(NEW_PLAYER, "hutch", NameCheckPurpose.OwnName, Ct);
 
         check.Result.Should().Be(NameCheckResult.Taken);
         check.Suggestions.Should().HaveCount(3);
@@ -234,7 +245,6 @@ public sealed class NewUserOnboardingTests : IDisposable
     {
         var accounts = new Turbo.Players.Accounts.PlayerAccountService(
             _db,
-            _fakes.Create<Turbo.Primitives.Players.Accounts.IOwnerBootstrap>(),
             new PassThroughWordFilter(),
             Options.Create(new OnboardingConfig { Enabled = true }),
             Options.Create(new PlayerConfig()),
@@ -396,7 +406,8 @@ public sealed class NewUserOnboardingTests : IDisposable
     [Fact]
     public async Task ANameTheHotelBlocks_IsAnswered4_InTheNameBox()
     {
-        var check = await Onboarding().CheckNameAsync(NEW_PLAYER, "MOD-Hutch", Ct);
+        var check = await Onboarding()
+            .CheckNameAsync(NEW_PLAYER, "MOD-Hutch", NameCheckPurpose.OwnName, Ct);
 
         check.Result.Should().Be(NameCheckResult.NotAllowed);
         check.Suggestions.Should().BeEmpty();
@@ -417,10 +428,16 @@ public sealed class NewUserOnboardingTests : IDisposable
             new Turbo.Players.Accounts.PlayerNamePolicy(
                 Options.Create(new PlayerConfig { BlockedNames = ["MOD-*"] })
             ),
-            _fakes.Create<IPlayerNameChangeService>()
+            _fakes.Create<IPlayerNameChangeService>(),
+            _fakes.Create<IPlayerAvatarService>()
         );
 
-        var check = await onboarding.CheckNameAsync(NEW_PLAYER, "Mod", Ct);
+        var check = await onboarding.CheckNameAsync(
+            NEW_PLAYER,
+            "Mod",
+            NameCheckPurpose.OwnName,
+            Ct
+        );
 
         check.Result.Should().Be(NameCheckResult.Taken);
         check.Suggestions.Should().BeEquivalentTo("ModStar", "StarMod", "-CoolMod");
@@ -494,7 +511,7 @@ public sealed class NewUserOnboardingTests : IDisposable
         variables["new.user.flow.roomTypes"].Should().Be("\"70,71,72\"");
         variables["new.user.flow.room.image.url"]
             .Should()
-            .Be("\"https://gamedata.example/gamedata/starter-rooms/%type%.png\"");
+            .Be("\"https://gamedata.example/starter-rooms/%type%.png\"");
         texts["room.name.71"].Should().Be("Room 71");
 
         (await directory.RemoveAsync(new RoomId(71), OTHER_PLAYER, Ct))
@@ -508,9 +525,11 @@ public sealed class NewUserOnboardingTests : IDisposable
         await directory.RemoveAsync(new RoomId(70), OTHER_PLAYER, Ct);
         await directory.RemoveAsync(new RoomId(72), OTHER_PLAYER, Ct);
 
-        // None left: the built-in room and Habbo's picture again.
+        // None left: the built-in room and its picture in the client's library again.
         variables["new.user.flow.roomTypes"].Should().Be("\"10\"");
-        variables["new.user.flow.room.image.url"].Should().Contain("images.habbo.com");
+        variables["new.user.flow.room.image.url"]
+            .Should()
+            .Be("\"${image.library.url}nux/nux_room_%type%_round.png\"");
     }
 
     [Fact]

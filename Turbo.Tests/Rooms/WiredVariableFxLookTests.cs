@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Addons.VariableFx;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Variables;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -14,6 +16,7 @@ namespace Turbo.Tests.Rooms;
 public sealed class WiredVariableFxLookTests
 {
     private const int BOX = 2;
+    private const int VARIABLE = 10;
 
     private readonly WiredRoom _room = new(8, 8);
 
@@ -117,6 +120,139 @@ public sealed class WiredVariableFxLookTests
         await fx.LoadWiredAsync(Ct);
 
         fx.BuildConfig().Extra.GetValueOrDefault("icon").Should().Be(sent ? icon : null);
+    }
+
+    /// <summary>
+    /// Habbo refuses no look and stores one the category has (official client capture 2026-12-25,
+    /// qlab-ctx63 to ctx65). Ours refused style 99, and stored a renderer of another style.
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(WiredAddonVariableFxProgressBar), 99, 5, 3, 2, 0, 5, 3, 0)]
+    [InlineData(typeof(WiredAddonVariableFxProgressBar), 1, 5, 3, 3, 1, 5, 3, 2)]
+    [InlineData(typeof(WiredAddonVariableFxNumberDisplay), 0, -1, -1, -1, 0, 1, -1, 201)]
+    [InlineData(typeof(WiredAddonVariableFxLevellingProgress), 0, -1, -1, -1, 0, 1001, 2, 20)]
+    public async Task A_look_is_stored_as_the_category_has_it(
+        Type box,
+        int style,
+        int color,
+        int width,
+        int renderer,
+        int storedStyle,
+        int storedColor,
+        int storedWidth,
+        int storedRenderer
+    )
+    {
+        var ints = await StoreAsync(box, BoxWithLook(style, color, width, renderer));
+
+        ints.Skip(6).Take(4).Should().Equal(storedStyle, storedColor, storedWidth, storedRenderer);
+    }
+
+    /// <summary>
+    /// A Levelling Progress shows its level's range and stores none; a Number Display shows none
+    /// and keeps what it was sent (qlab-ctx64 and ctx65).
+    /// </summary>
+    [Theory]
+    [InlineData(typeof(WiredAddonVariableFxLevellingProgress), -1, -1, -1, -1)]
+    [InlineData(typeof(WiredAddonVariableFxNumberDisplay), 0, 9, 0, 4)]
+    public async Task A_category_without_a_range_of_its_own_stores_what_Habbo_does(
+        Type box,
+        params int[] stored
+    )
+    {
+        var sent = BoxWithLook(0, -1, -1, -1);
+        (sent[10], sent[11], sent[12], sent[13]) = (0, 9, 0, 4);
+
+        (await StoreAsync(box, sent)).Skip(10).Take(4).Should().Equal(stored);
+    }
+
+    /// <summary>
+    /// An override without a variable is off, the holder it is read on is the fx's own kind or the
+    /// room, and the audience's value goes when none is asked for (qlab-ctx63 and ctx64).
+    /// </summary>
+    [Fact]
+    public async Task What_an_fx_box_does_not_use_is_not_stored()
+    {
+        var sent = BoxWithLook(0, 1000, 2, 10);
+        // Overrides on without a variable, read on furni (0) and on the room (-10); "everyone"
+        // with a value.
+        (sent[14], sent[15], sent[16], sent[17]) = (1, 1, 0, -10);
+        (sent[18], sent[19]) = (0, 77);
+
+        var ints = await StoreAsync(typeof(WiredAddonVariableFxHealthPoints), sent);
+
+        ints.Skip(14).Take(6).Should().Equal(0, 0, 1, -10, 0, 0);
+    }
+
+    // With its variable picked the override stays on, on a category without a range too
+    // (qlab-ctx64 f1 and ctx65 f1, f2).
+    [Theory]
+    [InlineData(typeof(WiredAddonVariableFxProgressBar))]
+    [InlineData(typeof(WiredAddonVariableFxLevellingProgress))]
+    [InlineData(typeof(WiredAddonVariableFxNumberDisplay))]
+    public async Task An_override_with_its_variable_stays_on(Type box)
+    {
+        var variable = _room.AddBox<WiredVariableUser>(VARIABLE, 3, 3, "wf_var_user");
+        (
+            await _room.SaveAsync<UpdateVariableMessage>(
+                VARIABLE,
+                intParams: [(int)WiredAvailabilityType.Persistent, 1],
+                stringParam: "hp"
+            )
+        )
+            .Should()
+            .BeTrue();
+        await variable.LoadWiredAsync(Ct);
+
+        var sent = BoxWithLook(0, -1, -1, -1);
+        (sent[14], sent[15]) = (1, 1);
+
+        var ints = await StoreAsync(
+            box,
+            sent,
+            [variable.GetVarSnapshot().VariableId.ToString(), "0", "0"]
+        );
+
+        ints.Skip(14).Take(2).Should().Equal(1, 0);
+    }
+
+    [Fact]
+    public async Task The_audiences_value_is_stored_where_one_is_asked_for()
+    {
+        var sent = BoxWithLook(0, 1000, 2, 10);
+        sent[1] = (int)VariableFxVisibilityType.HasVariableWithValue;
+        (sent[18], sent[19]) = (0, 77);
+
+        (await StoreAsync(typeof(WiredAddonVariableFxHealthPoints), sent))
+            .Skip(18)
+            .Take(2)
+            .Should()
+            .Equal(0, 77);
+    }
+
+    private async Task<IEnumerable<int>> StoreAsync(
+        Type box,
+        int[] intParams,
+        string[]? variableIds = null
+    )
+    {
+        var fx = (FurnitureWiredVariableFxLogic)
+            typeof(WiredRoom)
+                .GetMethod(nameof(WiredRoom.AddBox))!
+                .MakeGenericMethod(box)
+                .Invoke(_room, [BOX, 0, 0, "wf_xtra_varfx"])!;
+
+        (
+            await _room.SaveAsync<UpdateAddonMessage>(
+                BOX,
+                intParams: intParams,
+                variableIds: variableIds
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        return fx.GetSnapshot().IntParams;
     }
 
     /// <summary>The official server's fresh box (wired matrix addon.1200.R1) with the look under test.</summary>

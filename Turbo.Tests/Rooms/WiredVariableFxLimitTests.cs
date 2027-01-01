@@ -31,6 +31,7 @@ public sealed class WiredVariableFxLimitTests
     private long _now = 10_000;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     [Fact]
     public async Task A_sixth_fx_on_one_variable_box_is_sent_but_not_drawn_and_counted_once()
@@ -45,8 +46,8 @@ public sealed class WiredVariableFxLimitTests
 
         Configs().Should().BeEquivalentTo(Enumerable.Range(FIRST_FX, 6));
         DrawnConfigs().Should().BeEquivalentTo(Enumerable.Range(FIRST_FX, 5));
-        Wired.GetErrorLogs(_now)[9].ErrorName.Should().Be("VARIABLE_FX_LIMIT");
-        Wired.GetErrorLogs(_now)[9].ThrowCount.Should().Be(1);
+        Monitor.GetErrorLogs(_now)[9].ErrorName.Should().Be("VARIABLE_FX_LIMIT");
+        Monitor.GetErrorLogs(_now)[9].ThrowCount.Should().Be(1);
         Notices().Should().Contain("${room.error.wired.variable_fx_limit}");
     }
 
@@ -65,7 +66,7 @@ public sealed class WiredVariableFxLimitTests
         await ProcessAsync();
 
         DrawnConfigs().Should().BeEquivalentTo(Enumerable.Range(FIRST_FX, 6));
-        Wired.GetErrorLogs(_now)[9].ThrowCount.Should().Be(0);
+        Monitor.GetErrorLogs(_now)[9].ThrowCount.Should().Be(0);
     }
 
     // Wired matrix addon.1200.R1 (wlab4): Give Variable 50, then set 30, 30, 80: every write sent

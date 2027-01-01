@@ -1,7 +1,10 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Admin.Catalog;
+using Turbo.Admin.Media;
 using Turbo.Database.Entities.Assets;
+using Turbo.Database.Entities.Catalog;
+using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Tests.Assets;
@@ -13,7 +16,7 @@ namespace Turbo.Tests.Catalog;
 
 /// <summary>
 /// The catalog's pictures as the editor's Images tab and picture picker see them: the files under
-/// <c>images/catalog</c> with the pages that show each, the names pages give that have no file,
+/// <c>c_images/catalogue</c> with the pages that show each, the names pages give that have no file,
 /// and an uploaded GIF or PNG kept as the <c>&lt;name&gt;.gif</c> the client asks for.
 /// </summary>
 public sealed class AdminCatalogImagesTests : IDisposable
@@ -65,7 +68,7 @@ public sealed class AdminCatalogImagesTests : IDisposable
         item.Pages.Select(x => x.Title).Should().Equal("Furniture", "Rares");
         (
             await File.ReadAllBytesAsync(
-                Path.Combine(_folder.Store.Root, "images/catalog/catalog_header_furni.gif"),
+                Path.Combine(_folder.Store.Root, "c_images/catalogue/catalog_header_furni.gif"),
                 Ct
             )
         )
@@ -108,14 +111,14 @@ public sealed class AdminCatalogImagesTests : IDisposable
             .Should()
             .ThrowAsync<ArgumentException>()
             .WithMessage("*can't be a picture's name*");
-        Directory.Exists(Path.Combine(_folder.Store.Root, "images/catalog")).Should().BeFalse();
+        Directory.Exists(Path.Combine(_folder.Store.Root, "c_images/catalogue")).Should().BeFalse();
     }
 
     [Fact]
     public async Task List_IsThePicturesInTheFolder_HoweverTheyGotThere()
     {
         await Images.UploadAsync("unused_one", "a.gif", Gif, PlayerId.Parse(1), Ct);
-        var folder = Path.Combine(_folder.Store.Root, "images/catalog");
+        var folder = Path.Combine(_folder.Store.Root, "c_images/catalogue");
         await File.WriteAllBytesAsync(Path.Combine(folder, "catalog_header_furni.gif"), Gif, Ct);
         await File.WriteAllBytesAsync(Path.Combine(folder, "hand_placed.png"), Png, Ct);
         await File.WriteAllTextAsync(Path.Combine(folder, "notes.txt"), "not a picture", Ct);
@@ -145,6 +148,48 @@ public sealed class AdminCatalogImagesTests : IDisposable
         unused!.Items.Select(x => x.Name).Should().Equal("hand_placed.png", "unused_one");
         found!.Items.Select(x => x.Name).Should().Equal("catalog_header_furni");
         (await Images.ListAsync(null, "missing", 0, 50, Ct)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task List_KeepsWhatTheFrontPageShowsOutOfTheUnused_AndSaysWhatShowsIt()
+    {
+        // The folder is the client's image library's: a featured item's promo is in it too.
+        await Images.UploadAsync("unused_one", "a.gif", Gif, PlayerId.Parse(1), Ct);
+        await Images.UploadAsync("feature_xmas", "b.gif", Gif, PlayerId.Parse(1), Ct);
+        _db.Insert(
+            new CatalogFeaturedItemEntity
+            {
+                Id = 1,
+                Position = 1,
+                Title = "Christmas shop",
+                Image = "catalogue/feature_xmas.gif",
+                Type = CatalogFrontPageItemType.Page,
+                Value = "furniture",
+            }
+        );
+
+        var images = new AdminCatalogImages(
+            _db,
+            _folder.Store,
+            TimeProvider.System,
+            NullLogger<AdminCatalogImages>.Instance,
+            new MediaLibrary(
+                _db,
+                _folder.Store,
+                TimeProvider.System,
+                NullLogger<MediaLibrary>.Instance
+            )
+        );
+        var all = await images.ListAsync(null, null, 0, 50, Ct);
+        var unused = await images.ListAsync(null, "unused", 0, 50, Ct);
+
+        all!
+            .Items.Single(x => x.Name == "feature_xmas")
+            .Elsewhere.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Contain("Christmas shop");
+        unused!.Items.Select(x => x.Name).Should().Equal("unused_one");
     }
 
     [Fact]

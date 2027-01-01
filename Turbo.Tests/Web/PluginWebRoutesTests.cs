@@ -582,6 +582,19 @@ public sealed class PluginWebRoutesTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_running_versions_routes_go_on_answering_when_a_new_one_does_not_compile()
+    {
+        await StartAsync();
+        PluginBuilder.Write(_folder, "board", "public class Broken { int x = ; }");
+
+        var reload = () => _manager!.ReloadAsync("board", Ct);
+
+        await reload.Should().ThrowAsync<Exception>();
+        _manager!.Snapshot().Single().State.Should().Be(PluginStateType.Failed);
+        (await SendAsync(HttpMethod.Get, "notes")).Status.Should().Be(200);
+    }
+
+    [Fact]
     public async Task A_plugin_whose_routes_answered_reloads_and_unloads_without_a_leak()
     {
         // Collections, not time, decide: the suite beside it slows each one down (merge gates
@@ -1104,7 +1117,6 @@ public sealed class PluginWebRoutesTests : IAsyncDisposable
         services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         services.AddSingleton<ILogger<PluginWebEndpoints>>(_log);
         services.AddSingleton<IDbContextFactory<TurboDbContext>>(_db);
-        services.AddSingleton(_fakes.Create<IOwnerBootstrap>());
         services.AddSingleton(Options.Create(new Turbo.Players.Configuration.OnboardingConfig()));
         services.AddSingleton(Options.Create(new Turbo.Players.Configuration.PlayerConfig()));
         services.AddSingleton<IPlayerNamePolicy>(

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -40,6 +41,7 @@ internal sealed class CatalogEndpoints(
     ICatalogEditService editor,
     AdminCatalogBuilder builder,
     AdminCatalogAudit audit,
+    AdminCatalogImport importer,
     AdminJobs jobs,
     AdminCatalogPageMerge merger,
     AdminCatalogAddFurni furni,
@@ -51,6 +53,9 @@ internal sealed class CatalogEndpoints(
 {
     private const string NO_ACCESS = "You can't see the catalog.";
     private const string NO_MANAGE = "You can't change the catalog.";
+    private const string NO_IMPORT = "You can't import a catalog.";
+    private const string NO_CURRENCIES =
+        "You can't add currencies: import without the missing ones, or ask someone who may change the game's content.";
     private const string PREVIEW = "A preview works out what would change and changes nothing.";
 
     /// <summary>What a form carries besides its files.</summary>
@@ -162,6 +167,17 @@ internal sealed class CatalogEndpoints(
         group.MapGet("/audit/duplicates", async (CancellationToken ct) =>
             Results.Ok(await audit.GetDuplicatesAsync(ct).ConfigureAwait(false))
         );
+        group
+            .MapPost("/import/preview", PreviewImportAsync)
+            .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT)
+            .ViewIsEnough(PREVIEW);
+        group
+            .MapPost("/import", ImportAsync)
+            .RequirePermission(PermissionNodes.Catalog.MANAGE, NO_MANAGE)
+            .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT)
+            .ChecksInHandler(
+                "An import asked to add the currencies it lacks needs what adding one on the Content page does."
+            );
     }
 
     /// <summary>
@@ -197,15 +213,29 @@ internal sealed class CatalogEndpoints(
 
     private async Task<IResult> TreeAsync(HttpContext http, CancellationToken ct) =>
         Results.Ok(
-            await catalog
-                .GetTreeAsync(
-                    await grainFactory
-                        .HoldsAsync(http, PermissionNodes.Catalog.MANAGE, ct)
-                        .ConfigureAwait(false),
-                    ct
-                )
-                .ConfigureAwait(false)
+            (
+                await catalog
+                    .GetTreeAsync(
+                        await grainFactory
+                            .HoldsAsync(http, PermissionNodes.Catalog.MANAGE, ct)
+                            .ConfigureAwait(false),
+                        ct
+                    )
+                    .ConfigureAwait(false)
+            ) with
+            {
+                CanAddCurrencies = await CanAddCurrenciesAsync(http, ct).ConfigureAwait(false),
+            }
         );
+
+    /// <summary>Whether the staff member may add a currency, as the Content page's routes ask (<see cref="ContentAccess"/>).</summary>
+    private async Task<bool> CanAddCurrenciesAsync(HttpContext http, CancellationToken ct) =>
+        await grainFactory
+            .HoldsAsync(http, PermissionNodes.Admin.CONTENT_VIEW, ct)
+            .ConfigureAwait(false)
+        && await grainFactory
+            .HoldsAsync(http, PermissionNodes.Content.MANAGE, ct)
+            .ConfigureAwait(false);
 
     private async Task<IResult> PageAsync(int id, CancellationToken ct) =>
         await catalog.GetPageAsync(id, ct).ConfigureAwait(false) is { } page
@@ -739,6 +769,61 @@ internal sealed class CatalogEndpoints(
             : AdminResults.Error(StatusCodes.Status400BadRequest, result.Error!);
     }
 
+    /// <summary>What importing a capture would add and change; nothing is changed.</summary>
+    private async Task<IResult> PreviewImportAsync(HttpContext http, CancellationToken ct)
+    {
+        var (request, problem) = await ReadCaptureAsync(http, ct).ConfigureAwait(false);
+
+        return request is null
+            ? AdminResults.Error(StatusCodes.Status400BadRequest, problem)
+            : Built(await importer.PlanAsync(request, ct).ConfigureAwait(false));
+    }
+
+    private async Task<IResult> ImportAsync(HttpContext http, CancellationToken ct)
+    {
+        var who = AdminIdentity.Of(http).PlayerId;
+
+        // The capture is read whole first: the job can't read the request once it has answered.
+        var (request, problem) = await ReadCaptureAsync(http, ct).ConfigureAwait(false);
+
+        if (request is null)
+            return AdminResults.Error(StatusCodes.Status400BadRequest, problem);
+
+        if (
+            request.AddMissingCurrencies
+            && !await CanAddCurrenciesAsync(http, ct).ConfigureAwait(false)
+        )
+            return AdminResults.Error(StatusCodes.Status403Forbidden, NO_CURRENCIES);
+
+        return await jobs.RunAsync(
+                who,
+                "Importing the capture",
+                async jobCt =>
+                    Built(await importer.ApplyAsync(who, request, jobCt).ConfigureAwait(false)),
+                ct
+            )
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The capture a request sends, which may be as large as
+    /// <see cref="AdminCatalogImport.CAPTURE_MAX_BYTES"/>: Habbo's two catalogues capture to more
+    /// than the server takes of a request otherwise.
+    /// </summary>
+    private Task<(CatalogImportRequest? Body, string Problem)> ReadCaptureAsync(
+        HttpContext http,
+        CancellationToken ct
+    ) =>
+        AdminJsonBody.ReadAsync<CatalogImportRequest>(
+            http,
+            "capture",
+            AdminCatalogImport.CAPTURE_MAX_BYTES,
+            JsonSerializerOptions.Web,
+            logger,
+            ct
+        );
+
+    /// <summary>Whether the staff member holds <c>admin.catalog.import</c>, and to make it <c>catalog.manage</c> too.</summary>
     /// <summary>A page builder's plan or result, or why there is none.</summary>
     private static IResult Built<T>(CatalogBuildOutcome<T> outcome)
         where T : class =>
@@ -784,7 +869,8 @@ internal sealed class CatalogEndpoints(
                 display,
                 request.FolderOnly,
                 request.MinRank,
-                request.RequiredNode
+                request.RequiredNode,
+                request.SafeFromImports
             )
             : null;
 
@@ -846,7 +932,8 @@ internal sealed class CatalogEndpoints(
             given.ExtraParam,
             given.Quantity,
             subscription,
-            given.SubscriptionDays
+            given.SubscriptionDays,
+            given.FurniLimitIncrease
         );
     }
 

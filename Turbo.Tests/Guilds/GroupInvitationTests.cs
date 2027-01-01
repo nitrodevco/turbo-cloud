@@ -145,7 +145,7 @@ public sealed class GroupInvitationTests : IDisposable
                     PrimaryColorId = 1,
                     SecondaryColorId = 1,
                     GuildType = GuildType.Exclusive,
-                    RightsLevel = GuildRightsLevel.Owner,
+                    RightsLevel = GuildRightsLevel.Admins,
                     PlayerEntityId = OWNER,
                     RoomEntityId = room,
                 }

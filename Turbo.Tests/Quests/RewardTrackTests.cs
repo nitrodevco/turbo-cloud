@@ -125,7 +125,7 @@ public sealed class RewardTrackTests : IDisposable
 
     public RewardTrackTests()
     {
-        _fakes.Handlers["TryDebitAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
+        _fakes.Handlers["ChargeAsync"] = _ => Task.FromResult(WalletDebitResult.Success());
         _db.Insert(
             new PlayerEntity
             {
@@ -200,6 +200,19 @@ public sealed class RewardTrackTests : IDisposable
     }
 
     [Fact]
+    public async Task Premium_costs_its_price_once_and_leaves_no_charge_open()
+    {
+        var wallet = await TestWallet.CreateAsync(_fakes, _db, 1, credits: 30, diamonds: 0, Ct);
+        var grain = await GrainAsync();
+
+        await grain.PurchasePremiumAsync(TRACK, Ct);
+        await grain.PurchasePremiumAsync(TRACK, Ct);
+
+        wallet.Credits.Should().Be(20);
+        wallet.OpenCharges().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Premium_tasks_and_levels_count_only_for_a_premium_owner()
     {
         var grain = await GrainAsync();
@@ -225,12 +238,12 @@ public sealed class RewardTrackTests : IDisposable
         await grain.PurchasePremiumAsync(TRACK, Ct);
         await grain.PurchasePremiumAsync(TRACK, Ct);
 
-        var debit = _fakes.Log.Of("TryDebitAsync").Should().ContainSingle().Subject;
+        var debit = _fakes.Log.Of("ChargeAsync").Should().ContainSingle().Subject;
         ((List<WalletDebitRequest>)debit.Args[0]!)
             .Should()
             .Equal(new WalletDebitRequest { CurrencyKind = CurrencyKind.Credits, Amount = 10 });
         // The premium is a spend of its own, apart from the prizes the track pays.
-        ((MovementCause)debit.Args[1]!)
+        ((MovementCause)debit.Args[2]!)
             .Should()
             .Match<MovementCause>(x =>
                 x.Cause == MovementCauses.REWARD_TRACK_PREMIUM && x.CauseRef == TRACK
@@ -260,7 +273,7 @@ public sealed class RewardTrackTests : IDisposable
     [Fact]
     public async Task Too_few_credits_for_premium_is_code_7_and_changes_nothing()
     {
-        _fakes.Handlers["TryDebitAsync"] = _ =>
+        _fakes.Handlers["ChargeAsync"] = _ =>
             Task.FromResult(
                 WalletDebitResult.InsufficientBalance(
                     new WalletDebitFailure { CurrencyKind = CurrencyKind.Credits, Amount = 10 }
@@ -280,7 +293,7 @@ public sealed class RewardTrackTests : IDisposable
     [Fact]
     public async Task Too_few_diamonds_for_premium_is_code_8()
     {
-        _fakes.Handlers["TryDebitAsync"] = _ =>
+        _fakes.Handlers["ChargeAsync"] = _ =>
             Task.FromResult(
                 WalletDebitResult.InsufficientBalance(
                     new WalletDebitFailure
@@ -780,10 +793,11 @@ public sealed class RewardTrackTests : IDisposable
         var heard = new List<string>();
         _fakes.Handlers["get_Current"] = _ =>
             System.Collections.Immutable.ImmutableArray<AchievementDefinition>.Empty;
-        var recorder = new AchievementFactRecorder(
-            _fakes.Create<IAchievementCatalog>(),
-            [new HeardListener(heard)]
+        var listeners = new AchievementFactListenerRegistry(
+            NullLogger<AchievementFactListenerRegistry>.Instance
         );
+        listeners.Register([new HeardListener(heard)]);
+        var recorder = new AchievementFactRecorder(_fakes.Create<IAchievementCatalog>(), listeners);
 
         using var db = _db.CreateDbContext();
         recorder.Record(db, 1, Fact(AchievementSources.FIGURE, ""));

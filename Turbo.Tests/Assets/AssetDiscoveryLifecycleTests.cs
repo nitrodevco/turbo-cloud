@@ -5,15 +5,20 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Turbo.Database.Context;
 using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Habbo;
+using Turbo.Habbo.Client;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -47,8 +52,9 @@ public sealed class AssetDiscoveryLifecycleTests : IAsyncDisposable
         _fakes.Handlers["CreateClient"] = _ => new HttpClient(_remote, disposeHandler: false);
         _client = new HabboClientService(
             _fakes.Create<IHttpClientFactory>(),
-            _folder.Store,
-            new TestOptionsMonitor<GamedataConfig>(new GamedataConfig()),
+            _folder.Store.ClientOptions(
+                new TestOptionsMonitor<GamedataConfig>(new GamedataConfig())
+            ),
             TimeProvider.System,
             NullLogger<HabboClientService>.Instance
         );
@@ -420,10 +426,12 @@ public sealed class AssetDiscoveryLifecycleTests : IAsyncDisposable
         var services = new ServiceCollection()
             .AddLogging()
             .AddSingleton(_discovery)
+            .AddSingleton<IDbContextFactory<TurboDbContext>>(_db)
             .AddSingleton(Options.Create(new AssetBundleConfig()))
             .AddSingleton<TimeProvider>(_clock)
             .AddSingleton<IHostApplicationLifetime>(_lifetime);
         services.AddAssetBundleServices();
+        services.AddSingleton<IAssetBundleStore>(_folder.Store);
         using var provider = services.BuildServiceProvider();
         var catalog = provider.GetRequiredService<AssetDiscoveryCatalog>();
         provider

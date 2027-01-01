@@ -73,8 +73,9 @@ public class WiredAddonVariableTimeUtil(
 
     public override List<IWiredParamRule> GetIntParamRules() =>
         // A fresh box reads the creation time on the official server (defaults [0,1],
-        // 2026-10-20T17-35-39-Open-wait).
-        [WiredRules.AnyInt(), new WiredRangeParamRule(MODE_VALUE, MODE_UPDATED, MODE_CREATED)];
+        // 2026-10-20T17-35-39-Open-wait). A mask of 65535 was kept and a time source of 5
+        // stored as 2 (official client capture 2026-12-21, qlab-ctx29 a6).
+        [WiredRules.AnyInt(), new WiredClampParamRule(MODE_VALUE, MODE_UPDATED, MODE_CREATED)];
 
     protected override IEnumerable<IWiredVariable> BuildSubVariables(
         FurnitureWiredVariableLogic parent,
@@ -113,6 +114,15 @@ public class WiredAddonVariableTimeUtil(
         }
     }
 
+    /// <summary>
+    /// The last value read as an instant, a day short of the end of year 9999 so that every time
+    /// zone can show it. A larger one names no date and reads as no value: it threw, and a throw
+    /// out of a condition or a selector ends the room tick.
+    /// </summary>
+    private static readonly long LAST_INSTANT_MS = DateTimeOffset
+        .MaxValue.AddDays(-1)
+        .ToUnixTimeMilliseconds();
+
     private DateTimeOffset? ResolveInstant(IWiredVariable parent, WiredVariableKey key)
     {
         var mode = GetIntParamOrDefault(1, MODE_CREATED);
@@ -132,7 +142,7 @@ public class WiredAddonVariableTimeUtil(
             // The value is a unix time in milliseconds, as Habbo reads it (official client capture
             // 2026-10-24, wired matrix addon.1002.R1: 90061 read as 00:01:30.061, 10/10).
             default:
-                return parent.TryGetValue(key, out var value)
+                return parent.TryGetValue(key, out var value) && value.Value <= LAST_INSTANT_MS
                     ? DateTimeOffset.FromUnixTimeMilliseconds(Math.Max(0, value.Value))
                     : null;
         }

@@ -137,16 +137,18 @@ public class WiredActionInitiateTransaction(
         var anyChest = GetFloorItems(WiredSlotSelection.ForSlot(this, ctx, SLOT_CHESTS))
             .Any(x => x.Logic is FurnitureWiredChestLogic);
 
+        if (contract is null)
+        {
+            WiredTransactionSystem.ReportNoContract();
+
+            return false;
+        }
+
         // Nothing picked, no chest, or a contract that cannot make a transaction: no transaction
         // starts, so no player is told and Transaction Failed does not fire; only the room hears
         // of it (official client capture 2026-10-24, wired matrix action.47.R1/R1b/B3). With no
         // user it is inferred to be the same, as for the give boxes (action.45.R1).
-        if (
-            players.Count == 0
-            || contract is null
-            || !anyChest
-            || !WiredContractOffers.CanMakeTransaction(contract)
-        )
+        if (players.Count == 0 || !anyChest || !WiredContractOffers.CanMakeTransaction(contract))
         {
             WiredTransactionSystem.ReportMisconfigured();
 
@@ -155,22 +157,23 @@ public class WiredActionInitiateTransaction(
 
         var chests = WiredTransactionSystem.UsableChests(chestIds);
 
-        // Only locked chests: told as the give boxes tell it (action.45.B1); inferred for this box.
-        // A contract only credits pay needs a credit chest to take them: with only a furni chest
-        // picked each user is told 15 as well, and a credit chest beside it opens the view
-        // (official client capture 2026-10-25T05-08-34 / 05-08-53, wired matrix action.47.B7).
+        // Only locked chests: each user is told 15 and Transaction Failed fires with it, where a
+        // give box only tells the user (official client capture 2026-12-25).
+        // The same without a chest of each kind the contract takes from or gives to (wired matrix
+        // action.47.B7; official client capture 2026-12-25, qlab-ctx67 and ctx68, 8 contracts).
         if (
             chests.Count == 0
-            || (
-                WiredContractOffers.AsksForCredits(contract)
-                && !chests.Any(x => x.Kind == WiredChestKind.Coins)
-            )
+            || !WiredContractOffers.ChestKinds(contract).IsSubsetOf(chests.Select(x => x.Kind))
         )
         {
-            await WiredTransactionSystem.RefuseLockedChestsAsync(
-                players.Select(x => x.PlayerId),
-                ct
-            );
+            foreach (var player in players)
+                await WiredTransactionSystem.FailAsync(
+                    player.PlayerId,
+                    sourceId,
+                    WiredTransactionFailureType.NoOrLockedChests,
+                    notify: true,
+                    ct
+                );
 
             return false;
         }
@@ -229,6 +232,10 @@ public class WiredActionInitiateTransaction(
             RulesType = mode,
             Multiplier = multiplier,
             ChestIds = chestIds,
+            DonationType =
+                chests.All(x => x.Kind == WiredChestKind.Furni) ? TradeRequirementType.AnyFurni
+                : chests.All(x => x.Kind == WiredChestKind.Coins) ? TradeRequirementType.AnyCoins
+                : TradeRequirementType.Anything,
             TimeoutSeconds = GetIntParamOrDefault(PARAM_TIMEOUT_ENABLED, false)
                 ? GetIntParamOrDefault(PARAM_TIMEOUT_SECONDS, TIMEOUT_DEFAULT_SECONDS)
                 : 0,

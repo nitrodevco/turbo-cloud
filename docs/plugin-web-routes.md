@@ -84,13 +84,19 @@ public sealed class ResetRoute(ScoreBook scores) : IPluginWebRoute { ... }
   an `IPermissionNodeSource` (or `IPluginAdmin`'s `Node`). An anonymous route that requires a
   permission fails the load: a permission needs a player.
 - **`PluginWebRequest`**: `Method`, `Path`, `Route`, `Query`, `Body` (the JSON body as a
-  `JsonElement`, null without one), `PlayerId`, `RemoteAddress`, `Headers` (by lower-case name,
-  looked up in any case; a repeated header joined with `", "`) and `RawBody` (the body's bytes as
-  sent, empty without one).
+  `JsonElement`, null without one), `Form` (the fields of a body sent as
+  `application/x-www-form-urlencoded`, whose `Body` is null), `PlayerId`, `RemoteAddress`,
+  `Headers` (by lower-case name, looked up in any case; a repeated header joined with `", "`) and
+  `RawBody` (the body's bytes as sent, empty without one).
 - **`CredentialHeaders`**: false by default, so `Headers` leaves out `authorization`, `cookie` and
   `proxy-authorization`: the host has signed the caller in, and a route that never reads them can't
   leak a player's session. A route that checks a service's own scheme (Basic auth on a webhook)
   sets it.
+- **`AnyOrigin`**: false by default. True lets a page of any site call the route from a browser
+  (CORS `*`, never with credentials), for an API taking a bearer token of its own or an OAuth
+  server's discovery documents. Only an anonymous route may set it (the load fails otherwise), and
+  the host never signs a call to it in by the site's cookie. A pattern starting
+  `.well-known/<name>` is also served at `/.well-known/<name>/api/plugins/<key>/<rest>`.
 
 ### Verify a webhook
 
@@ -128,11 +134,14 @@ public sealed class PaymentHookRoute(ShopSettings settings, Orders orders) : IPl
 
 A provider that signs with a certificate and a transmission id (PayPal's `paypal-transmission-*`
 headers) is checked the same way: every header it names is in `Headers`, and the bytes it signed
-are `RawBody`. The body still has to be JSON (400 otherwise) and within `MaxBodyBytes`; the address
-and rate limits apply to the provider as to anyone.
+are `RawBody`. The body still has to be JSON or a form (400 otherwise) and within `MaxBodyBytes`;
+the address and rate limits apply to the provider as to anyone.
 - **`PluginWebResult`**: a status with a JSON value (`Ok(value)`), `NoContent()`, `Accepted()` (202 with no body), or an error
   (`BadRequest`, `Forbidden`, `NotFound`, or `new(status, Error: "...")`) sent as
-  `{"error": "..."}`, words the caller shows.
+  `{"error": "..."}`, words the caller shows. `Html(page)` answers a page, sent with a content
+  security policy that runs no script; `Redirect(url)` a 302 to an address the route checked.
+  `Headers` may set only `WWW-Authenticate`, `Cache-Control`, `Pragma`, `Retry-After` and
+  `Location`; any other is a 500, logged.
 
 ### Who is calling
 
@@ -154,14 +163,14 @@ In order, for each call:
 
 | Check | Answer |
 | --- | --- |
-| A page of a site that is not the hotel's own calls with anything but `GET` | 403 |
 | The address's calls this minute (`RequestsPerMinutePerAddress`) | 429, `Retry-After` |
 | The plugin is being reloaded | 503, `Retry-After: 2` |
 | No live route of the plugin matches (unknown key, plugin off, unloaded, no such route) | 404 |
+| A page of a site that is not the hotel's own calls with anything but `GET` (not on an `AnyOrigin` route) | 403 |
 | Not signed in on a player route, or a stale token | 401 |
 | `[RequiresPermission]` not held | 403 |
 | The player's calls this minute (`RequestsPerMinutePerPlayer`, across every plugin) | 429, `Retry-After` |
-| The body is larger than `MaxBodyBytes` / not JSON | 413 / 400 |
+| The body is larger than `MaxBodyBytes` / neither JSON nor a form | 413 / 400 |
 | The route takes longer than `TimeoutSeconds` (whether or not it watches its token) | 504 |
 | The route throws | 500 `{"error":"Something went wrong."}`; the exception is logged with the plugin's key, never sent |
 
@@ -169,7 +178,8 @@ In order, for each call:
 `PluginRoutes:AllowedOrigins` may call from a browser: the answer names the page's origin
 (`Access-Control-Allow-Origin`), and a preflight (`OPTIONS`) answers the route's methods and allows
 the `Authorization` and `Content-Type` headers. Never with credentials: the client sends its token,
-and the site's pages are on the site's own origin.
+and the site's pages are on the site's own origin. An `AnyOrigin` route answers any origin with
+`*` and allows the headers its preflight asks for.
 
 **Lifecycle.** Routes answer once the plugin has started. They stop answering (404) as the plugin
 starts to unload, before it is stopped, and while a new version loads the plugin answers 503. Turning
@@ -202,7 +212,7 @@ The token comes over the game socket, as the Turbo extension `web.session` (vers
 | server → client | 19912 | `TurboWebSessionMessage` | `string baseUrl`, `string token`, `int expiresInSeconds` |
 
 - `baseUrl` is the address before `/api/plugins/` (`PluginRoutes:PublicUrl`, else `SiteUrl`). An
-  empty token means the hotel serves no plugin routes (the web host or the routes are off).
+  empty token means the hotel serves no plugin routes (`Turbo:Web` or the routes are off).
 - One token per player, kept in the server's memory for `ClientTokenMinutes`; each request replaces
   the player's last. A restart forgets them: the client asks again on the next 401.
 - Only a signed-in session is answered (the sign-in gate), and only a client that accepted
@@ -251,7 +261,7 @@ public sealed class VoteFirst(VoteBook votes) : IPlayPolicy
 
 | Key | Default | What |
 | --- | --- | --- |
-| `Enabled` | `true` | Serves plugin routes on the public web host (which itself needs `Turbo:Web:Enabled`). Off, `/api/plugins/` answers nothing and clients are given no token. |
+| `Enabled` | `true` | Serves plugin routes on the hotel's web host, beside the public API (which itself needs `Turbo:Web:Enabled`). Off, `/api/plugins/` answers nothing and clients are given no token. |
 | `PublicUrl` | empty | The address clients call before `/api/plugins/`, such as `https://example.com`. Empty uses `SiteUrl`, whose `/api` the site's reverse proxy sends to this host. |
 | `MaxBodyBytes` | `65536` | The largest request body a route is sent. |
 | `TimeoutSeconds` | `10` | How long a route has to answer. |

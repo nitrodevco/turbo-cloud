@@ -2,6 +2,7 @@
 
 - [Hand items and vending](#hand-items-and-vending)
 - [Assets](#assets)
+- [Furniture library](#furniture-library)
 - [Shared host pieces](#shared-host-pieces)
 - [Web routes](#web-routes)
 - [Themes](#themes)
@@ -9,8 +10,8 @@
 - [AI continuations](#ai-continuations)
 
 Rules for host-side features an operator drives from the admin panel: hand items and vending
-configuration, asset discovery and jobs, the web host's routes, themes, plugin content, and AI
-continuations.
+configuration, asset discovery and jobs, the furniture library, the web host's routes, themes,
+plugin content, and AI continuations.
 [`CONTEXT.md`](../../CONTEXT.md) says which type owns each of them.
 
 ## Hand items and vending
@@ -26,8 +27,7 @@ continuations.
   zip) before writing it.
 - A furniture write gives a definition the behaviour an installed pack has for it only as it
   makes the definition or sets its logic (`FurnitureBehaviourApplier.Apply`), and only when the
-  definition holds none. Preserve existing server fields and keep historical migration seed data
-  frozen.
+  definition holds none. Preserve existing server fields.
 - Vending repairs require an explicit versioned preview selection. Revalidate after beginning the
   selected-row transaction, preserve custom JSON and saved access unless explicitly accepted,
   and commit the entire selected batch with its history. Import defaults never rewrite existing
@@ -71,11 +71,31 @@ continuations.
   path of its own code goes into its `FIXED`, and one named by a new table or variable into
   `Shown`. A publish points `image.library.url` at the hotel's own copy and the client has no
   fallback, so a picture left out of both is broken for players, not loaded from Habbo. The pull
-  also writes Habbo's full addresses of its library as `${image.library.url}...` (`OntoLibrary`):
+  also writes Habbo's full addresses of its library as `${image.library.url}...`
+  (`HabboLibraryAddresses`):
   a hotel could not host a picture whose variable named Habbo's host, and before, the pull copied
   nothing at all while `image.library.url` was Habbo's.
+- Every path under `c_images/` belongs to one kind, which `ImageLibraryPaths.OwnerOf` says: the
+  catalog's pictures and icons (`catalogue/`) and the badges (`album1584/*.gif`) are kinds of their
+  own in the library's folders. Code that starts from a library path asks it before it looks a file or
+  a record up; taking `LibraryImage` for granted gave one file two records, and a delete of one took
+  the other's picture.
+- A library picture the client names after a row (a quest, a daily task, a badge part, a wallpaper for
+  sale) goes into `ClientGamePictures`. A library folder with a variable of its own goes into
+  `PublishedAddresses.FOLDERS`, with a full address: the client fills in one `${...}` and not one in
+  what that was. It moves only once the hotel has every picture of it.
+- No picture address of ours names Habbo's host, in code, settings or the client's config: the sync
+  copies the picture and the address is the library's. `HabboUrls`, where a sync copies from, is the
+  one place that names it.
 - A name is checked as its kind's (`IAssetBundleStore.IsValidName(kind, name)`): an image library
   picture's has folders in it, which the check for a name alone refuses, and a sync then skips it.
+- A picture another host has is taken into the image library through `IImageLibraryCopies`, and the
+  hotel's own address for the library comes from its `GetAddressAsync`, never from
+  `image.library.url` alone: that names Habbo's until a publish moves it, and a picture written as
+  Habbo's address plus the hotel's own path is at neither. The client fills in no
+  `${image.library.url}` in a furni's map data, so a furni is given the full address.
+- What names a library picture is listed in `MediaLibrary.UsesAsync`, or the media library calls the
+  picture unused and staff can delete it from under what shows it.
 - A furniture file's address at Habbo is the one the client builds (`RoomContentLoader`), from the
   name it loads the item by: `FurnitureAssetNames.BundleNameOf`, never furnidata's classname, at the
   highest revision of every item loaded under that name. The sync, the furniture status and its
@@ -85,6 +105,48 @@ continuations.
   copied from nitro-studio, not the client. The `poster` item has no bundle of its own at all:
   what shows a definition's bundle shows `Posters` for it. The panel showed it as missing, and the
   editor offered to upload a `poster` bundle no client would load.
+
+## Furniture library
+
+- Habbo's furniture data is held as its file, never parsed: `HabboFurnitureList` keeps the bytes and
+  where each item is, and parses an item for whoever asks (`Find`, `Items`). Held as `JsonObject`s
+  the 10 MB file took 90 MB for as long as the server ran. What goes over the whole release takes
+  the items one at a time and keeps only what it needs of each (the import preview).
+- A definition is compared with a value through `FurnitureField.Holds`, which reads the column, never
+  by writing both out as JSON: the list compares every field of every definition when it is first
+  opened. Habbo's last taken-in values (`habbo_furniture.data`) are read only for the definitions
+  that differ, a couple of dozen of 18,000 on a hotel that takes Habbo's in.
+- What runs for every definition looks its answer up. `StockFurnitureLogics` tried 580 patterns as
+  regular expressions on each name, more than half of the list's first load; a whole name is now
+  found in a dictionary, and only a pattern with a wildcard is tried.
+- What every page of the panel waits on does no work for one of them. The gamedata status built all
+  seven client files to name them, which only Sync & publish shows: after a restart Clothing, Effects
+  and Pets stayed blank for seconds over lists that take milliseconds. The files are a route of their
+  own (`/gamedata/files`), and a page asks for the assets' overview, which goes over every bundle when
+  one changed, only when it shows it (`useGamedataAndAssets`).
+- A version of Habbo's keeps its whole file in its row, so its line in the panel is read through
+  `ToSnapshots()`, which leaves the file in the database.
+- A stored record is in the one shape Habbo's is read in, so an import compares the texts first and
+  parses only a record that differs: reading all 4,000 figure records to find nothing changed took
+  138 MB.
+- The furniture data is written an item at a time, as the definitions are read
+  (`FurnitureDataWriter.WriteAsync`): it is built on the next request after every edit, and making
+  all 18,000 items as `JsonObject`s before writing one took 145 MB for a 10 MB file. A new field gets
+  its writer in `FurnitureField`, beside its reader. Reading fewer columns would save nothing: those
+  the file leaves out are nearly empty.
+- What takes whole tables to work out is kept in a `KeptUntilChanged`, by a version that says
+  cheaply what it was made from, read before the rows: `RowsStamp` for a gamedata table,
+  `BundlesStamp` for bundles, `IAssetBundleStore.FolderStamp` for their files. A copy that only had a
+  time limit (the figure data) read 4,000 records again every five minutes to find nothing changed.
+  Everything it looks at goes into the version, and whatever writes a bundle's row sets its
+  `UpdatedAt`: the sync changed a pet's types without, and nothing kept could have noticed.
+- A client file made from a whole table is kept with its origin (`BuildOrigin`, `made_from`), so a
+  restart serves it without making it again: every restart took a second and 195 MB to find nothing
+  changed. Whatever such a build reads goes into its origin (`GamedataFileService.MadeFromAsync`),
+  read before the rows, or a restarted server serves the file from before it changed. A stamp is not
+  enough there: a row edited by hand while the server is stopped shows only in the table's checksum.
+- What the list does to many takes the ids of the furniture selected, and `null` ids mean every
+  definition: a new action gets a dialog of its own in `SelectionBar`, not a button in the toolbar.
 
 ## Shared host pieces
 
@@ -103,9 +165,45 @@ one of these uses it, and does not copy a neighbour.
   (`Turbo.Runtime/Secrets`) that names its key: the `[SecretSetting]` option when set, or else a
   key file made once in the feature's folder. Each feature keeps its own key, so what one sealed
   stays readable when another's key is replaced.
+- **A program that runs others' code gets an environment made for it**, as `BuildCommands`
+  (`Turbo.Gamedata/ClientReleases/Building`) gives git and the client's build: the few variables it
+  needs by name, never the server's own, where `start.sh` puts the whole `.env` with the database's
+  password. A token goes to the one program that needs it, in its environment and for one host; in an
+  argument or an address every user of the machine can read it.
+- **A commit staff name is found on its branch, and reached from the branch's newest**
+  (`ClientSourceBuild.FindAsync`, `ClientGit.CheckOutAsync`), never asked of the host by its hash.
+  GitHub gives out the commits of every fork and pull request under the repository's own address, so a
+  hash alone would let whoever may press Build run a stranger's code, past the permission that choosing
+  the repository takes; and a plain git server gives out none that way.
+- **`ClientReleaseService` alone publishes the client**, and the hotel's ids change as the last step of its
+  deploy, once every target has the whole client. There were four ways (an upload, a build sent with a token,
+  a hook at another host, the Linux scripts' own build), and each had to learn again when the ids may
+  change. Another process that wants a client asks the running server for one
+  (`Turbo.Main setup --client`, `AskForBuildAsync`); it does not publish.
+- **What has to go on while the hotel restarts is a service of its own**, never a child of the host: the
+  imager (`scripts/imager/serve.mjs`). It and the hotel (`ClientImager`) meet only in a folder, each writing its
+  own file whole (beside it, then moved): what is wanted with a request id, and what became of it with the
+  time. A name changed on one side is changed on the other, and in both tests
+  (`scripts/tests/test_imager_service.py`, `ImagerServiceStub`).
+- **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
+  `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
+  the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back
+  only when the server itself was stopped: a build that fails, or that takes the server down with it,
+  is otherwise begun again every minute.
 - **GitHub is asked through `GitHubClient`** (`Turbo.Runtime/GitHub`): a release by tag or the
   newest, the commit a branch is at, and the source archive of either. It takes the API address
   from the caller's config class and holds nothing plugin-specific.
+
+And one rule for a host service that takes several implementations of an interface:
+
+- **What a plugin should be able to add to is not read as `IEnumerable<T>` from the container.** A
+  plugin's container is its own and loads later, so a service holding the host's list never sees
+  it: quests could not be a plugin because the fact recorder kept the listeners it was built with,
+  and the earnings vault kept its sources the same way. Give the interface a registry over
+  `CopyOnWriteList<T>` that is asked at each use, filled by an `AssigneeFeatureProcessor<T>` (both in
+  `Turbo.Runtime`; `IncomeRewardSourceRegistry` is the shortest example), and log and skip one that
+  throws. Drop core's own `AddSingleton` lines: the scan covers core's modules too, so both would
+  register each twice.
 
 ## Web routes
 
@@ -122,16 +220,48 @@ needed a proxy rule per port.
   API and the site's own routes), `/api/plugins/<key>` (plugins' routes, through
   `IPluginWebRoutes`: `docs/plugin-web-routes.md`), `/gamedata` (the client's files). A new set
   takes a new prefix under `/api`; it does not map onto another set's.
+- **An address given to a client starts with the hotel's own, never with `/gamedata`.**
+  `Turbo:Gamedata:PublicUrl` is the whole public address of the files, and need not end in `/gamedata`:
+  that is only where the web host has them. Build one from `GamedataFiles.RootOf` (or
+  `IGamedataHost.PublicUrl`) and the file's own path, and answer a redirect relative to the address
+  asked. Six places each put `/gamedata` behind the setting, so a hotel could not give the files a
+  domain of their own.
+- **A web server in front passes each set on by its prefix, and two places say which.** For a hotel
+  installed with `scripts/linux`, `setup/caddy.sh` there writes them all; with Ploi it is the examples in `scripts/ploi` and in the panel's
+  and the site's repositories. A new prefix, a larger upload or something new a page may load (its
+  `Content-Security-Policy`) goes in both, and the panel's `/api/admin` in no other site. A path that is
+  passed on unchanged includes the path itself: `wss://example.com/ws` has nothing behind it.
+- **An answer that stays open ends when the server stops.** Kestrel waits for every open answer before it
+  stops, and the host cuts a slow stop off: rooms and players are then not saved. A stream waits on
+  `IHostApplicationLifetime.ApplicationStopping` too, as `LiveEndpoints` does. Without it one open panel made
+  each restart, such as after a deploy, take 30 seconds and end uncleanly.
 - **What applies to one set goes on its group, never on the host.** A CORS policy or rate limit
   is added in `AddServices` under a name that says whose it is (`admin`, `gamedata`,
   `web-sign-in`) and put on the set's group with `RequireCors` / `RequireRateLimiting`; a session
   check is an endpoint filter on the group. The host has only what every set shares: forwarded
-  headers, the failure handler, `UseCors()` and `UseRateLimiter()` with no default policy.
+  headers, the failure handler, `UseCors()` and `UseRateLimiter()` with no default policy, and the
+  rest of a refused upload.
+- **A route refuses an upload without reading it, and its sender still reads why.** Kestrel closes the
+  connection on a body over the size limit, so a sender that writes it all before it reads (.NET's
+  `HttpClient`) got a broken pipe, not "larger than 64 MB" or the 401 of a session that had ended.
+  `WebApiHost.LetSenderFinishAsync` lifts the limit once the answer is made, for every route, so a
+  route does not read a refused body itself. It is Kestrel's five seconds: a sender like that who takes
+  longer still loses the answer. One that reads while it sends (curl, a browser) does not need it.
 - **Being on one address is not being reachable from one place.** Which domain reaches which
   prefix is the proxy's decision (`scripts/ploi/`, and each site's `nginx.conf`): the panel's
   domain forwards `/api/admin/`, the public site's `/api/public/` and `/api/plugins/`. A route
   is never safe because "only the panel's domain reaches it"; an admin route still declares who
   may call it (`AGENTS.md`, *Admin API routes*).
+- **A member added to a snapshot the panel shows is added to its response record too**
+  (`<Name>Response` and its `From`, in the project's `Api/Contracts`), in the same change as the
+  panel's type in `turbo-admin/src/api/`. `FurnitureDefinitionDetail` gained `Directions` and the
+  panel's `FurnitureDefinition` did, but `FurnitureDefinitionResponse` did not, so the editor
+  showed every furni's directions as empty and as differing from Habbo's, even after an import had
+  filled them; `FurnitureListTests` now checks every member of the detail reaches the JSON.
+- **A JSON file staff pick is read with `AdminJsonBody.ReadAsync`**, with the most bytes the route
+  takes. Model binding refuses a body over Kestrel's 30 MB and answers a wrong one with an empty
+  400; this raises the limit for that route alone and says in words what is wrong with the file.
+  The catalogue capture and the room copy both read through it.
 - **A public route says what it answers where it is mapped**, with
   `.WithApiDoc(new ApiDoc(tag, summary) { Response = typeof(...) })`. The server's build writes
   `api-docs.json` from those (`Turbo.Main api-docs`, the `TurboApiDocs` target), and
@@ -162,11 +292,11 @@ What a plugin's `content/` folder gives the hotel (`docs/packs.md`). `PluginCont
 (`IContentSection`, beside the service that owns its data) only says what an item is and how the
 hotel reads, saves and removes its rows.
 
-- **Default data is a pack, not a migration and not a table in C#.** A migration seeds what the
-  code can't run without. What a player sees (room layouts, navigator tabs, currencies, the
-  catalog) is installed from a plugin's `content/` by staff, never on start. The currency seed
-  migration wrote rows into every hotel as it migrated, an install nobody asked for, and was
-  retired for the `starter` pack.
+- **Default data is neither a migration nor a table in C#.** What every new hotel starts with is in
+  `scripts/sql/fresh-start/` (`docs/database.md`), which `setup` runs when staff say so. The rest
+  (achievements, what furni do, the recycler's prizes) is a pack staff install. Neither is ever put
+  in on start: the currency seed migration wrote rows into every hotel as it migrated, an install
+  nobody asked for, and was retired.
 - **A section writes through the editor the panel uses, as one batch with a dry run.** The
   editor's save of one row is a batch of one (`BatchSaves`), so a plugin's item and a row staff
   typed pass the same checks. The room model import had its own loop over the single save and its

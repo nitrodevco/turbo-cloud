@@ -1215,7 +1215,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
                 .GetProperty("base")
                 .GetString()
                 .Should()
-                .Be("https://gamedata.example.com/gamedata/plugins/night/");
+                .Be("https://gamedata.example.com/plugins/night/");
         }
         finally
         {

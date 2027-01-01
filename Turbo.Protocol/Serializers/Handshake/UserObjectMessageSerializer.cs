@@ -4,7 +4,11 @@ using Turbo.Primitives.Rooms.Enums;
 
 namespace Turbo.Protocol.Serializers.Handshake;
 
-internal class UserObjectMessageSerializer(int header)
+/// <param name="avatarManagement">
+/// Ends with the avatar's id while the player may switch avatars, for a client that named
+/// <c>avatar_management</c>.
+/// </param>
+internal class UserObjectMessageSerializer(int header, bool avatarManagement = false)
     : AbstractSerializer<UserObjectMessage>(header)
 {
     protected override void Serialize(IServerPacket packet, UserObjectMessage message)
@@ -27,5 +31,8 @@ internal class UserObjectMessageSerializer(int header)
         packet.WriteString(string.Empty); // name colour
         packet.WriteInteger(message.Player.RespectReplenishesLeft);
         packet.WriteInteger(message.MaxRespectPerDay);
+
+        if (avatarManagement && message.AvatarManagementAvailable)
+            packet.WriteString(message.Player.PlayerId.ToString());
     }
 }

@@ -7,7 +7,7 @@ namespace Turbo.Primitives.Gamedata;
 
 /// <summary>
 /// What the hotel builds from the release of Habbo's HTML client it follows (the avatar data, the
-/// Variable FX, the texts, the window templates and theme, the chat styles): each bundle as it is,
+/// Variable FX, the texts, the sounds, the window templates and theme, the chat styles): each bundle as it is,
 /// and what the last build said.
 /// </summary>
 public interface IHabboClientBuilds

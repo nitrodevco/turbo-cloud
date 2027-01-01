@@ -24,7 +24,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// <summary>
 /// The two give-from-chest boxes: hand the users credits or furni out of the picked chests.
 /// Only wired chests that are unlocked give; the chests are walked in order until the amount
-/// is met. Each user who received something is shown the reward pop-up with the box's text.
+/// is met, and nothing is given when together they hold less. Each user who received something
+/// is shown the reward pop-up with the box's text.
 /// <para>
 /// Int params, as the client's editor writes them: rewarding mode (an amount, or everything),
 /// the amount as a value-or-variable input (number, switch, variable target), whether the
@@ -134,10 +135,11 @@ public abstract class FurnitureWiredGiveFromChestLogic(
         // Locked chests come first, before whether the users may trade (action.45.B1).
         if (chests.Count == 0)
         {
-            await WiredTransactionSystem.RefuseLockedChestsAsync(
-                receivers.Select(x => x.PlayerId),
-                ct
-            );
+            foreach (var receiver in receivers)
+                WiredTransactionSystem.TellFailure(
+                    receiver.PlayerId,
+                    WiredTransactionFailureType.NoOrLockedChests
+                );
 
             return false;
         }
@@ -146,15 +148,22 @@ public abstract class FurnitureWiredGiveFromChestLogic(
             GetIntParamOrDefault(PARAM_MODE, WiredChestRewardingMode.SpecifiedAmount)
             == WiredChestRewardingMode.All;
 
-        // Everything cannot go to each of several users.
+        // Everything cannot go to each of several users: the client has a failure for it
+        // (wired_transactions.notification.fail.16). That each user is told is inferred.
         if (giveAll && receivers.Count > 1)
+        {
+            foreach (var receiver in receivers)
+                WiredTransactionSystem.TellFailure(
+                    receiver.PlayerId,
+                    WiredTransactionFailureType.CantGiveAllToMultipleUsers
+                );
+
+            WiredTransactionSystem.ReportMisconfigured();
+
             return false;
+        }
 
         var amount = giveAll ? (int?)null : ResolveAmount(ctx);
-
-        // No amount is "everything" only in that mode: a variable with no value gives nothing.
-        if (!giveAll && amount is not > 0)
-            return false;
 
         var gave = false;
 
@@ -164,10 +173,9 @@ public abstract class FurnitureWiredGiveFromChestLogic(
             // (action.45.B1b, action.46.B1: 6 of 6).
             if (!await WiredTransactionSystem.MayTradeAsync(receiver.PlayerId, false, ct))
             {
-                await WiredTransactionSystem.TellFailureAsync(
+                WiredTransactionSystem.TellFailure(
                     receiver.PlayerId,
-                    WiredTransactionFailureType.UserCantTrade,
-                    ct
+                    WiredTransactionFailureType.UserCantTrade
                 );
 
                 continue;
@@ -186,17 +194,46 @@ public abstract class FurnitureWiredGiveFromChestLogic(
         CancellationToken ct
     )
     {
-        var remaining = amount;
+        var contents = await Task.WhenAll(
+            chests.Select(async chest =>
+                (
+                    Chest: chest,
+                    Free: Holds(
+                        await WiredTransactionSystem.FreeContentsAsync(chest, tradeOf: null, ct)
+                    )
+                )
+            )
+        );
+        var held = contents.Sum(x => (long)x.Free);
+        var asked = amount ?? held;
+
+        // Asked for nothing, or for everything of nothing: 10. Asked for more than the chests
+        // hold: 6, and nothing is given (official client capture 2026-12-25: ten of two, one of
+        // none, everything of none, and an amount in a variable nobody holds; inferred for
+        // credits). What an open trade has set aside is not there to give. The room counts a
+        // transaction failure for each.
+        if (asked <= 0 || asked > held)
+        {
+            WiredTransactionSystem.TellFailure(
+                receiver.PlayerId,
+                asked <= 0
+                    ? WiredTransactionFailureType.Empty
+                    : WiredTransactionFailureType.InsufficientFunds
+            );
+
+            return false;
+        }
+
+        var remaining = asked;
         var coins = 0;
         var furni = new Dictionary<ChestItemTypeSnapshot, int>();
 
-        foreach (var chest in chests)
+        foreach (var (chest, free) in contents)
         {
-            if (remaining is <= 0)
+            if (remaining <= 0)
                 break;
 
-            var held = Kind == WiredChestKind.Coins ? chest.Summary.Coins : chest.Summary.ItemCount;
-            var take = remaining is { } left ? Math.Min(left, held) : held;
+            var take = (int)Math.Min(remaining, free);
 
             if (take <= 0)
                 continue;
@@ -210,6 +247,7 @@ public abstract class FurnitureWiredGiveFromChestLogic(
                 WiredTransactionType.Wired,
                 $"{ObjectId}:{take}",
                 EarningsCategory,
+                fromHold: false,
                 ct
             );
 
@@ -221,68 +259,77 @@ public abstract class FurnitureWiredGiveFromChestLogic(
             foreach (var item in result.Items)
                 furni[item.Type] = furni.GetValueOrDefault(item.Type) + item.Count;
 
-            if (remaining is not null)
-                remaining -=
-                    Kind == WiredChestKind.Coins ? result.Coins : result.Items.Sum(x => x.Count);
+            remaining -=
+                Kind == WiredChestKind.Coins ? result.Coins : result.Items.Sum(x => x.Count);
         }
 
-        // Nothing to give: the receiver is told 6 and the room counts a transaction failure
-        // (official client capture 2026-10-25T05-02-44, give furni from an empty chest to a user
-        // who may trade, W7 lab action.46.B1d, 2/2; inferred for credits).
+        // The chests' counts said they held it, and none could give any.
         if (coins == 0 && furni.Count == 0)
         {
-            await WiredTransactionSystem.TellFailureAsync(
+            WiredTransactionSystem.TellFailure(
                 receiver.PlayerId,
-                WiredTransactionFailureType.InsufficientFunds,
-                ct
+                WiredTransactionFailureType.InsufficientFunds
             );
-            WiredTransactionSystem.ReportMisconfigured();
 
             return false;
         }
 
-        await GrainFactory.SendComposerToPlayerAsync(
-            receiver.PlayerId,
-            new WiredTransactionSuccessMessageComposer
-            {
-                Contents = new()
+        // Told, not awaited: this runs in the room tick.
+        GrainFactory
+            .SendComposerToPlayerAsync(
+                receiver.PlayerId,
+                new WiredTransactionSuccessMessageComposer
                 {
-                    Type = WiredTransactionSuccessType.Rewarded,
-                    RewardContents = new()
+                    Contents = new()
                     {
-                        Nodes =
-                        [
-                            .. coins > 0
-                                ?
-                                [
-                                    new TradeRequirementNodeSnapshot
-                                    {
-                                        Type = TradeRequirementNodeType.Coin,
-                                        Amount = coins,
-                                        ItemType = null,
-                                    },
-                                ]
-                                : Array.Empty<TradeRequirementNodeSnapshot>(),
-                            .. furni.Select(x => new TradeRequirementNodeSnapshot
-                            {
-                                Type = TradeRequirementNodeType.Furni,
-                                Amount = x.Value,
-                                ItemType = x.Key,
-                            }),
-                        ],
+                        Type = WiredTransactionSuccessType.Rewarded,
+                        RewardContents = new()
+                        {
+                            Nodes =
+                            [
+                                .. coins > 0
+                                    ?
+                                    [
+                                        new TradeRequirementNodeSnapshot
+                                        {
+                                            Type = TradeRequirementNodeType.Coin,
+                                            Amount = coins,
+                                            ItemType = null,
+                                        },
+                                    ]
+                                    : Array.Empty<TradeRequirementNodeSnapshot>(),
+                                .. furni.Select(x => new TradeRequirementNodeSnapshot
+                                {
+                                    Type = TradeRequirementNodeType.Furni,
+                                    Amount = x.Value,
+                                    ItemType = x.Key,
+                                }),
+                            ],
+                        },
+                        RewardText = WordFilter.Filter(GetStringParam()),
+                        OpenByDefault = GetIntParamOrDefault(PARAM_SHOW_POPUP, true),
                     },
-                    RewardText = WordFilter.Filter(GetStringParam()),
-                    OpenByDefault = GetIntParamOrDefault(PARAM_SHOW_POPUP, true),
                 },
-            },
-            ct
-        );
+                CancellationToken.None
+            )
+            .LogAndForget(
+                Logger,
+                "tell player {PlayerId} what a wired chest gave them in room {RoomId}",
+                receiver.PlayerId,
+                _roomGrain.RoomId
+            );
 
         return true;
     }
 
-    /// <summary>The fixed amount, or the variable's value on the box's reference furni or users.</summary>
-    private int? ResolveAmount(IWiredExecutionContext ctx)
+    private int Holds(WiredChestSummarySnapshot contents) =>
+        Kind == WiredChestKind.Coins ? contents.Coins : contents.ItemCount;
+
+    /// <summary>
+    /// The fixed amount, or the variable's value on the box's reference furni or users; none is
+    /// nothing, which is refused, never everything.
+    /// </summary>
+    private int ResolveAmount(IWiredExecutionContext ctx)
     {
         if (!GetIntParamOrDefault(PARAM_AMOUNT_IS_VARIABLE, false))
             return GetIntParamOrDefault(PARAM_AMOUNT, 1);
@@ -297,7 +344,7 @@ public abstract class FurnitureWiredGiveFromChestLogic(
                 _roomGrain.RoomId
             );
 
-            return null;
+            return 0;
         }
 
         return (int)Math.Clamp(value, 0, int.MaxValue);

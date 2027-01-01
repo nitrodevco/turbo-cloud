@@ -569,25 +569,26 @@ public sealed class PlayerWalletMovementTests : IDisposable
     }
 
     [Fact]
-    public async Task Refund_RepeatedForTheSameCharge_PaysOnce_EveryCurrencyAtItsOwnSeq()
+    public async Task Refund_RepeatedForTheSameCharge_PaysOnce_UnderAnOperationThatNamesTheCharge()
     {
         Seed(credits: 100, diamonds: 10);
         var wallet = await NewWalletAsync();
-        var factory = WalletFactory(wallet);
         var charge = MovementCause.New(MovementCauses.GROUP_CREATE, PLAYER_ID, 12);
-        WalletDebit[] debits = [Debit(CurrencyKind.Credits, 10), Debit(Diamonds, 2)];
 
-        (await wallet.TryDebitAsync([.. debits.Cast<WalletDebitRequest>()], charge, Ct))
+        (
+            await wallet.ChargeAsync(
+                [Debit(CurrencyKind.Credits, 10), Debit(Diamonds, 2)],
+                [],
+                charge,
+                Ct
+            )
+        )
             .Succeeded.Should()
             .BeTrue();
+        (Balance(CREDITS_TYPE_ID), Balance(DIAMONDS_TYPE_ID)).Should().Be((90, 8));
+
         for (var i = 0; i < 2; i++)
-            await factory.RefundAsync(
-                (PlayerId)PLAYER_ID,
-                debits,
-                charge,
-                NullLogger.Instance,
-                "a test"
-            );
+            (await wallet.RefundChargeAsync(charge, Ct)).Should().Be(ChargeRefundResult.Refunded);
 
         (Balance(CREDITS_TYPE_ID), Balance(DIAMONDS_TYPE_ID)).Should().Be((100, 10));
         var refunds = Movements().Where(x => x.CauseRef == charge.OperationId).ToList();
@@ -598,34 +599,15 @@ public sealed class PlayerWalletMovementTests : IDisposable
                 ((short)0, CurrencyType.Credits, 10L),
                 ((short)1, CurrencyType.ActivityPoints, 2L)
             );
-    }
-
-    [Fact]
-    public async Task Refund_CreditsUnderTheChargesCause_AsAnOperationThatNamesIt()
-    {
-        var factory = _fakes.Create<IGrainFactory>();
-        var charge = MovementCause.New(MovementCauses.GROUP_CREATE, PLAYER_ID, 12);
-
-        await factory.RefundAsync(
-            (PlayerId)PLAYER_ID,
-            [Debit(CurrencyKind.Credits, 10), Debit(Diamonds, 2)],
-            charge,
-            NullLogger.Instance,
-            "a test"
-        );
-
-        var refunds = _fakes
-            .Log.Of(nameof(IPlayerWalletGrain.CreditAsync))
-            .Select(x => (MovementCause)x.Args[2]!)
-            .ToList();
-        refunds.Should().HaveCount(2);
-        refunds.Should().AllSatisfy(x => x.OperationId.Should().Be(refunds[0].OperationId));
-        refunds.Select(x => x.FirstSeq).Should().Equal(0, 1);
-        refunds[0].OperationId.Should().Be(charge.ForRefund().OperationId);
-        refunds[0].Cause.Should().Be(MovementCauses.GROUP_CREATE);
-        refunds[0].ActorPlayerId.Should().Be(PLAYER_ID);
-        refunds[0].CauseRef.Should().Be(charge.OperationId);
-        refunds[0].OperationId.Should().NotBe(charge.OperationId);
+        refunds
+            .Should()
+            .AllSatisfy(x =>
+            {
+                x.OperationId.Should().Be(charge.ForRefund().OperationId);
+                x.OperationId.Should().NotBe(charge.OperationId);
+                x.Cause.Should().Be(MovementCauses.GROUP_CREATE);
+                x.Actor.Should().Be(PLAYER_ID);
+            });
     }
 
     private static Task<bool> CreditAsync(

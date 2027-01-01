@@ -3,9 +3,11 @@ using Turbo.Primitives.Figures;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
 using Turbo.Primitives.Messages.Outgoing.Room.Action;
 using Turbo.Primitives.Messages.Outgoing.Room.Chat;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Bot;
 using Turbo.Primitives.Rooms.Events.Wired;
+using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
@@ -583,6 +585,82 @@ public sealed class WiredBotBoxesTests
             .RelocateAvatarAsync(user, _room.Map.ToIdx(6, 8), Ct);
 
         (await TickAsync(40)).Should().Be(2, "the bot followed and arrived once more");
+    }
+
+    // Stack lab ctx27 r1/r2 (official client capture 2026-12-21): Robbie, told to follow the Habbo,
+    // reached them twice, and both times a Username placeholder on the triggering user printed
+    // "Robbie" and a Give Variable on the triggering user gave Robbie the variable. Ours made the
+    // Habbo reached the triggering user. The Habbo is what "The reached user" hands on.
+    [Fact]
+    public async Task Bot_reached_avatar_has_the_bot_as_its_triggering_user()
+    {
+        var frank = AddWalkingBot();
+        _room.Enter(USER, 6, 1, name: "Hutch.");
+        _room.AddBox<WiredTriggerBotReachesHabbo>(BOX, 0, 11, "wf_trg_bot_reached_avtr");
+        _room.AddBox<WiredActionJoinTeam>(2, 0, 11, "wf_act_join_team");
+        _room.AddBox<WiredActionBotTalkToAvatar>(3, 0, 11, "wf_act_bot_talk_to_avatar");
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                BOX,
+                stringParam: "Frank",
+                playerSources:
+                [
+                    [WiredPlayerSourceType.BotByName],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                2,
+                intParams: [1, 0],
+                playerSources:
+                [
+                    [WiredPlayerSourceType.TriggeredUser],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                3,
+                intParams: [0, -1, 0],
+                playerSources:
+                [
+                    [WiredPlayerSourceType.BotByName],
+                    [WiredPlayerSourceType.ReachedUser],
+                ],
+                stringParam: "Frank\thello",
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue();
+        await Wired.OnRoomEventAsync(
+            new Turbo.Primitives.Rooms.Events.Wired.RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = Turbo.Primitives.Action.ActionContext.CreateForSystem(1),
+                StackIds = [_room.Map.ToIdx(0, 11)],
+            },
+            Ct
+        );
+
+        (await _room.Harness.Module<RoomBotModule>().FollowAsync(frank, USER, true))
+            .Should()
+            .BeTrue();
+        await TickAsync(40);
+
+        var game = _room.Harness.Module<RoomGameSystem>();
+        game.GetTeam((RoomObjectId)FRANK).Should().Be(GameTeamType.Red);
+        game.GetTeam((RoomObjectId)USER).Should().Be(GameTeamType.None);
+        _room
+            .Harness.Fakes.SentToRoom<ChatMessageComposer>()
+            .Should()
+            .ContainSingle(x => x.Text == "Hutch.: hello");
     }
 
     // trigger.14.X1 / action.25.X1: Bot Follow started with Frank already beside the user: Bot

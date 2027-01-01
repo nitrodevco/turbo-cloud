@@ -6,6 +6,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture.Snapshots.StuffData;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Object.Furniture;
@@ -83,11 +84,16 @@ public interface IWiredExecutionContext : IWiredContext
     );
 
     /// <summary>
-    /// Pushes a user one tile, as Move/Rotate User does: a standing user slides there; a walking
-    /// user is pushed off the step it is taking and walks on (official client capture,
-    /// 2026-10-14). <paramref name="tileIdx"/> is reckoned from the tile being stepped onto.
+    /// Moves a user who may be walking, as Move User To Furni, Move/Rotate User and a write to a
+    /// user's <c>@position</c> do: a standing user slides there; a walking user is pushed off the
+    /// step it is taking, and walks on or not as <paramref name="walk"/> says. A tile reckoned from
+    /// the user's own is reckoned from the one being stepped onto.
     /// </summary>
-    public Task<bool> ProcessUserPushAsync(IRoomAvatar avatar, int tileIdx);
+    public Task<bool> ProcessUserPushAsync(
+        IRoomAvatar avatar,
+        int tileIdx,
+        WiredUserWalkModeType walk = WiredUserWalkModeType.KeepWalkingIfCloser
+    );
 
     /// <summary>Turns an avatar in place.</summary>
     public Task ProcessUserDirectionAsync(IRoomAvatar avatar, Rotation body, Rotation head);

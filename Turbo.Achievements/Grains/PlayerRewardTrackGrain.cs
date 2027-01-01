@@ -13,6 +13,7 @@ using Orleans;
 using Turbo.Achievements.Configuration;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Quests;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Messages.Outgoing.Quest;
@@ -391,36 +392,11 @@ internal sealed class PlayerRewardTrackGrain : Grain, IPlayerRewardTrackGrain
                 }
             );
 
-        if (costs.Count > 0)
-        {
-            var debit = await _grainFactory
-                .GetPlayerWalletGrain(_state.PlayerId)
-                .TryDebitAsync(
-                    costs,
-                    MovementCause.New(
-                        MovementCauses.REWARD_TRACK_PREMIUM,
-                        _state.PlayerId.Value,
-                        track.Id
-                    ),
-                    ct
-                );
-
-            if (!debit.Succeeded)
-                return debit.Failure?.CurrencyKind.CurrencyType switch
-                {
-                    CurrencyType.Credits => RewardTrackPremiumResult.NotEnoughCredits,
-                    CurrencyType.ActivityPoints => RewardTrackPremiumResult.NotEnoughDiamonds,
-                    _ => RewardTrackPremiumResult.Failed,
-                };
-        }
-
         var row = RowOf(trackId);
         var progress = ProgressOf(trackId);
-
-        row.Premium = true;
         // The instant points, and the premium levels the player has already passed, which
         // counted for nothing until now.
-        row.Points +=
+        var points =
             premium.InstantPoints
             + track
                 .Tasks.SelectMany(task =>
@@ -430,8 +406,52 @@ internal sealed class PlayerRewardTrackGrain : Grain, IPlayerRewardTrackGrain
                     )
                 )
                 .Sum(level => Boosted(track, level.Points, premium: true));
+        PurchaseResult<PlayerRewardTrackEntity>? purchase = null;
 
-        await SaveAsync([trackId], ct);
+        try
+        {
+            purchase = await _grainFactory.BuyAsync(
+                _state.PlayerId,
+                costs,
+                MovementCause.New(
+                    MovementCauses.REWARD_TRACK_PREMIUM,
+                    _state.PlayerId.Value,
+                    track.Id
+                ),
+                async goodsCause =>
+                {
+                    row.Premium = true;
+                    row.Points += points;
+
+                    await SaveAsync([trackId], goodsCause, ct);
+
+                    return row;
+                },
+                _logger,
+                ct
+            );
+        }
+        finally
+        {
+            // Refused or failed after the row was changed: nothing of it was saved.
+            if (purchase is not { IsBought: true } && row.Premium)
+            {
+                row.Premium = false;
+                row.Points -= points;
+            }
+        }
+
+        if (!purchase.IsBought)
+            return purchase.Debit.Failure?.CurrencyKind.CurrencyType switch
+            {
+                CurrencyType.Credits => RewardTrackPremiumResult.NotEnoughCredits,
+                CurrencyType.ActivityPoints => RewardTrackPremiumResult.NotEnoughDiamonds,
+                _ => RewardTrackPremiumResult.Failed,
+            };
+
+        // Saved, but the answer was lost on the way: the rows are read again.
+        if (purchase.Goods is null)
+            DeactivateOnIdle();
 
         return RewardTrackPremiumResult.Success;
     }
@@ -728,7 +748,15 @@ internal sealed class PlayerRewardTrackGrain : Grain, IPlayerRewardTrackGrain
         return row;
     }
 
-    private async Task SaveAsync(IEnumerable<string> trackIds, CancellationToken ct)
+    private Task SaveAsync(IEnumerable<string> trackIds, CancellationToken ct) =>
+        SaveAsync(trackIds, null, ct);
+
+    /// <param name="purchase">What paid for the change, closed by the save; null for one nobody paid for.</param>
+    private async Task SaveAsync(
+        IEnumerable<string> trackIds,
+        MovementCause? purchase,
+        CancellationToken ct
+    )
     {
         await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
 
@@ -743,6 +771,9 @@ internal sealed class PlayerRewardTrackGrain : Grain, IPlayerRewardTrackGrain
             else
                 dbCtx.PlayerRewardTracks.Update(row);
         }
+
+        if (purchase is not null)
+            dbCtx.HandOverPaid(purchase);
 
         await dbCtx.SaveChangesAsync(ct);
 

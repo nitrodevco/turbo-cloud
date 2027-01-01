@@ -1,7 +1,11 @@
 using System.Reflection;
 using FluentAssertions;
 using Orleans.Runtime;
+using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Rooms.Grains;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -37,13 +41,71 @@ public sealed class RoomEmptyUnloadTests
         Deactivations(room).Should().Be(1, "36 s after the last user left it unloads, once");
     }
 
+    // A counter a Trigger Periodically of a second raised read 10 as its room's last user left and
+    // 34 as they came back 24 seconds later (official client capture 2026-12-25, testing123).
+    [Fact]
+    public async Task A_periodic_trigger_begins_with_the_first_user_and_goes_on_after_the_last_until_the_room_unloads()
+    {
+        const int PERIODIC = 30;
+        const int TOGGLE = 31;
+        const int LAMP = 32;
+
+        var room = new WiredRoom(8, 8);
+        var flips = 0;
+
+        room.AddBox<WiredTriggerPeriodically>(PERIODIC, 5, 5, "wf_trg_periodically");
+        room.AddBox<WiredActionToggleItemState>(TOGGLE, 5, 5, "wf_act_toggle_state");
+        room.AddFloorItem(LAMP, 6, 6, totalStates: 2);
+        (await room.SaveAsync<UpdateTriggerMessage>(PERIODIC, intParams: [2])).Should().BeTrue();
+        (
+            await room.SaveAsync<UpdateActionMessage>(
+                TOGGLE,
+                intParams: [0],
+                stuffIds: [LAMP],
+                definitionSpecifics: [0],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+
+        await CountAsync(5_000);
+        flips.Should().Be(0, "nobody has been in the room yet");
+
+        var entered = room.Enter(1, 2, 2);
+        await CountAsync(10_000);
+        flips.Should().BeInRange(9, 11);
+
+        room.Harness.State.AvatarsByObjectId.Remove(entered.ObjectId);
+        room.Harness.State.AvatarsByPlayerId.Clear();
+        flips = 0;
+        await CountAsync(24_000);
+        flips.Should().Be(24, "it goes on in the empty room");
+
+        async Task CountAsync(int forMs)
+        {
+            for (var elapsed = 0; elapsed < forMs; elapsed += 500)
+            {
+                var before = room.FloorItem(LAMP).Logic.GetState();
+
+                await TickForAsync(room, 500);
+
+                if (room.FloorItem(LAMP).Logic.GetState() != before)
+                    flips++;
+            }
+        }
+    }
+
     private static int Deactivations(WiredRoom room) =>
         room.Harness.Fakes.Log.Calls.Count(x =>
             x.Interface == typeof(IGrainRuntime)
             && x.Method == nameof(IGrainRuntime.DeactivateOnIdle)
         );
 
-    // The room's own tick, every avatar tick (an empty room is dormant and ticks at that pace).
+    // The room's own tick, every avatar tick, which is the pace of a dormant room.
     private static async Task TickForAsync(WiredRoom room, int forMs)
     {
         var tick = typeof(RoomGrain).GetMethod(

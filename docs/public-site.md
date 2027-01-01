@@ -17,7 +17,8 @@ from the admin panel. People:
 1. **sign in with Discord.** Anyone with a Discord account can sign in.
 2. **choose their name the first time.** The site suggests their Discord name, fitted to Turbo's
    name rules, and checks names as they type. They also pick a gender, and get that gender's
-   default look. This makes their player.
+   default look. This makes their player. With the [new user flow](onboarding.md) on, the client
+   then offers only the starter room, as they have a name already.
 3. **press Play.** The client opens inside the page, from its own subdomain (for example
    `play.example.com`), logged in with a fresh login ticket.
 
@@ -48,7 +49,8 @@ It has two parts:
   (403 `{"message": "...", "redirectUrl": "..."}`, no ticket): the site shows the message and offers
   the address (`docs/plugin-web-routes.md` §3).
 - **Links.** `player_discord_links` ties one Discord account to one player. The player's Discord
-  username is refreshed on each sign-in.
+  username is refreshed on each sign-in. Signing up here makes the link; an admin can make theirs
+  while being set up instead ([The first admin](admin-panel.md#4-the-first-admin)).
 
 A name follows the same rules as the panel's **New player**: 3 to 15 letters, digits and
 `- = ? ! @ : . , _`, not starting with `@`, and nobody else's, whatever the capitals. When their

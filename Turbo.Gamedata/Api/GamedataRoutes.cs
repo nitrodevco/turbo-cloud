@@ -40,9 +40,9 @@ namespace Turbo.Gamedata.Api;
 /// <item><c>/gamedata/hashes</c> lists each file's current hash, in Habbo's shape.</item>
 /// <item><c>/gamedata/photos/&lt;photo id&gt;.png</c> (and <c>_small.png</c>) is a camera photo
 /// (<see cref="ICameraPhotoFiles"/>), which the photo dialog and a photo poster load: the client's
-/// <c>stories.image_url_base</c> is <c>/gamedata/</c> on this host, as the photo's url is
-/// <c>photos/&lt;id&gt;.png</c>. Under <c>/gamedata/</c>, so the reverse proxy that passes the gamedata on
-/// passes it too. A photo never changes (a new one has a new id), so it is cached for good.</item>
+/// <c>stories.image_url_base</c> is the gamedata's address ending in <c>/</c>, as the photo's url is
+/// <c>photos/&lt;id&gt;.png</c>. A photo never changes (a new one has a new id), so it is cached for
+/// good.</item>
 /// <item><c>/gamedata/photodata/&lt;photo id&gt;</c> is a bought photo's extra data
 /// (<see cref="ICameraPhotoFiles.GetExtraDataFile"/>), which a poster's viewer loads: the client's
 /// <c>extra_data_service_url</c> is this address without the id, as Habbo's is its
@@ -51,25 +51,22 @@ namespace Turbo.Gamedata.Api;
 /// for together under <c>extra_data_batches_enabled</c> (<c>ExtraDataManager.handleBatch</c>).</item>
 /// <item><c>/gamedata/starter-rooms/&lt;room id&gt;.png</c> is a starter room's picture
 /// (<see cref="IStarterRoomDirectory"/>), which the room picker shows: the client's
-/// <c>new.user.flow.room.image.url</c> is this address with <c>%type%</c> for the id. Under
-/// <c>/gamedata/</c>, so the reverse proxy that passes the gamedata on passes it too. It can be
+/// <c>new.user.flow.room.image.url</c> is this address with <c>%type%</c> for the id. It can be
 /// taken again, so it is cached for a minute only. <c>/starter-rooms/&lt;room id&gt;.png</c>, where it
 /// was served before, still answers for a client holding the old address.</item>
 /// <item><c>/gamedata/navigator-thumbnail/&lt;room id&gt;.png</c> is a room's thumbnail
 /// (<see cref="IRoomThumbnailFiles"/>), the picture the navigator shows: the client's
 /// <c>navigator.thumbnail.url_base</c> is this address without the room id, as Habbo's is its
-/// <c>.../navigator-thumbnail/hhus/</c>. Under <c>/gamedata/</c>, so the reverse proxy that passes
-/// the gamedata on passes it too. Its owner can take it again at any time, so the browser asks
-/// again each time it shows it (<c>no-cache</c>, answered 304 while it is the same), the 404 of a
-/// room without one included.</item>
+/// <c>.../navigator-thumbnail/hhus/</c>. Its owner can take it again at any time, so the browser
+/// asks again each time it shows it (<c>no-cache</c>, answered 304 while it is the same), the 404 of
+/// a room without one included.</item>
 /// <item><c>/gamedata/plugins/&lt;key&gt;/&lt;path&gt;</c> is a file of a plugin
 /// (<see cref="IClientModuleDirectory"/>, <see cref="PluginFileAddresses"/>): its built client
 /// module, or the file <c>wwwroot/src/&lt;path&gt;</c> of its folder. GET only, and never a hidden
 /// file, a JavaScript file or a file outside <c>wwwroot/src/</c>. Asked for with <c>?v=</c> its own hash's start, as every address the hotel
 /// gives clients is, it is cached for good; otherwise the browser asks again each time
 /// (<c>no-cache</c>, answered 304 while it is the same), so a module's own imports always load the
-/// files beside it. Under <c>/gamedata/</c>, so the reverse proxy that passes the gamedata on
-/// passes it too.</item>
+/// files beside it.</item>
 /// <item><c>/gamedata/plugins/&lt;key&gt;/patches/&lt;hash&gt;</c> is a plugin's window patches, its
 /// <c>wwwroot/template-patches.json</c> (<see cref="PluginPatchesAsync"/>), by the start of its own
 /// hash as <c>templates.patches</c> names it: cached for good while the hash is its own. Its
@@ -77,7 +74,10 @@ namespace Turbo.Gamedata.Api;
 /// plugin's files.</item>
 /// </list>
 /// Anyone may load them, from any site: they are what every player's client downloads. Routes on
-/// the hotel's web host, off unless <see cref="GamedataConfig.Enabled"/>.
+/// the hotel's web host, off unless <see cref="GamedataConfig.Enabled"/>. All are under
+/// <see cref="GamedataFiles.ROUTE"/> there, so a reverse proxy passes them on with one rule; the
+/// address clients see (<see cref="GamedataConfig.PublicUrl"/>) stands for that and may be any, so
+/// nothing answered here names <c>/gamedata</c> to a client that has another.
 /// </summary>
 internal sealed class GamedataRoutes(IServiceProvider services, IOptions<GamedataConfig> config)
     : IWebApiRoutes
@@ -87,27 +87,28 @@ internal sealed class GamedataRoutes(IServiceProvider services, IOptions<Gamedat
     private const string IMMUTABLE = "public, max-age=31536000, immutable";
     private const int HASH_LENGTH = 40;
 
-    /// <summary>Where a camera photo is served, before <c>&lt;photo id&gt;.png</c>.</summary>
-    public const string PHOTO_ROUTE = "/gamedata/photos/";
+    /// <summary>Where a camera photo is served under the gamedata's address, before <c>&lt;photo id&gt;.png</c>.</summary>
+    public const string PHOTO_ROUTE = "/photos/";
 
-    /// <summary>Where a starter room's picture is served, before <c>&lt;room id&gt;.png</c>.</summary>
-    public const string STARTER_ROOM_PICTURE_ROUTE = "/gamedata/starter-rooms/";
-
-    /// <summary>Where a starter room's picture was served before <see cref="STARTER_ROOM_PICTURE_ROUTE"/>.</summary>
-    public const string OLD_STARTER_ROOM_PICTURE_ROUTE = "/starter-rooms/";
+    /// <summary>
+    /// Where a starter room's picture is served under the gamedata's address, before
+    /// <c>&lt;room id&gt;.png</c>. The web host answers the same path without
+    /// <see cref="GamedataFiles.ROUTE"/> too, where it was served before.
+    /// </summary>
+    public const string STARTER_ROOM_PICTURE_ROUTE = "/starter-rooms/";
     private const string STARTER_ROOM_PICTURE_CACHE = "public, max-age=60";
     private const string ROOM_THUMBNAIL_CACHE = "public, no-cache";
     private const string PHOTO_DATA_CACHE = "no-store";
     private const string JSON = "application/json; charset=utf-8";
 
-    /// <summary>Where a photo's extra data is served, before <c>&lt;photo id&gt;</c>.</summary>
-    public const string PHOTO_DATA_ROUTE = "/gamedata/photodata/";
+    /// <summary>Where a photo's extra data is served under the gamedata's address, before <c>&lt;photo id&gt;</c>.</summary>
+    public const string PHOTO_DATA_ROUTE = "/photodata/";
 
     /// <summary>The most ids a batch asks for (<c>ExtraDataManager.BATCH_MAX_QUERY_AMOUNT</c>); more are not answered.</summary>
     public const int PHOTO_DATA_BATCH_MAX = 50;
 
-    /// <summary>Where a room's thumbnail is served, before <c>&lt;room id&gt;.png</c>.</summary>
-    public const string ROOM_THUMBNAIL_ROUTE = "/gamedata/navigator-thumbnail/";
+    /// <summary>Where a room's thumbnail is served under the gamedata's address, before <c>&lt;room id&gt;.png</c>.</summary>
+    public const string ROOM_THUMBNAIL_ROUTE = "/navigator-thumbnail/";
 
     private const string PLUGIN_FILE_CACHE = "public, no-cache";
 
@@ -118,20 +119,22 @@ internal sealed class GamedataRoutes(IServiceProvider services, IOptions<Gamedat
     };
 
     /// <summary>
-    /// Where a client asks, before it connects, which theme its player draws: a <c>POST</c> of
+    /// Where, under the gamedata's address, a client asks before it connects which theme its player
+    /// draws: a <c>POST</c> of
     /// <c>{ "ticket": "...", "theme": "&lt;staff's preview&gt;" }</c>, the ticket it will log in with
     /// (looked at, not used up), answered <c>{ theme, variables, choices, chosen }</c>
     /// (<see cref="IThemeAudiences.SessionAsync"/>; <c>variables</c> null when they are the file's
     /// own). A ticket that is no player's answers the hotel's default. Never cached: it is a player's.
     /// </summary>
-    public const string THEME_ROUTE = "/gamedata/theme";
+    public const string THEME_ROUTE = "/theme";
 
     /// <summary>
     /// Where a client sent <c>turbo.theme.changed</c> reads its new look (<see cref="IThemeLiveReload"/>):
-    /// <c>GET /gamedata/theme/live/&lt;revision&gt;</c>, answered <c>{ theme, variables }</c>. A revision
-    /// names one look, so the answer never changes; one no longer kept is a 404.
+    /// <c>GET theme/live/&lt;revision&gt;</c> under the gamedata's address, answered
+    /// <c>{ theme, variables }</c>. A revision names one look, so the answer never changes; one no
+    /// longer kept is a 404.
     /// </summary>
-    public const string THEME_LIVE_ROUTE = "/gamedata/theme/live/";
+    public const string THEME_LIVE_ROUTE = "/theme/live/";
 
     private static readonly FileExtensionContentTypeProvider CONTENT_TYPES = new();
 
@@ -164,12 +167,9 @@ internal sealed class GamedataRoutes(IServiceProvider services, IOptions<Gamedat
         var tickets = services.GetService<IAuthenticationService>();
         var live = services.GetService<IThemeLiveReload>();
 
-        // Each route names its whole address (the constants above), so the group has no prefix.
-        var files = root.MapGroup(string.Empty)
-            .RequireCors(CORS_POLICY)
-            .AddEndpointFilter(AllowAnyOriginAsync);
+        var files = FilesUnder(root, GamedataFiles.ROUTE);
 
-        files.MapGet("/gamedata/hashes", (HttpContext http, CancellationToken ct) =>
+        files.MapGet("/hashes", (HttpContext http, CancellationToken ct) =>
             HashesAsync(http, gamedata, ct)
         );
         if (photos is not null)
@@ -191,10 +191,11 @@ internal sealed class GamedataRoutes(IServiceProvider services, IOptions<Gamedat
                 STARTER_ROOM_PICTURE_ROUTE + "{roomId:int}.png",
                 (HttpContext http, int roomId) => StarterRoomPicture(http, starterRooms, roomId)
             );
-            files.MapGet(
-                OLD_STARTER_ROOM_PICTURE_ROUTE + "{roomId:int}.png",
-                (HttpContext http, int roomId) => StarterRoomPicture(http, starterRooms, roomId)
-            );
+            FilesUnder(root, string.Empty)
+                .MapGet(
+                    STARTER_ROOM_PICTURE_ROUTE + "{roomId:int}.png",
+                    (HttpContext http, int roomId) => StarterRoomPicture(http, starterRooms, roomId)
+                );
         }
         if (thumbnails is not null)
             files.MapGet(
@@ -222,11 +223,15 @@ internal sealed class GamedataRoutes(IServiceProvider services, IOptions<Gamedat
                 ThemeLook(http, live, revision)
             );
         files.MapGet(
-            "/gamedata/{file}/{version}",
+            "/{file}/{version}",
             (HttpContext http, string file, string version, CancellationToken ct) =>
                 FileAsync(http, gamedata, file, version, ct)
         );
     }
+
+    /// <summary>The routes under <paramref name="prefix"/>, which any site may read.</summary>
+    private static RouteGroupBuilder FilesUnder(IEndpointRouteBuilder root, string prefix) =>
+        root.MapGroup(prefix).RequireCors(CORS_POLICY).AddEndpointFilter(AllowAnyOriginAsync);
 
     /// <summary>A camera photo, as the renderer drew it; 404 when there is none.</summary>
     private static IResult Photo(HttpContext http, ICameraPhotoFiles photos, string name)
@@ -536,7 +541,7 @@ internal sealed class GamedataRoutes(IServiceProvider services, IOptions<Gamedat
                 new
                 {
                     name = GamedataFiles.HashesName(file),
-                    url = $"{root}/gamedata/{file}",
+                    url = $"{root}/{file}",
                     hash = current.File.Hash,
                 }
             );
@@ -549,13 +554,13 @@ internal sealed class GamedataRoutes(IServiceProvider services, IOptions<Gamedat
     }
 
     /// <summary>
-    /// Where clients reach this host: <see cref="GamedataConfig.PublicUrl"/>, or the address the
+    /// Where clients find the files: <see cref="GamedataConfig.PublicUrl"/>, or the address the
     /// request came to (through the reverse proxy, which says so in its forwarded headers).
     /// </summary>
     private string PublicRoot(HttpContext http) =>
         string.IsNullOrWhiteSpace(config.Value.PublicUrl)
-            ? $"{http.Request.Scheme}://{http.Request.Host}"
-            : config.Value.PublicUrl.TrimEnd('/');
+            ? $"{http.Request.Scheme}://{http.Request.Host}{GamedataFiles.ROUTE}"
+            : GamedataFiles.RootOf(config.Value.PublicUrl);
 
     private async Task<IResult> FileAsync(
         HttpContext http,
@@ -575,11 +580,8 @@ internal sealed class GamedataRoutes(IServiceProvider services, IOptions<Gamedat
             http.Response.Headers.CacheControl =
                 $"public, max-age={config.Value.CurrentMaxAgeSeconds}";
 
-            return Results.Redirect(
-                $"/gamedata/{file}/{current.File.Hash}",
-                permanent: false,
-                preserveMethod: true
-            );
+            // Beside /0, whatever address the client asked under: the reverse proxy's may not have /gamedata.
+            return Results.Redirect(current.File.Hash, permanent: false, preserveMethod: true);
         }
 
         if (!IsHex(version, HASH_LENGTH))

@@ -20,7 +20,8 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// Habbo's walk in and out, one <see cref="TeleportStates.STEP_DURATION"/> at a time, in the
 /// states the client draws (<see cref="TeleportStates"/>):
 /// <list type="number">
-/// <item>Used from anywhere, it walks the player to the tile in front of it.</item>
+/// <item>Used from anywhere, it walks the player to the tile in front of it; used by a player
+/// still standing in it, whom it could not let out, it goes straight on to what it does.</item>
 /// <item>It opens (<see cref="TeleportStates.OPEN"/>) and they step in; then it does what it
 /// does (<see cref="OnInsideAsync"/>).</item>
 /// <item>Sending them to another room (<see cref="ForwardAsync"/>), it shuts behind them once
@@ -86,16 +87,29 @@ public abstract class FurnitureTransportLogic(
         if (FreeFor(ctx) is not { } avatar)
             return;
 
-        var map = MapModule;
-        var tileIdx = _ctx.GetTileIdx();
+        // Already in it, let go there because the tile in front was taken when it opened: it
+        // takes them from where they stand, whatever is in front, with no door to walk in by.
+        if (IsInside(avatar))
+        {
+            if (!avatar.IsWalking)
+                await RunStepAsync(
+                    token =>
+                    {
+                        Hold(avatar);
+
+                        return OnInsideAsync(avatar, token);
+                    },
+                    ct
+                );
+
+            return;
+        }
 
         if (!TryGetFrontIdx(out var frontIdx))
             return;
 
+        var map = MapModule;
         var avatarIdx = map.ToIdx(avatar.X, avatar.Y);
-
-        if (avatarIdx == tileIdx)
-            return;
 
         if (avatarIdx == frontIdx && !avatar.IsWalking)
         {
@@ -325,8 +339,8 @@ public abstract class FurnitureTransportLogic(
 
         var (frontX, frontY) = MapModule.GetTileXY(frontIdx);
 
-        // Someone standing in front blocks the way; the player stays inside and may walk off
-        // once they are let go.
+        // Someone standing in front blocks the way; the player stays inside and may walk off, or
+        // use it again from there, once they are let go.
         if (!await AvatarModule.WalkAvatarToAsync(avatar, frontX, frontY, ct))
         {
             await CloseAndReleaseAsync();

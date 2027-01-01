@@ -64,8 +64,8 @@ plugin authors.
   `SetStringDataAsync` / `SetMapDataAsync`, which persist and refresh in one step.
 - The exact data shape each widget needs (dimmer `state,preset,effect,#RRGGBB,brightness` and an
   optional `,true`, toner `[state,h,s,l]`, love lock string array, trophy tab-separated) comes
-  from the Flash client's logic classes; the constants next to each logic record the format, so
-  verify against the client before changing one.
+  from the client's logic classes (habbo-js); the constants next to each logic record the
+  format, so verify against the client before changing one.
 - Delayed item work (a dice landing, a door closing) is scheduled on `RoomTimerSystem`, keyed by
   the item, and cancelled in `OnPickupAsync`. Never `Task.Delay` inside a grain turn.
 - A table of protocol state values the client interprets lives as a static class under
@@ -164,7 +164,8 @@ plugin authors.
   with", and a dice as rolling, which refused every throw. `EndPassingState(passing, settled)`
   does it in both. Furni whose state means nothing outside a live room are `RoomActive` instead.
   Only the passing state goes: a landed dice (1 to 6) and a stopped wheel (1 to 10) still show it
-  when the room loads again, and are reset (closed, unspun) by a pickup and by being placed.
+  when the room loads again. A landed dice keeps its face through a pickup too, and shows it where
+  it is placed next; a wheel is reset (unspun) by both.
 
 ## Furni that gives, rents or plays something
 - **A crafting table's recipes are its definition's `crafting` section, and Habbo's are in the
@@ -193,7 +194,9 @@ plugin authors.
   credit is paid under a reference of the item's own (`FurnitureExchangeLogic.CreditReference`),
   so a repeat pays nothing, and a grant that is refused gives the item back
   (`GiveBackUsedItemAsync`). Paid first, a delete that failed or a crash in between left the
-  item to be used again.
+  item to be used again. A present that holds an item is the exception: the item is taken out
+  first, as deleting the present would drop it back to whoever it was given to. One that gives a
+  membership holds no item and follows the rule.
 - **What a used-up furni gives is found before it goes.** A crackable draws its prize and looks
   every furni of it up before the cracking hit counts (`FurnitureCrackableLogic.TryDraw`). It
   deleted the box first and looked the reward up after, so a box whose prize named a furni the
@@ -255,10 +258,10 @@ plugin authors.
   `BotSkillListUpdate`, whose composers are complete but which nothing known causes.
   `SpecialRoomEffect` is sent by the `:roomeffect` room command.
 - The configuration furni (`FurnitureConfigurationControlLogic`: the Invisible Furni
-  Controller, the Handitem blocker and the `:chooser` disabler) each switch one flag of
-  `ConfigurationItemStates`. The room is told whenever a switched-on one changes, arrives or
-  leaves, and a player walking in only when one is on, because the client starts every room
-  with all four off. Free furni movement has no furni and is sent as off.
+  Controller, the Handitem blocker, the `:chooser` disabler and the Camera Disabler) each switch
+  one flag of `ConfigurationItemStates`. The room is told whenever a switched-on one changes,
+  arrives or leaves, and a player walking in is told on every entry, off or on, as Habbo does.
+  Free furni movement has no furni and is sent as off.
 - **A furni that switches something for the whole room is a `FurnitureRoomSwitchLogic`**: two
   states whatever its definition counts, switched by rights holders. The configuration furni, the
   Wired Disabler and the Pet Movement Disabler build on it; the first two each had their own copy.
@@ -283,7 +286,7 @@ plugin authors.
 ## Teleporters
 - A teleporter (`FurnitureTeleportLogic`, logic `teleport`) is half of a pair. The pair is made
   at purchase — one unit bought is two items, inserted, linked and committed in one transaction
-  (`InventoryFurniModule.GrantTeleportPairsAsync`) — and each half names the other in its
+  (`IFurnitureCustody.CreateTeleportPairsInInventoryAsync`) — and each half names the other in its
   `room_linker` section by **item id only**. Where the other half stands is looked up when it
   is used (`RoomFurniModule.GetRoomIdOfItemAsync`), because either half can be picked up and
   placed anywhere.
@@ -291,7 +294,9 @@ plugin authors.
   the client draws (`TeleportStates`: closed, open, flashing): used from anywhere, it walks the
   player to the tile in front; opens; they step in; it shuts; it flashes; then the other half
   in this room flashes, opens and lets them walk out, or they are forwarded to the other half's
-  room. With no usable other half it opens again and lets them back out. The walk up, in and
+  room. With no usable other half it opens again and lets them back out. With the tile in front
+  taken it cannot let them out: it lets go of them inside, and using it from there sends them on
+  again without the door. The walk up, in and
   out, the hold and the forward are `FurnitureTransportLogic`'s, which the hoppers share; the
   teleporter says only what it does with a player inside (`OnInsideAsync`). Each step runs
   through one guard: a step that throws lets go of the player it held (logged by the room's
@@ -353,7 +358,7 @@ plugin authors.
 ## Hoppers, gates and plates
 - A hopper (`FurnitureHopperLogic`) is stepped into like a teleporter and sends the player to a
   random other room where a hopper of the same definition stands, arriving inside that one.
-  Its kinds differ only in their requirement (`MeetsRequirementAsync`) and the code they refuse
+  Its kinds differ only in their requirement (`MeetsRequirement`) and the code they refuse
   with (`RefusalCode`): the HC Room Hopper (`vip_hopper`, a Habbo Club member,
   `CustomUserNotificationType.VipHopper`) and the Costume Hopper (`hween12_costume_hopper`, a
   player wearing a costume, `IRoomPlayer.WearsCostume`,
@@ -492,20 +497,22 @@ plugin authors.
   is gone when the room unloads. `wf_act_place_furni` makes them from its saved snapshot of
   the picked furni (`WiredFurniSnapshotEntry.DefinitionId`), `wf_act_remove_furni` takes them
   away and touches nothing else.
-- Its id is negative, handed out by the room counting down (`RoomLiveState.NextTemporaryItemId`),
-  and `IRoomItem.IsTemporary` is just that sign. A negative id cannot collide with a row id,
-  the client shows no infostand for one, and every packet handler already refuses ids that are
-  not positive, so a player cannot pick one up, move it or trade it.
+- Its id is the lowest free one in the client's temporary band (`FurniIdBands.TemporaryMin` to
+  `TemporaryMax`, handed out by `RoomFurniModule.NextTemporaryItemId`), and
+  `IRoomItem.IsTemporary` is just that range. The band lies above every row id, and the client
+  reads it to draw the info stand as temporary furni. Whoever may handle furni in the room
+  moves, uses and picks one up as any other (official client capture, WIN63-202610131318);
+  picked up, it is simply gone.
 - Whatever writes items somewhere asks `IsTemporary` first: the dirty-item hook is not set
-  (`RoomObjectModule.AttatchObjectAsync`), removal queues no delete, a pickup is refused and
-  `ReturnItemsToOwnersAsync` lets them go without handing them to an inventory. A new path
-  that persists or returns room items needs the same check.
+  (`RoomObjectModule.AttatchObjectAsync`), a pickup removes it and hands it to no inventory, and
+  `ReturnItemsToOwnersAsync` lets them go the same way. A new path that persists or returns room
+  items needs the same check.
 - They cost nobody anything, so the room caps them (`RoomConfig.TemporaryFurniMax`); a stack on
   a repeater would otherwise fill the room. Reaching the cap or a blocked tile is not an error.
-- The ids start again at -1 each time the room loads, so anything keyed by furni id that
-  outlives the room must let go when one leaves: the wired system drops the stored variable
-  values of a furni that is picked up (`ForgetFurniValues`), or the next furni to get that id
-  would inherit them.
+- A removed one's id is handed to the next, and the ids start again at the band's first each
+  time the room loads, so anything keyed by furni id that outlives the furni must let go when one
+  leaves: the wired system drops the stored variable values of a furni that is picked up
+  (`ForgetFurniValues`), or the next furni to get that id would inherit them.
 - A new item has no logic until it is attached, and a check that type-tests `Logic` before
   then silently answers "not mine": the wired and variable-fx placement caps tested it and so
   refused nothing for as long as they existed. `PlaceFloorItemAsync` calls
@@ -526,7 +533,7 @@ plugin authors.
   `TryGetTileIds` answer by coordinate. It used to throw while its callers checked for `false`,
   and the wired movers guarded it three ways (a pre-check, a `try`, nothing).
 - **"None" and a real id never share a value.** A tile with no top item said `-1`, and temporary
-  furni ids count down from `-1`, so every empty tile named the first temporary furni. Use
+  furni ids counted down from `-1` then, so every empty tile named the first temporary furni. Use
   `RoomMapModule.NO_ITEM` (0) or a nullable.
 - **Footprint maths is `FloorFootprint`** (`Turbo.Primitives/Rooms`): rotation swap, tiles,
   distance, adjacency. Two copies of the adjacency test forgot the east/west swap.
@@ -534,7 +541,7 @@ plugin authors.
 ## Avatar effects
 - A player's effects are `player_effects` rows, one per effect id, owned by `PlayerEffectGrain`
   (`IPlayerEffectGrain`). Write-through. Give effects through `GiveEffectAsync` and ask first with
-  `CheckGiveEffectAsync` when something is charged for them; never write the table from anywhere
+  `CheckGiveEffectsAsync` when something is charged for them; never write the table from anywhere
   else. The full rules, setup and the list of what is not built are in
   [Avatar effects](../avatar-effects.md).
 - A running copy ends at an absolute `expires_at` (UTC, read through `TimeProvider`), never at a
@@ -548,6 +555,30 @@ plugin authors.
   against the caps are made in a wide type, since a client names a purchase's quantity.
 - The client reads `secondsLeftIfActive` of exactly `-1` as "not running" and zero is never sent
   for a running copy; `duration` is a divisor and is never zero.
+- **A furni that puts an effect on is one of six logics, by its class in Habbo's furni data**, and
+  the effect is the first of its definition's custom params (`AvatarEffectFurni`): `effect_area`
+  (on while stood on), `effect_area_directional` (the same, and it turns who steps onto it the way
+  it faces, `TurnsAvatarTo`), `effect_tile` (kept after), `effect_trap`, `effect_provider` (used from
+  beside it) and `effect_box`. What the custom params say wins over the class: the clown car is a
+  tile in the data, but it gives a time to hold as the traps do, and a capture showed it works as
+  one. A new one is a line in `StockFurnitureLogics`.
+- **An avatar keeps one effect under the one it wears.** What put the worn one on is
+  `IRoomAvatar.EffectSource`. Only a `Kept` one (the player's own, an effect tile's, a game team's)
+  is remembered in `KeptEffectId`; a trap, a freeze and a teleport put that one back when they end
+  (`PutKeptEffectBackAsync`), never what they found on the avatar. Each used to remember what it
+  found, so a teleport out of a trap or a freeze in a pool could bring back an effect that was over.
+  An area does not put it back: who steps off a cross trainer wears nothing (2026-12-24).
+- **A trap holds with `HeldUntilMs`, not with the freeze.** `SetFrozen` is wired's and the Freeze
+  game's: a thaw frees nobody from a trap, a trap thaws nobody, and `@is_frozen` does not count it.
+  Hold and effect end on the avatar's own clock (`EffectEndsAtMs`), since picking the trap up frees
+  nobody early. A wired teleport's landing ends the hold and leaves the effect.
+- **An effect tile and an effect area are pressure plates** (`FurniturePressurePlateLogic`): at 1
+  while stood on whatever states their data lists, usage 0. An area answers as the step begins, to
+  users and bots; a tile gives its effect one cycle after a walk ends on it, so not to who walks
+  across, and a pet presses it without getting the effect. A trap catches users only. Water keeps
+  its state, which is its shore (`ShowsPressed`).
+- **A step from one tile of a furni to another of its tiles is `OnStepAcrossAsync`**, neither a walk
+  off nor a walk on: a trap catches again on it, wired's Walks On stays quiet.
 - A catalog effect product keeps its effect id in the product's extra parameter
   (`EffectProducts`); the snapshot puts it where the client reads a sprite id. A purchase is
   validated before the buyer is charged.
@@ -625,7 +656,7 @@ plugin authors.
   The Users packet is the only carrier of a name, so the room sees the pet leave and arrive
   (`ShowUnderNameAsync`, shared with the staff edit).
 - Wire shapes (pet figure struct, `PetInfo` field order, bot skill ids, chatter string) come
-  from the Flash client and are recorded on the enums and helpers under
+  from the client (habbo-js) and are recorded on the enums and helpers under
   `Turbo.Primitives/Pets` and `Turbo.Primitives/Bots`; verify against the client before changing.
 
 ## Room runtime

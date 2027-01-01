@@ -162,7 +162,7 @@ internal static class ExternalVariablesFile
 
     /// <summary>The theme route on the gamedata host, under the public address when there is one.</summary>
     public static string ThemeSessionAddress(Addresses addresses) =>
-        Text($"{addresses.Root}{Api.GamedataRoutes.THEME_ROUTE}");
+        Text(addresses.At(Api.GamedataRoutes.THEME_ROUTE));
 
     public static bool IsLinkable(string file) => LINKABLE.Contains(file, StringComparer.Ordinal);
 
@@ -308,12 +308,12 @@ internal static class ExternalVariablesFile
         : value;
 
     /// <summary>
-    /// A file's address that never changes, <c>/gamedata/&lt;file&gt;/0</c> (it redirects to the
-    /// current build), under the public address when there is one: what a variable that stops
-    /// following the file keeps.
+    /// A file's address that never changes, <c>&lt;file&gt;/0</c> (it redirects to the current
+    /// build), under the public address when there is one: what a variable that stops following the
+    /// file keeps.
     /// </summary>
     public static string StableAddress(string publicUrl, string file) =>
-        Text($"{Root(publicUrl)}/gamedata/{file}/0");
+        Text($"{GamedataFiles.RootOf(publicUrl)}/{file}/0");
 
     /// <summary>
     /// A value as it is kept: JSON, written compactly. Throws <see cref="ArgumentException"/>
@@ -436,10 +436,8 @@ internal static class ExternalVariablesFile
             hashes.Add((file, current.File.Hash));
         }
 
-        return new Addresses(Root(publicUrl), hashes);
+        return new Addresses(GamedataFiles.RootOf(publicUrl), hashes);
     }
-
-    private static string Root(string publicUrl) => publicUrl.Trim().TrimEnd('/');
 
     private static string Text(string text) => JsonValue.Create(text).ToJsonString(TEXT);
 
@@ -451,8 +449,8 @@ internal static class ExternalVariablesFile
     public sealed record Inputs(Addresses Addresses, int SettingsVersion);
 
     /// <summary>
-    /// The files' addresses by hash under <see cref="Root"/>; two are equal when they give the same
-    /// addresses.
+    /// The files' addresses by hash under <see cref="Root"/>, the hotel's public address for them;
+    /// two are equal when they give the same addresses.
     /// </summary>
     public sealed record Addresses(string? Root, IReadOnlyList<(string File, string Hash)> Hashes)
     {
@@ -462,8 +460,11 @@ internal static class ExternalVariablesFile
         public string? Of(string file) =>
             Root is null ? null
             : Hashes.FirstOrDefault(x => x.File == file) is { File: not null } at
-                ? Text($"{Root}/gamedata/{file}/{at.Hash}")
+                ? Text($"{Root}/{file}/{at.Hash}")
             : null;
+
+        /// <summary>The address of one of the gamedata host's routes, with a public address or without.</summary>
+        public string At(string route) => $"{Root ?? GamedataFiles.ROUTE}{route}";
 
         public bool Equals(Addresses? other) =>
             other is not null && Root == other.Root && Hashes.SequenceEqual(other.Hashes);

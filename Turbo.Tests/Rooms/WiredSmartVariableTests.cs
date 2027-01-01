@@ -236,7 +236,7 @@ public sealed class WiredSmartVariableTests
     }
 
     [Fact]
-    public void Chest_is_open_and_is_donatable_are_its_owners_everyone_settings()
+    public void Chest_is_open_is_its_state_and_is_donatable_its_owners_setting()
     {
         var chest = AddChest(35, coins: false);
         var isOpen = new FurnitureChestIsOpenVariable(_room.Harness.Room);
@@ -245,6 +245,10 @@ public sealed class WiredSmartVariableTests
 
         map.Data[WiredChestData.EVERYONE_CAN_OPEN] = WiredChestData.TRUE;
         map.Data[WiredChestData.EVERYONE_CAN_DONATE] = WiredChestData.FALSE;
+
+        isOpen.TryGetValue(Key(isOpen, 35), out _).Should().BeFalse();
+
+        chest.StuffData.SetState("1");
 
         // Yes/no variables with no value (hhus, WIN63-202610121709): held while the answer is yes.
         isOpen.TryGetValue(Key(isOpen, 35), out _).Should().BeTrue();

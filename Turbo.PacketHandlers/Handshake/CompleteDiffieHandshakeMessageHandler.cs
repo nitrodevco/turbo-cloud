@@ -37,6 +37,14 @@ public class CompleteDiffieHandshakeMessageHandler(
             return;
         }
 
+        if (!_diffieService.HasKey)
+        {
+            await ctx.CloseSessionAsync("Diffie handshake completed on a hotel without a key pair")
+                .ConfigureAwait(false);
+
+            return;
+        }
+
         var sharedKey = _diffieService.GetSharedKey(message.SharedKey);
 
         await ctx.SendComposerAsync(

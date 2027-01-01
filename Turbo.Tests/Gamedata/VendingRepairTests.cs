@@ -39,7 +39,7 @@ public sealed partial class GamedataImportTests
         wall.ProductType = ProductType.Wall;
         _db.Insert(wall);
 
-        var preview = await _furniture.PreviewVendingRepairAsync(0, Ct);
+        var preview = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
 
         preview
             .Items.Select(x => x.Id)
@@ -56,6 +56,21 @@ public sealed partial class GamedataImportTests
     }
 
     [Fact]
+    public async Task vending_preview_of_picked_furniture_lists_those_that_need_it_alone()
+    {
+        InstallVendingPack();
+        AddVending(100, "ads_711");
+        AddVending(101, "ads_calip_cola");
+        AddVending(102, "ads_cheetos", extraData: "{\"vending\":{\"handItems\":[9999]}}");
+
+        var preview = await _furniture.PreviewVendingRepairAsync([101, 102], 0, Ct);
+
+        preview.Items.Select(x => x.Id).Should().Equal(101);
+        preview.Total.Should().Be(1);
+        (await _furniture.PreviewVendingRepairAsync([], 0, Ct)).Total.Should().Be(0);
+    }
+
+    [Fact]
     public async Task vending_preview_clamps_pages_and_returns_the_last_page()
     {
         var variants = Enumerable.Range(1, 61).Select(x => $"ads_711*{x}").ToArray();
@@ -66,8 +81,8 @@ public sealed partial class GamedataImportTests
         foreach (var (name, index) in variants.Select((x, i) => (x, i)))
             AddVending(200 + index, name);
 
-        var first = await _furniture.PreviewVendingRepairAsync(0, Ct);
-        var requestedLast = await _furniture.PreviewVendingRepairAsync(900, Ct);
+        var first = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
+        var requestedLast = await _furniture.PreviewVendingRepairAsync(null, 900, Ct);
 
         first.Total.Should().Be(61);
         first.Page.Should().Be(0);
@@ -85,7 +100,7 @@ public sealed partial class GamedataImportTests
         _fakes.RegisterLogics(LOGICS.Append("fridge").ToArray());
         AddVending(150, "fridge");
 
-        var preview = await _furniture.PreviewVendingRepairAsync(0, Ct);
+        var preview = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
 
         var item = preview.Items.Single(x => x.Id == 150);
         item.After.Should().BeNull();
@@ -99,7 +114,7 @@ public sealed partial class GamedataImportTests
             "{\"extension\":{\"large\":9007199254740993},\"vending\":{\"animates\":false}}";
         InstallVendingPack();
         AddVending(151, "ads_711", extraData: extraData);
-        var preview = await _furniture.PreviewVendingRepairAsync(0, Ct);
+        var preview = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
         var item = preview.Items.Single(x => x.Id == 151);
 
         item.Animates.Should().BeFalse();
@@ -125,7 +140,7 @@ public sealed partial class GamedataImportTests
             usage: FurnitureUsageType.Everybody
         );
         AddVending(121, "ads_calip_cola", extraData: "{}", usage: FurnitureUsageType.Controller);
-        var preview = await _furniture.PreviewVendingRepairAsync(0, Ct);
+        var preview = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
 
         var changes = await _furniture.RepairVendingAsync(
             [Select(preview, 120), Select(preview, 121, useDefault: true)],
@@ -165,7 +180,7 @@ public sealed partial class GamedataImportTests
         InstallVendingPack();
         AddVending(130, "ads_711");
         AddVending(131, "ads_calip_cola");
-        var preview = await _furniture.PreviewVendingRepairAsync(0, Ct);
+        var preview = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
         var selection = Select(preview, 130);
         await _furniture.UpdateDefinitionAsync(
             130,
@@ -178,7 +193,7 @@ public sealed partial class GamedataImportTests
         var stale = () => _furniture.RepairVendingAsync([selection], STAFF, Ct);
         await stale.Should().ThrowAsync<VendingRepairConflictException>();
 
-        var fresh = await _furniture.PreviewVendingRepairAsync(0, Ct);
+        var fresh = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
         var deleted = Select(fresh, 131);
         await using (var ctx = await _db.CreateDbContextAsync(Ct))
         {
@@ -197,7 +212,7 @@ public sealed partial class GamedataImportTests
     {
         InstallVendingPack();
         AddVending(140, "ads_711");
-        var preview = await _furniture.PreviewVendingRepairAsync(0, Ct);
+        var preview = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
         var selection = Select(preview, 140);
         _db.BeforeNextTransaction = async () =>
         {
@@ -211,7 +226,7 @@ public sealed partial class GamedataImportTests
         await race.Should().ThrowAsync<VendingRepairConflictException>();
         (await DefinitionsAsync()).Single().Logic.Should().Be("default_floor");
 
-        var current = await _furniture.PreviewVendingRepairAsync(0, Ct);
+        var current = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
         var accepted = Select(current, 140);
         var result = await _furniture.RepairVendingAsync([accepted], STAFF, Ct);
         var count = await ChangeSetCountAsync();

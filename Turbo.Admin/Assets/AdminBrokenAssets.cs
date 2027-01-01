@@ -61,6 +61,7 @@ public sealed class AdminBrokenAssets(
         AssetBundleKind.Badge,
         AssetBundleKind.CatalogImage,
         AssetBundleKind.Sound,
+        AssetBundleKind.LibraryImage,
     ];
 
     public async Task<BrokenAssetsResponse> ListAsync(
@@ -193,7 +194,7 @@ public sealed class AdminBrokenAssets(
 
     /// <summary>
     /// Keeps an uploaded GIF or PNG as the picture of the badge <paramref name="code"/>
-    /// (<c>images/badges/&lt;code&gt;.gif</c>, the file the client asks for), recorded so a publish
+    /// (<c>c_images/album1584/&lt;code&gt;.gif</c>, the file the client asks for), recorded so a publish
     /// sends it: the one picture the panel had no upload for. Throws <see cref="ArgumentException"/>,
     /// with why, for a code or file it can't take.
     /// </summary>
@@ -522,6 +523,8 @@ public sealed class AdminBrokenAssets(
 
     private static string[] FixesOf(AssetBundleKind? kind) =>
         kind is not { } known ? []
+        // Its own upload is the media library's, which has a folder to put it in.
+        : known == AssetBundleKind.LibraryImage ? [TAKE_FROM_HABBO]
         : FromHabbo.Contains(known) ? [TAKE_FROM_HABBO, UPLOAD]
         : [UPLOAD];
 
@@ -566,6 +569,13 @@ public sealed class AdminBrokenAssets(
     /// <summary>The kind and name of the bundle kept at <paramref name="path"/>, when it is one's place.</summary>
     private (AssetBundleKind? Kind, string? Name) BundleOf(string path)
     {
+        if (path.StartsWith(ImageLibraryPaths.ROOT, StringComparison.Ordinal))
+        {
+            var (owner, picture) = ImageLibraryPaths.OwnerOf(path[ImageLibraryPaths.ROOT.Length..]);
+
+            return store.IsValidName(owner, picture) ? (owner, picture) : (null, null);
+        }
+
         var slash = path.LastIndexOf('/');
         var file = path[(slash + 1)..];
         var dot = file.LastIndexOf('.');
@@ -574,7 +584,7 @@ public sealed class AdminBrokenAssets(
         {
             foreach (var name in dot > 0 ? new[] { file, file[..dot] } : [file])
             {
-                if (store.IsValidName(name) && store.PathOf(kind, name) == path)
+                if (store.IsValidName(kind, name) && store.PathOf(kind, name) == path)
                     return (kind, name);
             }
         }

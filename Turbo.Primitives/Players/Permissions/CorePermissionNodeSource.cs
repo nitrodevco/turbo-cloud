@@ -314,7 +314,7 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(
             PermissionNodes.Command.RELOAD,
-            "Use :reload to re-read the catalog, texts, furniture and the like from the database."
+            "Use :refresh to re-read the catalog, texts, furniture and the like from the database."
         ),
         new(
             PermissionNodes.Command.ACHIEVEMENTS,
@@ -367,6 +367,10 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             PermissionNodes.Chat.FLOOD_BYPASS,
             "Chat and run commands without the room's flood limit."
         ),
+        new(
+            PermissionNodes.Chat.WHISPER_VIEW_ANY,
+            "See everyone's whispers in the room one is in, and lines wired shows to only some."
+        ),
         new(PermissionNodes.Role.AMBASSADOR, "Be an ambassador."),
         new(PermissionNodes.Permissions.MANAGE, "Edit groups and other players' permissions."),
         new(
@@ -393,7 +397,7 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(
             PermissionNodes.Admin.ROOMS_IMPORT,
-            "Install a plugin that brings rooms in the admin panel: each is built for the hotel's owner or the player named, with all its furni, bots and pets."
+            "Import rooms in the admin panel, from a file or with a plugin that brings them, for any player, with all their furni, bots and pets."
         ),
         new(
             PermissionNodes.Admin.ROOMS_EXPORT,
@@ -412,8 +416,12 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             "Change the catalog in the admin panel and publish it to players."
         ),
         new(
+            PermissionNodes.Admin.CATALOG_IMPORT,
+            "Import Habbo's catalogues from a capture in the admin panel."
+        ),
+        new(
             PermissionNodes.Admin.REWARD_TRACKS_MANAGE,
-            "Manage the reward tracks in the admin panel: tracks, tasks, prizes, premium and dates."
+            "Manage the reward tracks in the admin panel: tracks, tasks, prizes, premium and dates, and import Habbo's from a capture."
         ),
         new(
             PermissionNodes.Admin.CAMPAIGNS_MANAGE,
@@ -472,6 +480,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         new(
             PermissionNodes.Admin.PLUGINS_UNINSTALL,
             "Uninstall a plugin from the admin panel, and delete its tables, settings and grants if asked. Deleted data can't be brought back.",
+            ExplicitOnly: true
+        ),
+        new(
+            PermissionNodes.Admin.CLIENT_REPOSITORY,
+            "Set the git repository and branch the server builds the client from in the admin panel. Building it runs that repository's code on the server.",
             ExplicitOnly: true
         ),
         new(

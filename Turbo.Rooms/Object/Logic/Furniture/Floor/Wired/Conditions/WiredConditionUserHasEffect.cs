@@ -28,15 +28,18 @@ public class WiredConditionUserHasEffect(
 {
     public override int WiredCode => (int)WiredConditionType.USER_HAS_EFFECT;
 
-    public override List<IWiredParamRule> GetIntParamRules() =>
-        [WiredRules.NonNegative(), new WiredBoolParamRule(false)];
+    protected override WiredQuantifierType QuantifierType => WiredQuantifierType.Users;
+
+    public override List<IWiredParamRule> GetIntParamRules() => UserEffectRules;
+
+    protected override int GetRequiredIntParamCount() => 0;
 
     public override List<WiredFurniSourceType[]> GetAllowedFurniSources() => [WiredSources.Furni];
 
     public override List<WiredPlayerSourceType[]> GetAllowedPlayerSources() => [WiredSources.Users];
 
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
-        [WiredUserEffects.Context(WiredConfig, _roomGrain._definitionProvider)];
+        [WiredUserEffects.Context(WiredConfig)];
 
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,

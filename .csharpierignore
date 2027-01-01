@@ -1,3 +1,5 @@
 bin/
 obj/
 **/Migrations/*.Designer.cs
+# Other sessions' worktrees: each checks its own files.
+.claude/

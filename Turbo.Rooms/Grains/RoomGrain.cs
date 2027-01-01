@@ -144,6 +144,10 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     public readonly RoomTimerSystem TimerSystem;
     public readonly RoomWordQuizSystem WordQuizSystem;
     public readonly RoomWaterAreaSystem WaterAreaSystem;
+    public readonly RoomWiredSharedVariableSystem WiredSharedVariableSystem;
+    public readonly RoomWiredVariableAccessSystem WiredVariableAccessSystem;
+    public readonly RoomWiredMonitorSystem WiredMonitorSystem;
+    public readonly RoomWiredVisualizationSystem WiredVisualizationSystem;
     public readonly RoomWiredChestSystem WiredChestSystem;
     public readonly RoomWiredTransactionSystem WiredTransactionSystem;
     public readonly RoomWiredUiSystem WiredUiSystem;
@@ -296,6 +300,10 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         TimerSystem = new(this);
         WordQuizSystem = new(this);
         WaterAreaSystem = new(this);
+        WiredSharedVariableSystem = new(this);
+        WiredVariableAccessSystem = new(this);
+        WiredMonitorSystem = new(this);
+        WiredVisualizationSystem = new(this);
         WiredChestSystem = new(this);
         WiredTransactionSystem = new(this);
         WiredUiSystem = new(this);
@@ -558,11 +566,11 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         );
 
     /// <summary>
-    /// A room nobody is in, where no pet or bot is still on its way anywhere, has nothing to
-    /// show: it stays loaded until the directory unloads it, and for that while it skips the
-    /// pets, bots, avatars, rollers, variable fx and wired's periodic triggers and ticks at the
-    /// avatar pace. Wired events, scheduled wired actions, item timers and persistence still
-    /// run, because they change what is saved. A player walking in wakes it
+    /// A room nobody is in, where no pet or bot is still on its way anywhere and no wired timer
+    /// counts (<see cref="RoomWiredSystem.RunsTimers"/>), has nothing to show: it stays loaded
+    /// until it unloads itself, and for that while it skips the pets, bots, avatars, rollers and
+    /// variable fx and ticks at the avatar pace. Wired events, scheduled wired actions, item
+    /// timers and persistence still run, because they change what is saved. A player walking in wakes it
     /// (<see cref="WakeTick"/>), and a held room (a plugin drawing it elsewhere, a player
     /// watching it) is never dormant.
     /// </summary>
@@ -570,6 +578,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         _state.AvatarsByPlayerId.Count == 0
         && !PetModule.AnyWalking()
         && !BotModule.AnyWalking()
+        && !WiredSystem.RunsTimers
         && !IsHeld(NowMs());
 
     private void RearmTickTimer()
@@ -633,6 +642,19 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
             _logger.LogError(
                 ex,
                 "Failed to remove room {RoomId} from the directory on deactivation",
+                _state.RoomId
+            );
+        }
+
+        try
+        {
+            await WiredChestSystem.FinishNoticesAsync(ct);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Failed to finish the wired chest notices of room {RoomId} on deactivation",
                 _state.RoomId
             );
         }
@@ -1057,7 +1079,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     {
         try
         {
-            WiredSystem.LoadRoomLogs(
+            WiredMonitorSystem.LoadRoomLogs(
                 await _grainFactory
                     .GetRoomPersistenceGrain(_state.RoomId)
                     .LoadWiredLogsAsync(_wiredConfig.MaxRoomLogEntries, ct)

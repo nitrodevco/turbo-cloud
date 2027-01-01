@@ -68,7 +68,7 @@ In the admin panel, a definition on the `crafting` logic has a recipe editor und
 ### Habbo's recipes
 
 Habbo publishes its recipes nowhere, and they are not in the furni data. The ones of the
-`habbo-furniture` pack ([Content packs](packs.md#the-starter-pack)) are those Habbolytics lists
+`habbo-furniture` pack ([Content packs](packs.md#turbos-packs)) are those Habbolytics lists
 for the .com hotel (<https://habbolytics.com/en/discover/crafting>, read 2026-12-17): 767 recipes
 on 53 tables, from the 2015 Habbocalypse Crafting Altar to the 2026 Survivalist Crafting Table.
 Every product and ingredient in them is a furni of the furni data.

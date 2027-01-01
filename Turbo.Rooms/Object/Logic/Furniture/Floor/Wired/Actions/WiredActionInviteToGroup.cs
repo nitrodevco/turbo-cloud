@@ -29,6 +29,11 @@ public class WiredActionInviteToGroup(IStuffDataFactory stuffDataFactory, IRoomF
 
         foreach (var player in GetPlayers(ctx.GetSelection(this)))
         {
+            // A member is passed over and not counted: thirteen in a minute raised no limit
+            // (official client capture 2026-12-23).
+            if (player.GuildMemberships.Contains(GroupId))
+                continue;
+
             if (!WiredSystem.TryTakeGroupInvitation(player.PlayerId))
                 continue;
 

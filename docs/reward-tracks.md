@@ -24,8 +24,9 @@ The tracks are kept in `reward_tracks` (id, theme, on/off, start and end dates, 
 boost, instant points, credit and diamond costs), `reward_track_tasks` (id, action type, parameter,
 premium, order), `reward_track_task_levels` (count, points, premium) and `reward_track_prizes`
 (id, points, product type, reward type id, extra params, amount, premium, furni definition, name,
-order). A new hotel has none. Habbo's two, as its client was sent them at login on 2026-10-18
-(build WIN63-202610151745), are the `habbo-reward-tracks` pack
+order). A new hotel gets Habbo's two with its other starting rows (`setup --data reward-tracks`,
+[A new hotel's rows](database.md#a-new-hotels-rows)), as its client was sent them at login on
+2026-10-18 (build WIN63-202610151745), and the `habbo-reward-tracks` pack holds the same two
 ([Tracks in a pack](#tracks-in-a-pack)): Introduction (blue, 30 tasks, 61 levels, 49 prizes,
 premium 100 credits / 100 diamonds, boost 1.2) and Habboween 2026 (red, 17 tasks, 31 levels, 60
 prizes from 100 to 1650 points, premium 75 / 75, boost 1.2). A track listed under the
@@ -56,7 +57,7 @@ The order is `sort_order`, set with `POST /api/admin/reward-tracks/order` (the p
 ## Panel API
 
 Every route needs `admin.rewardtracks.manage` (`/api/admin/me` says whether the player holds it, as `canManageRewardTracks`). Every change is written to the command log as
-`rewardtracks <save|delete|order|reload> <track ids>` from `panel`, and sends the tracks again
+`rewardtracks <save|delete|import|order|reload> <track ids>` from `panel`, and sends the tracks again
 to the players online. A track a plugin's content saved or removed is logged from `plugin`, with
 `for <plugin key>` after the ids, under the staff member who installed it.
 
@@ -66,6 +67,8 @@ to the players online. A track a plugin's content saved or removed is logged fro
 | `GET /api/admin/reward-tracks/{id}` | `{ track, warnings, furni }`: the whole track (below), what this hotel cannot do of it, and the furni each furni prize gives here (`prizeId`, `definitionId`, `name`) |
 | `PUT /api/admin/reward-tracks/{id}` | saves the track in the body (added, or replaced whole) and answers as `GET` does; 400 with the reason when it is invalid |
 | `DELETE /api/admin/reward-tracks/{id}` | removes it (204, or 404) |
+| `POST /api/admin/reward-tracks/import/preview` | the plan of an import, nothing changed |
+| `POST /api/admin/reward-tracks/import` | makes it: every added or changed track saved in one transaction |
 | `POST /api/admin/reward-tracks/order` | `{ trackIds }`: the tracks in this order, any not named after them in the order they had; answers `{ tracks }` as the list; 400 for an id no track has or named twice |
 | `POST /api/admin/reward-tracks/reload` | reads the tables again (after an edit by hand) |
 
@@ -201,5 +204,8 @@ counted.
   selected users' counts, points and claimed prizes go (a bought premium stays, inference) and
   the tracks are sent again with `reload` set, which rebuilds the client's window and shows
   "Reward Track updated" if it is open (AS3 `RewardTrackController.onRewardTracks`).
+
+Only staff may save either box (`room.control.any`), as with Give Reward: the two together give a
+track's prizes again and again. A copied room has them unset.
 
 Habbo's furnidata has no furni for either box yet, so their class names are Turbo's.

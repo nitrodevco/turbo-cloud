@@ -105,7 +105,7 @@ public sealed partial class RoomWiredSystem
             return true;
 
         if (execution.Stop())
-            RecordError(WiredErrorKind.ExecutionCap, execution.Now);
+            WiredMonitorSystem.RecordError(WiredErrorKind.ExecutionCap, execution.Now);
 
         return false;
     }
@@ -154,7 +154,7 @@ public sealed partial class RoomWiredSystem
         IsHeavy = threshold > 0 && _busyMsInWindow > threshold;
 
         if (IsHeavy && !wasHeavy)
-            RecordError(WiredErrorKind.MarkedAsHeavy, now);
+            WiredMonitorSystem.RecordError(WiredErrorKind.MarkedAsHeavy, now);
 
         _busyMsInWindow = 0;
         _heavyWindowStartMs = now;
@@ -177,7 +177,7 @@ public sealed partial class RoomWiredSystem
         _pendingStackExecutions.Clear();
         _stackSchedule.Clear();
 
-        RecordError(WiredErrorKind.Killed, execution.Now);
+        WiredMonitorSystem.RecordError(WiredErrorKind.Killed, execution.Now);
 
         Logger.LogWarning(
             "Wired in room {RoomId} is halted for {Ms} ms: one execution ran past {Limit} ms",

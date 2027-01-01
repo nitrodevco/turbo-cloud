@@ -169,6 +169,15 @@ public sealed class GiftPacketTests
         wrapping.RibbonTypes.Should().HaveCount(11);
     }
 
+    // The client's colour grid has one row of ten: a present named twice put a swatch out of it.
+    [Fact]
+    public void TheDefaultWrapping_NamesEachPresentOnce() =>
+        new GiftWrappingConfig()
+            .WrapperNames.Should()
+            .HaveCount(10)
+            .And.OnlyHaveUniqueItems()
+            .And.StartWith(["present_wrap*1", "present_wrap*10", "present_wrap*2"]);
+
     private static Task<List<Turbo.Primitives.Packets.ClientPacket>> SendGiftAsync(
         PacketHarness harness
     ) =>

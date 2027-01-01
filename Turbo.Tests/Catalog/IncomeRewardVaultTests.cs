@@ -1,17 +1,25 @@
+using System.Collections.Immutable;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Orleans;
+using Turbo.Catalog;
 using Turbo.Catalog.Configuration;
 using Turbo.Catalog.Vault;
+using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
+using Turbo.Primitives.Catalog.Marketplace;
 using Turbo.Primitives.Messages.Outgoing.Vault;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Grains;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Vault;
 using Turbo.Primitives.Vault.Enums;
+using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -60,7 +68,7 @@ public sealed class IncomeRewardVaultTests : IDisposable
             return Task.FromResult(WalletCreditResult.Applied);
         };
         _vault = new IncomeRewardService(
-            [],
+            new IncomeRewardSourceRegistry(),
             _db,
             _fakes.Create<IGrainFactory>(),
             _timers,
@@ -83,6 +91,38 @@ public sealed class IncomeRewardVaultTests : IDisposable
                 (x.RewardCategory, x.RewardType, x.Amount)
             ),
         ];
+
+    /// <summary>
+    /// The marketplace's sales reach the vault the way a plugin's earnings do, by the scan of
+    /// their assembly the hotel makes as it starts, and are listed once.
+    /// </summary>
+    [Fact]
+    public async Task The_marketplaces_sales_are_listed_once_in_the_server_as_it_starts()
+    {
+        _fakes.Handlers[nameof(IMarketplaceService.GetUnredeemedRevenueAsync)] = _ =>
+            Task.FromResult<ImmutableArray<int>>([97]);
+        var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
+        new CatalogModule().ConfigureServices(builder.Services, builder);
+        builder.Services.AddLogging();
+        builder.Services.AddSingleton<IDbContextFactory<TurboDbContext>>(_db);
+        builder.Services.AddSingleton(_fakes.Create<IGrainFactory>());
+        builder.Services.AddSingleton(_fakes.Create<IMarketplaceService>());
+        await using var hotel = builder.Services.BuildServiceProvider();
+
+        // As the hotel starts: every module's assembly is scanned (PluginBootstrapper).
+        using var scanned = await new AssemblyProcessor(
+            hotel.GetServices<IAssemblyFeatureProcessor>()
+        ).ProcessAsync(typeof(CatalogModule).Assembly, hotel, Ct);
+
+        var rewards = await hotel
+            .GetRequiredService<IIncomeRewardService>()
+            .GetRewardsAsync(PLAYER, Ct);
+
+        Assert.Equal(
+            [(VaultRewardCategoryType.Marketplace, VaultRewardType.Credits, 97)],
+            rewards.Select(x => (x.RewardCategory, x.RewardType, x.Amount))
+        );
+    }
 
     [Fact]
     public async Task Deposits_wait_per_category_and_a_claim_pays_its_category_into_the_purse()
@@ -204,6 +244,31 @@ public sealed class IncomeRewardVaultTests : IDisposable
         Assert.All(await db.PlayerIncomeRewards.ToListAsync(Ct), x => Assert.NotNull(x.ClaimedAt));
     }
 
+    // Official client capture 2026-12-25 (qlab-ctx69 and ctx70): the credits wired gives, and those
+    // a full chest passes on, wait in the earnings with no "new earnings" notice of their own.
+    [Fact]
+    public async Task A_quiet_deposit_waits_for_a_claim_and_tells_nobody()
+    {
+        for (var tries = 0; tries < 2; tries++)
+            Assert.True(
+                await _vault.DepositQuietlyAsync(
+                    PLAYER,
+                    VaultRewardCategoryType.WiredChest,
+                    VaultRewardType.Credits,
+                    2,
+                    "wiredchest:1",
+                    Ct
+                )
+            );
+
+        Assert.Equal(0, _timers.Fire());
+        Assert.Empty(Sent());
+        Assert.Equal(
+            [(VaultRewardCategoryType.WiredChest, VaultRewardType.Credits, 2)],
+            await WaitingAsync()
+        );
+    }
+
     [Fact]
     public async Task A_burst_of_earnings_is_followed_by_one_status_nobody_asked_for()
     {
@@ -252,50 +317,5 @@ public sealed class IncomeRewardVaultTests : IDisposable
         }
 
         throw new TimeoutException($"status {nth} never sent");
-    }
-
-    /// <summary>A clock whose timers fire only when the test says so.</summary>
-    private sealed class HeldTimers : TimeProvider
-    {
-        private readonly List<(TimerCallback Callback, object? State)> _held = [];
-
-        public override ITimer CreateTimer(
-            TimerCallback callback,
-            object? state,
-            TimeSpan dueTime,
-            TimeSpan period
-        )
-        {
-            lock (_held)
-                _held.Add((callback, state));
-
-            return new Held();
-        }
-
-        /// <summary>Fires every timer made so far; how many there were.</summary>
-        public int Fire()
-        {
-            List<(TimerCallback Callback, object? State)> due;
-
-            lock (_held)
-            {
-                due = [.. _held];
-                _held.Clear();
-            }
-
-            foreach (var (callback, state) in due)
-                callback(state);
-
-            return due.Count;
-        }
-
-        private sealed class Held : ITimer
-        {
-            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
-
-            public void Dispose() { }
-
-            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-        }
     }
 }

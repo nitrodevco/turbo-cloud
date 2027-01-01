@@ -7,6 +7,7 @@ using Turbo.Database.Entities.Navigator;
 using Turbo.Database.Entities.Room;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Navigator.Enums;
 using Turbo.Primitives.Pets.Providers;
@@ -75,6 +76,9 @@ internal sealed class RoomCopyWorld : IDisposable
 
     public IRoomModelProvider Models { get; }
 
+    /// <summary>The image library the pictures of a copy go to; a fake without one.</summary>
+    public IImageLibraryCopies? Library { get; set; }
+
     /// <summary>Whether the owner may have another room.</summary>
     public bool CanCreate { get; set; } = true;
 
@@ -132,6 +136,7 @@ internal sealed class RoomCopyWorld : IDisposable
             TestCustody.Over(World.Db, recorder),
             recorder,
             new PassThroughWordFilter(),
+            Library ?? World.Fakes.Create<IImageLibraryCopies>(),
             World.Db,
             World.Fakes.Create<IGrainFactory>(),
             Options.Create(new RoomConfig()),

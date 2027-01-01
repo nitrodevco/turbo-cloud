@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Systems;
@@ -13,8 +14,8 @@ namespace Turbo.Tests.Rooms;
 /// <summary>
 /// The wired monitor's error list is always the same errors, in Habbo's order and with its
 /// ids and categories; an unused one has a count of 0 and -1 for its latest occurrence (official
-/// client capture of WiredErrorLogs, WIN63-202610121624; 9 to 12 are build 140's, their names
-/// inferred). The info popup reads
+/// client capture of WiredErrorLogs, WIN63-202610121624; 9 to 12
+/// WIN63-202612211259). The info popup reads
 /// <c>wiredmenu.error_info.&lt;id&gt;</c> (AS3 WiredErrorInfoView), so the ids must be Habbo's. A
 /// "write to logs" line belongs to the room's log, not to this list.
 /// </summary>
@@ -26,11 +27,12 @@ public sealed class WiredMonitorErrorListTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredMonitorSystem Monitor => _room.Harness.Module<RoomWiredMonitorSystem>();
 
     [Fact]
     public void A_quiet_room_lists_every_error_unused()
     {
-        var errors = Wired.GetErrorLogs(_now);
+        var errors = Monitor.GetErrorLogs(_now);
 
         errors
             .Select(x => (x.ErrorId, x.ErrorName, x.Category))
@@ -46,9 +48,9 @@ public sealed class WiredMonitorErrorListTests
                 (7, "TRANSACTION_FAILURE", "ERROR"),
                 (8, "PLACEMENT_FAILURE", "ERROR"),
                 (8, "VARIABLE_FX_LIMIT", "ERROR"),
-                (9, "GROUP_INVITATION_LIMIT", "ERROR"),
-                (10, "CAMERA_NOT_CONTROLLED", "ERROR"),
-                (11, "CINEMATIC_SPEECH_LIMIT", "ERROR"),
+                (9, "GROUP_INVITATION_LIMIT", "WARNING"),
+                (10, "CAMERA_NOT_CONTROLLED", "WARNING"),
+                (11, "CINEMATIC_SPEECH_LIMIT", "WARNING"),
                 (12, "TRAX_PACK_NOT_IN_ROOM", "ERROR")
             );
         errors.Should().OnlyContain(x => x.ThrowCount == 0 && x.MsSinceLastOccurrence == -1);
@@ -82,7 +84,7 @@ public sealed class WiredMonitorErrorListTests
         await CallAsync();
         _now += 3_000;
 
-        var errors = Wired.GetErrorLogs(_now);
+        var errors = Monitor.GetErrorLogs(_now);
 
         errors.Should().HaveCount(WiredErrors.All.Length);
         errors[0].ErrorName.Should().Be("EXECUTION_CAP");
@@ -92,14 +94,51 @@ public sealed class WiredMonitorErrorListTests
         errors[0].MsSinceLastOccurrence.Should().Be(4_000, "the counted one is the first");
         errors.Where((_, i) => i != 0).Should().OnlyContain(x => x.ThrowCount == 0);
 
-        Wired.ClearErrorLogs();
+        Monitor.ClearErrorLogs();
 
-        Wired
+        Monitor
             .GetErrorLogs(_now)
             .Should()
             .HaveCount(WiredErrors.All.Length)
             .And.OnlyContain(x => x.ThrowCount == 0 && x.MsSinceLastOccurrence == -1);
     }
+
+    // Habbo's room log had "Wired error: TRANSACTION_FAILURE. (usage=0, users=1)" as an error and
+    // "Wired warning: CAMERA_NOT_CONTROLLED. (usage=0, users=1)" as a warning, both under
+    // "System", as often as the monitor counted them (official client capture 2026-12-25, 17 of
+    // 17). Ours wrote no line.
+    [Theory]
+    [InlineData(
+        WiredErrorKind.TransactionFailure,
+        WiredLogLevelType.Error,
+        "Wired error: TRANSACTION_FAILURE. (usage=0, users=1)"
+    )]
+    [InlineData(
+        WiredErrorKind.CameraNotControlled,
+        WiredLogLevelType.Warning,
+        "Wired warning: CAMERA_NOT_CONTROLLED. (usage=0, users=1)"
+    )]
+    public void A_counted_error_writes_a_system_line_in_the_room_log(
+        WiredErrorKind kind,
+        WiredLogLevelType level,
+        string message
+    )
+    {
+        _room.Enter(1, 1, 1);
+
+        Monitor.RecordError(kind, _now);
+        Monitor.RecordError(kind, _now + 19_999);
+        Lines().Should().Equal((message, (int)level, RoomWiredMonitorSystem.LOG_SOURCE_SYSTEM));
+
+        Monitor.RecordError(kind, _now + 20_000);
+        Lines().Should().HaveCount(2);
+        Monitor.GetErrorLogs(_now + 20_000)[(int)kind].ThrowCount.Should().Be(2);
+    }
+
+    private IEnumerable<(string, int, int)> Lines() =>
+        Monitor
+            .GetRoomLogPage(1, 20, -1, -1, string.Empty)
+            .Entries.Select(x => (x.Message, x.Level, x.Source));
 
     private async Task CallAsync()
     {

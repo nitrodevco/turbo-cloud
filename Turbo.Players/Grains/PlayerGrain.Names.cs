@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Extensions;
 using Turbo.Logging;
+using Turbo.Primitives.Movements;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
@@ -18,7 +19,11 @@ namespace Turbo.Players.Grains;
 
 internal sealed partial class PlayerGrain
 {
-    public async Task<PaidNameChangeResultType> ChangeNameAsync(string name, CancellationToken ct)
+    public async Task<PaidNameChangeResultType> ChangeNameAsync(
+        string name,
+        MovementCause cause,
+        CancellationToken ct
+    )
     {
         var rules = _playerConfig.NameChange;
 
@@ -85,6 +90,7 @@ internal sealed partial class PlayerGrain
                     // Tracked rather than ExecuteUpdate: setting Name sets the name key.
                     player.Name = name;
                     player.NameChangedAt = now;
+                    db.HandOverPaid(cause);
 
                     return UnitOfWork.Commit(PaidNameChangeResultType.Success);
                 },

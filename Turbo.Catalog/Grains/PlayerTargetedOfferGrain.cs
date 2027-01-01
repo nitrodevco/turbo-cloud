@@ -113,44 +113,71 @@ internal sealed class PlayerTargetedOfferGrain : Grain, IPlayerTargetedOfferGrai
         }
 
         var costs = Costs(offer, quantity);
-        var wallet = _grainFactory.GetPlayerWalletGrain(_state.PlayerId);
         var cause = MovementCause.New(
             MovementCauses.CATALOG_TARGETED_OFFER,
             _state.PlayerId.Value,
             offer.Id
         );
 
-        if (costs.Count > 0 && !(await wallet.TryDebitAsync(costs, cause, ct)).Succeeded)
-            return false;
-
-        try
-        {
-            await _grainFactory
-                .GetInventoryGrain(_state.PlayerId)
-                .GrantCatalogOfferAsync(
+        var parts = OfferDelivery.PartsOf(catalogOffer, quantity);
+        var purchase = await _grainFactory.BuyAsync(
+            _state.PlayerId,
+            costs,
+            parts,
+            cause,
+            goodsCause =>
+                _grainFactory.HandOverOfferAsync(
+                    _state.PlayerId,
                     catalogOffer,
+                    parts,
                     string.Empty,
                     quantity,
-                    cause.StartingAt(costs.Count),
+                    goodsCause,
+                    _logger,
                     ct
-                );
-        }
-        catch
-        {
-            await _grainFactory.RefundAsync(
-                _state.PlayerId,
-                costs,
-                cause,
-                _logger,
-                $"targeted offer {offer.Id}"
-            );
+                ),
+            _logger,
+            ct
+        );
 
-            throw;
-        }
+        if (!purchase.IsBought)
+            return false;
 
-        await SaveAsync(offerId, row => row.Purchased += quantity, ct);
+        await CountPurchaseAsync(offer, quantity);
 
         return true;
+    }
+
+    /// <summary>
+    /// Counts a purchase towards the offer's limit. The offer is the player's by now, so a count
+    /// that could not be saved is logged and held until the grain goes.
+    /// </summary>
+    private async Task CountPurchaseAsync(TargetedOfferDefinition offer, int quantity)
+    {
+        try
+        {
+            await SaveAsync(
+                offer.Id,
+                row => row.Purchased += quantity,
+                // Not the caller's token: what was bought counts, whoever has left.
+                CancellationToken.None
+            );
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Player {PlayerId} bought {Quantity} of targeted offer {OfferId}, which could not be counted",
+                _state.PlayerId,
+                quantity,
+                offer.Id
+            );
+
+            var row = _state.Rows.GetValueOrDefault(offer.Id) ?? NewRow(offer.Id);
+
+            row.Purchased += quantity;
+            _state.Rows[offer.Id] = row;
+        }
     }
 
     private TargetedOfferSnapshot Snapshot(TargetedOfferDefinition offer) =>
@@ -232,14 +259,7 @@ internal sealed class PlayerTargetedOfferGrain : Grain, IPlayerTargetedOfferGrai
 
         if (row is null)
         {
-            row = new PlayerTargetedOfferEntity
-            {
-                PlayerEntityId = _state.PlayerId.Value,
-                OfferId = offerId,
-                TrackingState = TargetedOfferTrackingStates.NEW,
-                Purchased = 0,
-                PlayerEntity = null!,
-            };
+            row = NewRow(offerId);
             dbCtx.PlayerTargetedOffers.Add(row);
         }
 
@@ -249,6 +269,16 @@ internal sealed class PlayerTargetedOfferGrain : Grain, IPlayerTargetedOfferGrai
 
         _state.Rows[offerId] = row;
     }
+
+    private PlayerTargetedOfferEntity NewRow(int offerId) =>
+        new()
+        {
+            PlayerEntityId = _state.PlayerId.Value,
+            OfferId = offerId,
+            TrackingState = TargetedOfferTrackingStates.NEW,
+            Purchased = 0,
+            PlayerEntity = null!,
+        };
 
     private Task SendAsync(IComposer composer, CancellationToken ct) =>
         _grainFactory.SendComposerToPlayerAsync(_state.PlayerId, composer, ct);

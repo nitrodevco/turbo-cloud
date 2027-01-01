@@ -45,14 +45,15 @@ public sealed class WiredChestBotBoxFieldsTests
                     int[]
                 )[]
                 {
-                    // Earnings category dropdown 11 games, 13 agency (chests/_-31f.as:46).
+                    // Earnings category dropdown 11 games, 13 agency (chests/_-31f.as:46); another is
+                    // taken and stored as games (the test below).
                     (
                         "action.45",
                         typeof(WiredActionGiveCurrencyFromChest),
                         "wf_act_give_currency",
                         11,
                         [11, 13],
-                        [0, 12]
+                        []
                     ),
                     // Iteration radio 0 random, 1 first in first out, 2 last in first out (chests/_-I15.as:52).
                     (
@@ -434,6 +435,19 @@ public sealed class WiredChestBotBoxFieldsTests
 
         (await SaveAsync(box, [], text)).IsSaved.Should().BeTrue();
         box.GetSnapshot().StringParam.Should().Be(text);
+    }
+
+    /// <summary>
+    /// Habbo stored an earnings category Give Currency does not offer, 5, as 11 (official client
+    /// capture 2026-12-25, qlab-ctx67). Ours refused the save.
+    /// </summary>
+    [Fact]
+    public async Task A_give_currency_box_stores_a_category_it_does_not_offer_as_games()
+    {
+        var box = AddBox(typeof(WiredActionGiveCurrencyFromChest), "wf_act_give_currency");
+
+        (await SaveAsync(box, [0, 1, 0, -20, 1, 5], "")).IsSaved.Should().BeTrue();
+        box.GetSnapshot().IntParams.Should().Equal(0, 1, 0, -20, 1, 11);
     }
 
     /// <summary>

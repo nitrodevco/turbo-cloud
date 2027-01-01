@@ -13,10 +13,15 @@
 ## Introduction
 
 A live hotel is the same server you run locally, published as a release and run by a supervisor
-that starts it again when it stops. The repository ships scripts for one way of doing that, on a
-[Ploi](https://ploi.io)-managed Ubuntu server, and every guide on this site assumes those scripts
-where it talks about production. Nothing in Turbo depends on Ploi: any host that can run .NET 11
-and restart a process will do.
+that starts it again when it stops. The repository ships scripts for two ways of doing that:
+
+- **A Linux server of your own**: one command asks what the hotel should be, installs everything on an empty
+  Ubuntu or Debian server, web server and database included, and deploys what is new by itself. [Your Own Linux Server](linux-server.md)
+  is its guide.
+- **A server managed by [Ploi](https://ploi.io)**, below. Where another guide on this site talks about
+  production and nginx, it assumes this one.
+
+Nothing in Turbo depends on either: any host that can run .NET 11 and restart a process will do.
 
 ## What a Hotel Runs
 
@@ -36,20 +41,23 @@ and restart a process will do.
 1. Install the .NET 11 SDK as the `ploi` user and create a database.
 2. Create the site for the domain the client connects to, and install this repository on it.
 3. Paste `scripts/ploi/turbo.env.example` into the site's **Environment** tab and fill in the
-   database. Generate your own `TURBO_CRYPTO_*` keys: the ones in `appsettings.json` are public.
+   database.
 4. Make the deploy script `git pull` and `bash scripts/ploi/deploy.sh`.
-5. Add a daemon running `bash /home/ploi/<site>/scripts/ploi/start.sh` as `ploi`.
-6. Put the WebSocket behind nginx with a certificate (`nginx-websocket.conf`), so the client
+5. After the first deploy, set the new hotel up, once: run
+   `bash /home/ploi/<site>/scripts/ploi/setup.sh`. It fills in what a hotel starts with
+   ([A new hotel's rows](database.md#a-new-hotels-rows)) and prints the link you make your account on.
+6. Add a daemon running `bash /home/ploi/<site>/scripts/ploi/start.sh` as `ploi`.
+7. Put the WebSocket behind nginx with a certificate (`nginx-websocket.conf`), so the client
    connects to `wss://`.
 
 Each deploy publishes a new release into `.deploy/releases/`, migrates the database, points
-`.deploy/current` at it and restarts the daemon. Plugins, asset bundles and camera pictures live in
-`.deploy/shared/` and are kept across releases.
+`.deploy/current` at it and restarts the daemon. Plugins, asset bundles, camera pictures and
+the [client's releases](client-releases.md) live in `.deploy/shared/` and are kept across releases.
 
 ### Settings in the Environment
 
 `lib.sh` maps the `.env` file's short names onto Turbo's settings (`TURBO_DB_MIGRATE`,
-`TURBO_OWNER_DISCORD_ID`, `TURBO_ADMIN_ENABLED`, ...). Any other setting can be set with the
+`TURBO_WEBAPI_URL`, `TURBO_ADMIN_ENABLED`, ...). Any other setting can be set with the
 prefixed form the server reads, `TURBO__` and the full path with `__` for each `:`:
 
 ```shell
@@ -80,7 +88,8 @@ kill -TERM "$(cat turbo.pid)"
 ```
 
 This does not undo migrations: only roll back to a release whose code works with the current
-schema.
+schema. A release from before 2026-12-24 is not one once a newer one has run
+([why](../scripts/ploi/README.md#rollback)); going back that far takes the database backup too.
 
 ## Restarts
 
@@ -105,10 +114,8 @@ Hot reload on file changes is a Development feature; a live hotel reloads a plug
 
 ## Checklist
 
-- Your own `TURBO_CRYPTO_*` keys.
-- The owner named by Discord id (`TURBO_OWNER_DISCORD_ID`), or registration closed until you have
-  signed up.
-- The WebSocket served as `wss://` behind nginx.
+- An owner, made with the link `scripts/ploi/setup.sh` prints ([The first admin](admin-panel.md#4-the-first-admin)).
+- The WebSocket served as `wss://` behind your web server.
 - If the sites are behind Cloudflare, nginx told the visitors' real addresses:
   [Behind Cloudflare](cloudflare.md).
 - A database backup before every deploy that migrates.

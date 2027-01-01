@@ -47,6 +47,8 @@ public sealed class WiredVariableManagementTests
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private RoomWiredSystem Wired => _room.Harness.Module<RoomWiredSystem>();
+    private RoomWiredVariableAccessSystem VariableAccess =>
+        _room.Harness.Module<RoomWiredVariableAccessSystem>();
 
     private static ActionContext Owner => ActionContext.CreateForSystem(1);
 
@@ -141,11 +143,11 @@ public sealed class WiredVariableManagementTests
         page.Owners[0].Value.CreatedAtMs.Should().BeGreaterThan(0);
         page.Owners[0].Value.CreatedAtText.Should().MatchRegex(@"^\d\d-\d\d-\d{4} \d\d:\d\d:\d\d$");
 
-        var lowest = await Wired.GetVariableOwnersPageAsync(coins, 1, 50, 1, -1, Ct);
+        var lowest = await VariableAccess.GetVariableOwnersPageAsync(coins, 1, 50, 1, -1, Ct);
 
         lowest!.Owners.Select(x => x.EntityId).Should().Equal(ALICE, BOB);
 
-        var pets = await Wired.GetVariableOwnersPageAsync(
+        var pets = await VariableAccess.GetVariableOwnersPageAsync(
             coins,
             1,
             50,
@@ -202,9 +204,11 @@ public sealed class WiredVariableManagementTests
             "visit"
         );
 
-        (await Wired.GetVariableOwnersPageAsync(visit, 1, 50, 0, -1, Ct)).Should().BeNull();
+        (await VariableAccess.GetVariableOwnersPageAsync(visit, 1, 50, 0, -1, Ct))
+            .Should()
+            .BeNull();
         (
-            await Wired.ApplyVariableManagementChangeAsync(
+            await VariableAccess.ApplyVariableManagementChangeAsync(
                 USER,
                 ALICE,
                 visit,
@@ -256,7 +260,7 @@ public sealed class WiredVariableManagementTests
         packet.End.Should().BeTrue();
 
         // Somebody who holds nothing permanent here and is not here is nobody to the window.
-        (await Wired.GetEntityPermanentVariablesAsync(USER, 999, Ct)).Should().BeNull();
+        (await VariableAccess.GetEntityPermanentVariablesAsync(USER, 999, Ct)).Should().BeNull();
     }
 
     [Fact]
@@ -406,7 +410,7 @@ public sealed class WiredVariableManagementTests
     }
 
     private Task<bool> GiveAsync(WiredVariableId variable, int playerId, int value) =>
-        Wired.ApplyVariableManagementChangeAsync(
+        VariableAccess.ApplyVariableManagementChangeAsync(
             USER,
             playerId,
             variable,
@@ -432,9 +436,9 @@ public sealed class WiredVariableManagementTests
 
     private async Task<List<(string, int)>> Values(int playerId) =>
         [
-            .. (await Wired.GetEntityPermanentVariablesAsync(USER, playerId, Ct))!.Variables.Select(
-                x => (x.VariableId, x.Value)
-            ),
+            .. (
+                await VariableAccess.GetEntityPermanentVariablesAsync(USER, playerId, Ct)
+            )!.Variables.Select(x => (x.VariableId, x.Value)),
         ];
 
     private void Leave(int roomIndex)

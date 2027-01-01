@@ -65,8 +65,6 @@ public sealed class WiredRoom
                 : Fakes.NotHandled;
         // The room's own wired variables (user count, furni count...) are not what these tests are about.
         Harness.Fakes.Handlers["BuildVariablesForRoom"] = _ => Array.Empty<IWiredVariable>();
-        // No furni definitions by name: the hotel sells no effect box.
-        Harness.Fakes.Handlers["FindNames"] = _ => Array.Empty<string>();
     }
 
     public LiveRoomHarness Harness { get; }

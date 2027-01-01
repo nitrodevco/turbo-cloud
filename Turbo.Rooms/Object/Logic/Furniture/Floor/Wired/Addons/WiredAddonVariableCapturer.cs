@@ -48,7 +48,7 @@ public class WiredAddonVariableCapturer(
     public override List<IWiredParamRule> GetIntParamRules() => [new WiredBoolParamRule(false)];
 
     /// <summary>
-    /// The name is refused as Habbo refuses one (<see cref="WiredNameRules.PlaceholderError"/>),
+    /// The name is refused as Habbo refuses one (<see cref="WiredNameRules.PlaceholderNameError"/>),
     /// and so is a variable another capturer of the stack already writes, whatever either is
     /// named: Habbo answers <c>wiredfurni.error.link.destination_conflict</c> ("Each capturer must
     /// be unique in this wired stack") for a second capturer on the same context variable, named
@@ -61,7 +61,7 @@ public class WiredAddonVariableCapturer(
         CancellationToken ct
     )
     {
-        if (WiredNameRules.PlaceholderError(update.StringParam, showsAll: false) is { } error)
+        if (WiredNameRules.PlaceholderNameError(update.StringParam) is { } error)
             throw new WiredSaveRefusedException(error);
 
         if (

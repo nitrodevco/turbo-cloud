@@ -77,6 +77,15 @@ internal sealed class AssetBundleNumbers
             _ => [],
         };
 
+    /// <summary>Every bundle's numbers as text, the same while none of them changed.</summary>
+    public string Text =>
+        string.Join(
+            '\n',
+            new[] { _effects, _petTypes }.Select(x =>
+                string.Join(',', x.Select(y => $"{y.Key}={string.Join('+', y)}"))
+            )
+        );
+
     /// <summary>Every number the bundles of the kind have between them.</summary>
     public HashSet<int> OfAll(AssetBundleKind kind, IEnumerable<string> names) =>
         [.. names.SelectMany(x => Of(kind, x))];

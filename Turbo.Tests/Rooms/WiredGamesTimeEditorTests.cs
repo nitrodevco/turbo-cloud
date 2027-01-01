@@ -496,6 +496,72 @@ public sealed class WiredGamesTimeEditorTests
         box.GetTargetHalfSeconds().Should().Be(((99 * 60) + 59) * 2 + 1);
     }
 
+    /// <summary>Each save of a counter box (the trigger takes the first three ints) and what was held.</summary>
+    public static TheoryData<Type, string, int[], int[]> CounterTimesOutOfRange
+    {
+        get
+        {
+            var data = new TheoryData<Type, string, int[], int[]>();
+            (int[] Saved, int[] Held)[] times =
+            [
+                ([0, 100, 0, 1], [0, 99, 0, 1]),
+                ([0, 500, 0, 1], [0, 99, 0, 1]),
+                ([0, -1, 0, 1], [0, 0, 0, 1]),
+                ([60, 10, 0, 1], [59, 10, 0, 1]),
+                ([-1, 11, 0, 1], [0, 11, 0, 1]),
+                ([7, 11, 2, 1], [7, 11, 1, 1]),
+                ([7, 11, -1, 1], [7, 11, 0, 1]),
+            ];
+            (int[] Saved, int[] Held)[] kinds =
+            [
+                ([7, 11, 0, 9], [7, 11, 0, 0]),
+                ([7, 11, 0, -1], [7, 11, 0, 0]),
+            ];
+
+            foreach (var (saved, held) in times)
+                data.Add(
+                    typeof(WiredTriggerCounterReachesTime),
+                    "wf_trg_clock_counter",
+                    saved[..3],
+                    held[..3]
+                );
+
+            foreach (var (saved, held) in times.Concat(kinds))
+            {
+                data.Add(typeof(WiredActionAdjustClock), "wf_act_adjust_clock", saved, held);
+                data.Add(
+                    typeof(WiredConditionCounterTimeMatch),
+                    "wf_cnd_counter_time_matches",
+                    saved,
+                    held
+                );
+            }
+
+            return data;
+        }
+    }
+
+    /// <summary>
+    /// The three counter boxes pull a time out of range in, each part on its own, and store a type
+    /// or comparison they do not know as the first; none refuses the save (official client capture
+    /// 2026-12-24, read back with Open after every save). The trigger and the effect refused all
+    /// of these.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CounterTimesOutOfRange))]
+    public async Task A_counter_box_pulls_in_what_is_out_of_range(
+        Type logic,
+        string name,
+        int[] saved,
+        int[] held
+    )
+    {
+        var box = Add(logic, name);
+
+        (await SaveAsync(box, saved)).Should().BeTrue(name);
+        box.GetSnapshot().IntParams.Should().Equal(held, name);
+    }
+
     /// <summary>
     /// The time zones Habbo offers the time and date conditions (<c>wired.timezones</c> in the
     /// official external variables, 2026-10-12): each one is read in that zone, not in the room's
@@ -540,24 +606,66 @@ public sealed class WiredGamesTimeEditorTests
         );
 
     /// <summary>
-    /// The legacy names in Habbo's list resolve to the zone they link to, also on hosts whose
-    /// tzdata has no legacy links (CI's Ubuntu image). condition.28.E18 / condition.29.E17.
+    /// Every old name of the tz database reads as the zone it links to, winter and summer, whether
+    /// the host has the old name or not (CI's Ubuntu image and a hotel on Ubuntu 24.04 have not).
+    /// condition.28.E18 / condition.29.E17.
+    /// </summary>
+    [Fact]
+    public void An_old_timezone_name_reads_as_the_zone_it_links_to_condition_28_E18()
+    {
+        var unknown = new List<string>();
+
+        foreach (var (old, target) in WiredTimeZones.LegacyLinks)
+        {
+            if (!TimeZoneInfo.TryFindSystemTimeZoneById(target, out var zone))
+            {
+                unknown.Add(target);
+                continue;
+            }
+
+            foreach (var month in new[] { 1, 7 })
+            {
+                var at = new DateTimeOffset(2026, month, 15, 12, 0, 0, TimeSpan.Zero);
+
+                WiredTimeZones
+                    .Find(old)
+                    .GetUtcOffset(at)
+                    .Should()
+                    .Be(zone.GetUtcOffset(at), $"{old} is {target}");
+            }
+        }
+
+        // The one zone Windows has not.
+        unknown.Should().BeSubsetOf(["Asia/Urumqi"]);
+    }
+
+    /// <summary>
+    /// What a host without the old names is asked: the name, then the zone it links to. Only the
+    /// twenty in Habbo's list were known, so a box lost any other on such a host.
     /// </summary>
     [Theory]
     [InlineData("US/Central", "America/Chicago")]
     [InlineData("Canada/Newfoundland", "America/St_Johns")]
     [InlineData("US/Samoa", "Pacific/Pago_Pago")]
-    public void A_legacy_timezone_name_reads_as_the_zone_it_links_to_condition_28_E18(
-        string legacy,
-        string target
-    )
+    [InlineData("Asia/Calcutta", "Asia/Kolkata")]
+    [InlineData("America/Argentina/ComodRivadavia", "America/Argentina/Catamarca")]
+    [InlineData("EST5EDT", "America/New_York")]
+    public void A_host_without_the_old_timezone_names_finds_their_zones(string old, string target)
     {
-        var now = DateTimeOffset.UtcNow;
+        var asked = new List<string>();
 
-        TimeZoneInfo
-            .ConvertTime(now, WiredTimeZones.Find(legacy))
-            .Offset.Should()
-            .Be(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(target)).Offset);
+        WiredTimeZones
+            .Resolve(old, id =>
+            {
+                asked.Add(id);
+
+                return id == target ? TimeZoneInfo.Utc : null;
+            })
+            .Should()
+            .BeSameAs(TimeZoneInfo.Utc);
+        asked.Should().Equal(old, target);
+
+        WiredTimeZones.Resolve("Mars/Olympus", _ => null).Should().BeNull();
     }
 
     [Theory]
@@ -578,6 +686,38 @@ public sealed class WiredGamesTimeEditorTests
             .Should()
             .BeTrue();
         condition.Evaluate(Context()).Should().BeFalse($"{timezone} does not read {other}h");
+    }
+
+    /// <summary>
+    /// qlab-ctx29 c10 to c12 (official client capture 2026-12-21): Time Matches saved with
+    /// "Mars/Olympus" opened with no timezone, with "Europe/Helsinki", which Habbo's list does not
+    /// offer, kept it, and Date Matches with "Mars/Olympus" opened with none. "EET" is an old name
+    /// Windows and Ubuntu 26.04 have not, so it is known through the zone it links to.
+    /// </summary>
+    [Theory]
+    [InlineData("wf_cnd_match_time", "Mars/Olympus", "")]
+    [InlineData("wf_cnd_match_time", "Europe/Helsinki", "Europe/Helsinki")]
+    [InlineData("wf_cnd_match_time", "EET", "EET")]
+    [InlineData("wf_cnd_match_date", "Mars/Olympus", "")]
+    [InlineData("wf_cnd_match_date", "EET", "EET")]
+    public async Task A_timezone_the_server_does_not_know_is_stored_as_none(
+        string name,
+        string sent,
+        string stored
+    )
+    {
+        var condition =
+            name == "wf_cnd_match_time"
+                ? (FurnitureWiredLogic)_room.AddBox<WiredConditionTimeMatches>(BOX, 0, 0, name)
+                : _room.AddBox<WiredConditionDateMatches>(BOX, 0, 0, name);
+        int[] ints =
+            name == "wf_cnd_match_time"
+                ? [0, 0, 0, 0, 0, 0, 0, 0, 0]
+                : [0, 0, 127, 1, 1, 4095, 0, 0];
+
+        (await SaveAsync(condition, ints, sent)).Should().BeTrue();
+
+        condition.GetSnapshot().StringParam.Should().Be(stored);
     }
 
     /// <summary>

@@ -63,6 +63,16 @@ public class WiredVariablePointer(IStuffDataFactory stuffDataFactory, IRoomFloor
     public override List<WiredVariableContextSnapshot> GetWiredContextSnapshots() =>
         AllVariablesContext();
 
+    /// <summary>
+    /// The accessor must be a context variable: Habbo refused a Pointer built on a furni variable
+    /// and kept what the box held (official client capture 2026-12-21, qlab-ctx29 v4).
+    /// </summary>
+    protected override void RefusePickedVariable(WiredVariableSnapshot picked)
+    {
+        if (picked.TargetType != WiredVariableTargetType.Context)
+            throw new WiredSaveRefusedException(WiredSaveErrors.VARIABLE_MISSING);
+    }
+
     public override bool TryGetValue(in WiredVariableKey key, out WiredVariableValue value)
     {
         value = WiredVariableValue.Default;

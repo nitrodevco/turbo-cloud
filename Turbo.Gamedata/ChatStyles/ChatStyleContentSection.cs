@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Assets.Conversion;
 using Turbo.Database.Entities.Players;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins.Content;
@@ -69,7 +70,7 @@ internal sealed class ChatStyleContentSection(ChatStyleService styles)
             Notification = item.Notification ?? false,
             RegPoints = item.RegPoints is null
                 ? null
-                : InOrder(ChatStyleService.NormalizeRegPoints(item.RegPoints.ToJsonString())),
+                : InOrder(ChatStyleLibrary.NormalizeRegPoints(item.RegPoints.ToJsonString())),
             Bitmaps = null,
         };
     }
@@ -82,7 +83,7 @@ internal sealed class ChatStyleContentSection(ChatStyleService styles)
     {
         var bitmaps = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        foreach (var file in ChatStyleService.BITMAPS)
+        foreach (var file in ChatStyleLibrary.BITMAPS)
             if (await BitmapAsync(folder, item.AssetId!, file, ct).ConfigureAwait(false) is { } png)
                 bitmaps[file] = ChatStyleService.PixelsOf(ChatStyleService.DecodeBitmap(file, png));
 
@@ -260,7 +261,7 @@ internal sealed class ChatStyleContentSection(ChatStyleService styles)
     private static IEnumerable<PlayerChatStyleBitmapEntity> BitmapsOf(
         PlayerChatStyleEntity style
     ) =>
-        ChatStyleService
+        ChatStyleLibrary
             .BITMAPS.Select(file => (style.Bitmaps ?? []).FirstOrDefault(x => x.File == file))
             .OfType<PlayerChatStyleBitmapEntity>();
 
@@ -287,7 +288,7 @@ internal sealed class ChatStyleContentSection(ChatStyleService styles)
     {
         var files = new Dictionary<string, byte[]?>(StringComparer.Ordinal);
 
-        foreach (var file in ChatStyleService.BITMAPS)
+        foreach (var file in ChatStyleLibrary.BITMAPS)
             files[file] =
                 item.Bitmaps?.ContainsKey(file) != true
                     ? null

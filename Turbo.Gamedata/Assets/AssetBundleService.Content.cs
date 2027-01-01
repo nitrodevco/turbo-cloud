@@ -8,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Assets;
 using Turbo.Assets.Nitro;
 using Turbo.Database.Entities.Assets;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Plugins.Content;
 

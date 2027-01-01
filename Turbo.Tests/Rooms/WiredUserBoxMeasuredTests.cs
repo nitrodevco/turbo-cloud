@@ -63,15 +63,21 @@ public sealed class WiredUserBoxMeasuredTests
         condition.Evaluate(TriggeredBy(PLAYER)).Should().Be(holds);
     }
 
-    /// <summary>condition.37 user_direction_mask: 255 holds whichever way the user faces, 0 never does.</summary>
+    /// <summary>
+    /// condition.37 user_direction_mask: 255 holds whichever way the user faces, 0 never does.
+    /// qlab-ctx29 r2 (official client capture 2026-12-21): 256 and 511 were stored as 255 and held.
+    /// </summary>
     [Theory]
     [InlineData(255, 0, true)]
     [InlineData(255, 5, true)]
     [InlineData(0, 5, false)]
+    [InlineData(256, 2, true, 255)]
+    [InlineData(511, 6, true, 255)]
     public async Task User_direction_holds_for_a_ticked_direction_condition_37(
         int mask,
         int rotation,
-        bool holds
+        bool holds,
+        int? stored = null
     )
     {
         _room.Enter(PLAYER, 1, 1).SetRotation((Rotation)rotation);
@@ -92,6 +98,7 @@ public sealed class WiredUserBoxMeasuredTests
             .BeTrue();
 
         condition.Evaluate(TriggeredBy(PLAYER)).Should().Be(holds);
+        condition.GetSnapshot().IntParams.Should().Equal(stored ?? mask);
     }
 
     /// <summary>

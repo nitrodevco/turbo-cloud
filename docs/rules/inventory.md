@@ -32,7 +32,8 @@ Rules for inventory sections, unseen items, badges and trading.
   the inventory never awaits it: the room awaits the inventory when it hands the furni over, so
   the handler asks the inventory's count first and then the room (`docs/client-features.md`).
 - Retiring a pet (`InventoryPetModule.RetireAsync`) charges `PetRetirementCreditsPrice` before it
-  deletes, numbers the pet's movement after the charge's, and refunds when the delete fails.
+  deletes, numbers the pet's movement after the charge's, and gives the price back when the delete
+  fails ([Purchases](../purchases.md)).
 - Inventory items are built by `IInventoryFurnitureLoader` and nowhere else, so loaded, granted,
   picked-up and traded items read their extra data and stuff data the same way.
 - An item's extra data changes in the inventory only through the custody's
@@ -50,8 +51,9 @@ Rules for inventory sections, unseen items, badges and trading.
   when the owner is renamed (`OnOwnerRenamedAsync`, which also reads the pets and bots again:
   their snapshots go into rooms as they are).
 - Ownership caps (`MaxPets`, `MaxBots`) count rows, placed or not, in the same context as the
-  insert. A catalog purchase validates every product before it creates anything
-  (`ValidateProduct` then `GrantProductAsync`).
+  insert. A catalog purchase validates every product before it creates anything (`ValidateProduct`),
+  then makes the pets, bots and furni of an offer in one transaction (`InsertBoughtAsync` of each
+  module) and lists them once it is committed.
 
 ## Unseen items
 - What a player received and has not looked at yet is `IPlayerUnseenItemsGrain`
@@ -104,7 +106,8 @@ Rules for inventory sections, unseen items, badges and trading.
   held by `BadgeLeaderboardGrain` as a score histogram plus the top `LeaderboardHeldEntries`
   entries per board, refreshed on an interleaved timer; requests are answered from memory, and
   only a chunk deeper than the held entries queries. Players on the same score share a rank. The
-  achievement board is empty until achievements exist. Type, tier, chunk index and size all
+  achievement board counts each player's earned achievement levels (`AchievementProjections`).
+  Type, tier, chunk index and size all
   come from the client and are bounded in the leaderboard grain.
 - A player's badges rank (info stand, profile) is asked of the leaderboard grain with the number
   of badges, not the player: it keeps how many players hold each total (the histogram,

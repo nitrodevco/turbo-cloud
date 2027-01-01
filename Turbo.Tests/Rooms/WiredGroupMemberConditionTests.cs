@@ -23,12 +23,14 @@ namespace Turbo.Tests.Rooms;
 /// <summary>
 /// "Triggerer is in group" saved with no group is the editor's "Current group"
 /// (<c>wiredfurni.params.grouptype.0</c>): the room's own group, not any group. The user who
-/// clicks wears group 77's badge; the stack puts them in the red team when the condition holds.
+/// clicks is in group 77 and wears another one's badge, which passed on Habbo (official client
+/// capture 2026-12-23); the stack puts them in the red team when the condition holds.
 /// </summary>
 public sealed class WiredGroupMemberConditionTests
 {
     private const int CLICK_ME = 23;
     private const int USERS_GROUP = 77;
+    private const int WORN_GROUP = 78;
 
     private readonly WiredRoom _room = new(8, 8);
     private long _now = 10_000;
@@ -41,7 +43,10 @@ public sealed class WiredGroupMemberConditionTests
 
     public WiredGroupMemberConditionTests()
     {
-        _room.Enter(5, 1, 1).SetFavouriteGuild(USERS_GROUP, WornGuildStatus.Member, "Testers");
+        // A member of the group, wearing another one's badge.
+        var user = _room.Enter(5, 1, 1);
+        user.SetGuildMemberships([new GuildId(USERS_GROUP), new GuildId(WORN_GROUP)]);
+        user.SetFavouriteGuild(WORN_GROUP, WornGuildStatus.Member, "Worn");
         _room.AddFloorItem(CLICK_ME, 7, 4);
     }
 

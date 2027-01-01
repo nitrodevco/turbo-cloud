@@ -91,7 +91,7 @@ api.templates.bind(PURSE, 'demo', { onPointerTap: () => api.windows.toggle('coun
 ```
 
 Ops: `set` (colour, style, caption, visible, rect...), `remove`, `insert` (before/after/inside),
-`move`, `bind`, `arrange`. A plugin with no code ships them as `wwwroot/template-patches.json`
+`move`, `wrap` (a new element in its place, the element inside it), `bind`, `arrange`. A plugin with no code ships them as `wwwroot/template-patches.json`
 (`npm run make patch <library>/<asset>`). Conflicts and missed targets are reported (alt-click: the
 extension inspector). Client guide: nitro-next `docs/template-patches.md`.
 

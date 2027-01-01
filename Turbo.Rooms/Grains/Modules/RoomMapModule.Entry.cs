@@ -19,6 +19,9 @@ public sealed partial class RoomMapModule
     /// <summary>The row of the tile people come in on. See <see cref="GetEntryTile"/>.</summary>
     public int EntryY => GetEntryTile().Y;
 
+    /// <summary>Whether this is the tile people come in on; no tile is, in a room without a model.</summary>
+    public bool IsEntryTile(int x, int y) => State.Model is not null && (x, y) == GetEntryTile();
+
     /// <summary>
     /// The model's door when it is a tile of the model, else the open tile nearest it. A model
     /// row written by hand or brought in by the import can put its door off the map or on a hole,

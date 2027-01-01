@@ -40,8 +40,10 @@ public class WiredActionGiveVariable(IStuffDataFactory stuffDataFactory, IRoomFl
     public override List<IWiredParamRule> GetIntParamRules() =>
         [
             WiredRules.HeldVariableTarget(WiredVariableTargetType.User),
-            // The long's high word: 0, or -1 for a negative initial value.
-            new WiredRangeParamRule(-1, 0, 0),
+            // The initial value's high word, 0 or -1 as the editor writes it, then its low word.
+            // Habbo takes any: 5 and 7 gave 5 * 2^32 + 7 (official client capture 2026-12-25,
+            // qlab-ctx63).
+            WiredRules.AnyInt(),
             WiredRules.AnyInt(),
             new WiredBoolParamRule(false),
             new WiredBoolParamRule(false),

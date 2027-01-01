@@ -31,7 +31,7 @@ public class WiredActionWriteToLogs(IStuffDataFactory stuffDataFactory, IRoomFlo
 
         message = WordFilter.Filter(await ctx.FormatTextAsync(message, ct));
 
-        WiredSystem.RecordLog(GetIntParamOrDefault(0, WiredLogLevelType.Info), message);
+        WiredMonitorSystem.RecordLog(GetIntParamOrDefault(0, WiredLogLevelType.Info), message);
 
         return true;
     }

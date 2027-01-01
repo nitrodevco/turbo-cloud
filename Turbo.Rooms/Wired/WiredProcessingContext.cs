@@ -17,6 +17,12 @@ public sealed class WiredProcessingContext(RoomGrain roomGrain)
 
     public bool IsDryRun { get; init; }
 
+    /// <summary>Whether its trigger heard the event and then refused it, once the selectors ran.</summary>
+    internal bool IsTurnedDownByTrigger { get; set; }
+
+    /// <summary>Whether the selectors flashed already for this event, for another trigger.</summary>
+    internal bool HasFlashedSelectors { get; set; }
+
     /// <summary>How long a delayed call that ran this stack waits before the stack's effects.</summary>
     internal long CallDelayMs { get; init; }
 

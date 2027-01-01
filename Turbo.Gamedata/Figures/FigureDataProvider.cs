@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Gamedata.Configuration;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata.Enums;
 
@@ -15,9 +16,11 @@ namespace Turbo.Gamedata.Figures;
 
 /// <summary>
 /// <see cref="IFigureDataProvider"/> from the figure rows (<see cref="FigureRows"/>): read whole
-/// when first asked for - every figure change is checked against it - and kept
-/// <see cref="GamedataConfig.FigureCacheSeconds"/>, so another server's edit reaches this one in
-/// that time. An edit or import here forgets it at once.
+/// when first asked for - every figure change is checked against it - and kept. Every
+/// <see cref="GamedataConfig.FigureCacheSeconds"/> the database is asked whether the rows are
+/// still those read (<see cref="FigureRows.StampAsync"/>), and only when they aren't are they read
+/// again, so another server's edit reaches this one in that time. An edit or import here forgets
+/// it at once.
 /// </summary>
 internal sealed class FigureDataProvider(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -40,10 +43,18 @@ internal sealed class FigureDataProvider(
             if (_loaded is { } again && again.Until > time.GetUtcNow())
                 return again.Data;
 
-            var data = await LoadAsync(ct).ConfigureAwait(false);
+            var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+            await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+            var stamp = await FigureRows.StampAsync(dbCtx, ct).ConfigureAwait(false);
+            var data =
+                _loaded is { } old && old.Stamp == stamp
+                    ? old.Data
+                    : await LoadAsync(dbCtx, ct).ConfigureAwait(false);
 
             _loaded = new Loaded(
                 data,
+                stamp,
                 time.GetUtcNow().AddSeconds(Math.Max(0, config.Value.FigureCacheSeconds))
             );
 
@@ -57,13 +68,8 @@ internal sealed class FigureDataProvider(
 
     public void Invalidate() => _loaded = null;
 
-    private async Task<FigureData> LoadAsync(CancellationToken ct)
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        return Build(await FigureRows.ReadAllAsync(dbCtx, ct).ConfigureAwait(false));
-    }
+    private static async Task<FigureData> LoadAsync(TurboDbContext dbCtx, CancellationToken ct) =>
+        Build(await FigureRows.ReadAllAsync(dbCtx, ct).ConfigureAwait(false));
 
     /// <summary>The figure data from records in their one shape (<see cref="FigureRecords.Normalize"/>).</summary>
     internal static FigureData Build(
@@ -149,5 +155,5 @@ internal sealed class FigureDataProvider(
 
     private static string Str(JsonObject record, string field) => record[field]!.GetValue<string>();
 
-    private sealed record Loaded(FigureData Data, DateTimeOffset Until);
+    private sealed record Loaded(FigureData Data, FigureStamp Stamp, DateTimeOffset Until);
 }

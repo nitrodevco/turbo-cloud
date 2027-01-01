@@ -18,8 +18,14 @@
     <!-- `dotnet ef` builds with DesignTime=true and loads the plugin with the server's assemblies beside it. -->
     <TurboPluginPrivate Condition="'$(TurboPluginPrivate)' == ''">false</TurboPluginPrivate>
     <TurboPluginPrivate Condition="'$(DesignTime)' == 'true'">true</TurboPluginPrivate>
+    <!-- "RequiresRestart": true in the plugin's manifest.json, which the policy analyzer asks for of a plugin with grains. -->
+    <TurboPluginManifest Condition="'$(TurboPluginManifest)' == ''"
+      >$([MSBuild]::GetPathOfFileAbove('manifest.json', '$(MSBuildProjectDirectory)'))</TurboPluginManifest>
+    <TurboPluginRequiresRestart Condition="'$(TurboPluginManifest)' != ''"
+      >$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('$(TurboPluginManifest)')), '(?i)"RequiresRestart"\s*:\s*true'))</TurboPluginRequiresRestart>
   </PropertyGroup>
   <ItemGroup>
+    <CompilerVisibleProperty Include="TurboPluginRequiresRestart" />
     <!-- .NET, ASP.NET Core and Microsoft.Extensions.*: the shared framework, as the server's. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- The server's assemblies a plugin builds on: PluginReferences.HOST, the same list. -->

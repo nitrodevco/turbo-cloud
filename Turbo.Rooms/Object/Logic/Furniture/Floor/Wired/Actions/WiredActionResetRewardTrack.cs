@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -22,13 +23,21 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 /// bought stays (inferred: it was paid for). The client is sent the tracks again with
 /// <c>reload</c> set.
 /// </summary>
-[RoomObjectLogic("wf_act_reset_reward_track")]
+[RoomObjectLogic(LOGIC_NAME)]
 public class WiredActionResetRewardTrack(
     IStuffDataFactory stuffDataFactory,
     IRoomFloorItemContext ctx
 ) : FurnitureWiredActionLogic(stuffDataFactory, ctx)
 {
+    public const string LOGIC_NAME = "wf_act_reset_reward_track";
+
     public override int WiredCode => (int)WiredActionType.RESET_REWARD_TRACK;
+
+    /// <summary>
+    /// A reset makes the track's prizes claimable again and takes the points a bought premium
+    /// gave, so only hotel staff acting in the room may save this box.
+    /// </summary>
+    public override RoomControllerType MinimumControllerLevelToSave => RoomControllerType.Moderator;
 
     protected override IReadOnlyList<WiredTextField> GetTextFields() =>
         [WiredActionProgressRewardTrack.IdField];

@@ -15,10 +15,10 @@ namespace Turbo.Primitives.Admin.Grains;
 /// they sign in with, a first one or one that replaces those they lost;</item>
 /// <item>passkey ceremonies: the options a browser was given, held until it answers.</item>
 /// </list>
-/// Sessions are kept in the database so a restart signs nobody out; links and ceremonies are not,
-/// so a restart voids every open one. Only hashes are kept, in memory and in the table, so a heap
-/// dump or a copy of the database holds no usable token. The passkeys themselves are each
-/// player's <see cref="IAdminAccountGrain"/>.
+/// Sessions and links are kept in the database, so a restart signs nobody out and a link sent before
+/// it still works; ceremonies are not, so a restart voids every open one. Only hashes are kept, in
+/// memory and in the tables, so a heap dump or a copy of the database holds no usable token. The
+/// passkeys themselves are each player's <see cref="IAdminAccountGrain"/>.
 /// <para>
 /// A session says who someone is, never what they may do: the API checks the permission nodes
 /// on every request, so a revoked node takes effect at once.
@@ -29,10 +29,19 @@ public interface IAdminAuthGrain : IGrainWithStringKey
     /// <summary>A new single-use setup token for the player, valid for some hours.</summary>
     Task<AdminSetupLinkSnapshot> CreateSetupTokenAsync(PlayerId playerId, CancellationToken ct);
 
-    /// <summary>Whose setup token this is, without spending it; null when unknown or expired.</summary>
+    /// <summary>
+    /// Whose setup token this is, without spending it; null when unknown or expired. The hotel's
+    /// owner's is nobody's yet (<see cref="PlayerId"/> 0): they pick their username on it.
+    /// </summary>
     Task<PlayerId?> GetSetupPlayerAsync(string setupToken, CancellationToken ct);
 
-    /// <summary>Spends a setup token; null when it is unknown, used or expired.</summary>
+    /// <summary>
+    /// Makes the hotel's owner's token the player's own, as any other from then on; false when it
+    /// is somebody's already, unknown or expired.
+    /// </summary>
+    Task<bool> ClaimSetupTokenAsync(string setupToken, PlayerId playerId, CancellationToken ct);
+
+    /// <summary>Spends a setup token; null when it is unknown, used or expired, or nobody's yet.</summary>
     Task<PlayerId?> RedeemSetupTokenAsync(string setupToken, CancellationToken ct);
 
     /// <summary>

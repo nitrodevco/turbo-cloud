@@ -17,6 +17,7 @@ using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.Bot;
 using Turbo.Primitives.Rooms.Events.Player;
@@ -41,7 +42,10 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
     private const int NO_TRACKING_ID = -1;
 
     private readonly Dictionary<PlayerId, Queue<long>> _chatTimestampsByPlayerId = [];
-    private readonly Dictionary<PlayerId, long> _floodMutedUntilByPlayerId = [];
+
+    // When each player's flood mute ends, null with none. It is the player's, not the room's: their
+    // presence keeps it between rooms and is asked once, at their first line here.
+    private readonly Dictionary<PlayerId, DateTime?> _floodMutedUntilByPlayerId = [];
 
     private enum FloodKind
     {
@@ -68,6 +72,9 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
             return false;
 
         if (await IsMutedAsync(ctx.PlayerId, ct))
+            return false;
+
+        if (!CinematicSystem.Allows(ctx, WiredCameraFreedoms.Chat))
             return false;
 
         // Match the original line before chat truncation or filtering. Truncating first could turn
@@ -111,7 +118,9 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
         }
 
         // A chat limit of zero means none, which ClientText would read as "nothing fits".
-        text = ClientText.Truncate(text, maxLength > 0 ? maxLength : int.MaxValue);
+        var fits = maxLength > 0 ? maxLength : int.MaxValue;
+
+        text = ClientText.Truncate(text, fits);
 
         if (text.Length == 0)
             return false;
@@ -180,15 +189,38 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
         await _roomGrain.RunRaisedWiredInCallAsync(ct);
 
         if (visibility is not null)
-            await SendToAudienceAsync(evt, speaker, visibility, hidden, ct);
+            await SendToSomeAsync(
+                evt,
+                speaker,
+                [.. AvatarModule.Players.Where(x => visibility.Audience.Contains(x.PlayerId))],
+                addressee: null,
+                text =>
+                    (hidden ? CreateHiddenComposer(evt, text) : CreateComposer(evt, text)) with
+                    {
+                        SpeechVisibilityColor = visibility.Color,
+                    },
+                ct
+            );
         else if (hidden)
-            await GrainFactory.SendComposerToPlayerAsync(
-                speaker.PlayerId,
-                CreateHiddenComposer(evt, evt.Text),
+            await SendToSomeAsync(
+                evt,
+                speaker,
+                [speaker],
+                speaker.Name,
+                text => CreateHiddenComposer(evt, text),
+                ct
+            );
+        else if (chatType == RoomChatType.Whisper)
+            await SendToSomeAsync(
+                evt,
+                speaker,
+                recipient is null || recipient == speaker ? [speaker] : [speaker, recipient],
+                recipient?.Name ?? ClientText.Truncate(recipientName ?? string.Empty, fits),
+                text => CreateComposer(evt, text),
                 ct
             );
         else
-            await BroadcastAsync(evt, speaker, recipient, ct);
+            await BroadcastAsync(evt, speaker, ct);
 
         TurnHeadsTowards(speaker, chatType, recipient);
 
@@ -411,90 +443,88 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
     }
 
     /// <summary>
-    /// A line only some may see: them and whoever said it (inference: they typed it), each with
-    /// their own word filter. With "Hide message" on the trigger as well "the speech keeps its
-    /// whisper appearance".
+    /// A line only some are sent, each with their own word filter: a whisper, a line a Says
+    /// Keyword box hides, a line a Set Speech Visibility box narrows. Whoever said a narrowed one
+    /// is not sent it either when they are not among its audience (official client capture
+    /// 2026-12-23, plain and hidden); with "Hide message" on the trigger as well "the speech
+    /// keeps its whisper appearance".
+    /// <para>
+    /// Everyone else here who holds <c>chat.whisper.view_any</c> is sent it too. Not Habbo's: a
+    /// hotel gives the node to its staff. A client draws every whisper it is sent as one to its
+    /// own player, so theirs opens with its <paramref name="addressee"/>; a narrowed line has
+    /// none, and its colour marks it.
+    /// </para>
     /// </summary>
-    private async Task SendToAudienceAsync(
+    private async Task SendToSomeAsync(
         PlayerChatEvent evt,
         IRoomPlayer speaker,
-        WiredSpeechVisibility visibility,
-        bool hidden,
+        IReadOnlyList<IRoomPlayer> listeners,
+        string? addressee,
+        Func<string, ChatMessageComposer> compose,
         CancellationToken ct
     )
     {
-        var listeners = AvatarModule
+        await SendAsync(listeners, compose);
+
+        var watchers = AvatarModule
             .Players.Where(x =>
-                x.PlayerId == speaker.PlayerId || visibility.Audience.Contains(x.PlayerId)
+                SecurityModule.HasPermission(x, PermissionNodes.Chat.WHISPER_VIEW_ANY)
             )
+            .Except(listeners)
             .ToList();
-        var masked = MaskForListeners(evt, speaker, listeners);
 
-        await GrainFactory.SendComposerToPlayersAsync(
-            [.. listeners.Select(x => x.PlayerId).Except(masked.Select(x => x.PlayerId))],
-            Compose(evt.Text),
-            ct
-        );
+        if (watchers.Count == 0)
+            return;
 
-        foreach (var (playerId, text) in masked)
-            await GrainFactory.SendComposerToPlayerAsync(playerId, Compose(text), ct);
+        if (addressee is null)
+        {
+            await SendAsync(watchers, compose);
 
-        ChatMessageComposer Compose(string text) =>
-            (hidden ? CreateHiddenComposer(evt, text) : CreateComposer(evt, text)) with
-            {
-                SpeechVisibilityColor = visibility.Color,
-            };
+            return;
+        }
+
+        var format = await SeenWhispers.GetFormatAsync(_roomGrain._hotelTextProvider, ct);
+
+        await SendAsync(watchers, text => compose(SeenWhispers.Format(format, addressee, text)));
+
+        async Task SendAsync(
+            IReadOnlyList<IRoomPlayer> players,
+            Func<string, ChatMessageComposer> composeFor
+        )
+        {
+            var masked = MaskForListeners(evt, speaker, players);
+
+            await GrainFactory.SendComposerToPlayersAsync(
+                [.. players.Select(x => x.PlayerId).Except(masked.Select(x => x.PlayerId))],
+                composeFor(evt.Text),
+                ct
+            );
+
+            foreach (var (playerId, text) in masked)
+                await GrainFactory.SendComposerToPlayerAsync(playerId, composeFor(text), ct);
+        }
     }
 
     private async Task BroadcastAsync(
         PlayerChatEvent evt,
         IRoomPlayer speaker,
-        IRoomPlayer? recipient,
         CancellationToken ct
     )
     {
         var composer = CreateComposer(evt, evt.Text);
+        var masked = MaskForListeners(evt, speaker, AvatarModule.Players);
 
-        if (evt.ChatType != RoomChatType.Whisper)
-        {
-            var masked = MaskForListeners(evt, speaker, AvatarModule.Players);
+        if (masked.Count == 0)
+            await _roomGrain.SendComposerToRoomAsync(composer, ct);
+        else
+            await _roomGrain.SendComposerToRoomExceptAsync(
+                composer,
+                [.. masked.Select(x => x.PlayerId)],
+                ct
+            );
 
-            if (masked.Count == 0)
-                await _roomGrain.SendComposerToRoomAsync(composer, ct);
-            else
-                await _roomGrain.SendComposerToRoomExceptAsync(
-                    composer,
-                    [.. masked.Select(x => x.PlayerId)],
-                    ct
-                );
-
-            foreach (var (playerId, text) in masked)
-                await GrainFactory.SendComposerToPlayerAsync(
-                    playerId,
-                    CreateComposer(evt, text),
-                    ct
-                );
-
-            return;
-        }
-
-        var targets = new HashSet<PlayerId> { speaker.PlayerId };
-
-        if (recipient is not null)
-        {
-            var masked = MaskForListeners(evt, speaker, [recipient]);
-
-            if (masked.Count == 0)
-                targets.Add(recipient.PlayerId);
-            else
-                await GrainFactory.SendComposerToPlayerAsync(
-                    recipient.PlayerId,
-                    CreateComposer(evt, masked[0].Text),
-                    ct
-                );
-        }
-
-        await GrainFactory.SendComposerToPlayersAsync(targets, composer, ct);
+        foreach (var (playerId, text) in masked)
+            await GrainFactory.SendComposerToPlayerAsync(playerId, CreateComposer(evt, text), ct);
     }
 
     /// <summary>
@@ -793,7 +823,7 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
     /// mute and tells the client (which locks the input), a command is only dropped. A fast
     /// <c>:commands</c> must not take a player's voice away. A speaker holding
     /// <c>chat.flood.bypass</c> is never counted, and a flood mute they were under when they were
-    /// given the node no longer holds them.
+    /// given the node no longer holds them. The mute goes with the player into the next room.
     /// </summary>
     private async Task<bool> IsFloodingAsync(
         IRoomPlayer speaker,
@@ -806,16 +836,11 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
 
         var playerId = speaker.PlayerId;
         var config = RoomConfig;
+
+        if (await IsFloodMutedAsync(playerId, ct))
+            return true;
+
         var now = NowMs();
-
-        if (_floodMutedUntilByPlayerId.TryGetValue(playerId, out var mutedUntil))
-        {
-            if (now < mutedUntil)
-                return true;
-
-            _floodMutedUntilByPlayerId.Remove(playerId);
-        }
-
         var maxMessages = GetFloodMaxMessages();
 
         if (maxMessages <= 0 || config.ChatFloodWindowMs <= 0)
@@ -835,17 +860,16 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
             if (kind == FloodKind.Command)
                 return true;
 
-            _floodMutedUntilByPlayerId[playerId] = now + config.ChatFloodMuteMs;
+            var mute = TimeSpan.FromMilliseconds(config.ChatFloodMuteMs);
+            var mutedUntil = UtcNow.UtcDateTime + mute;
+
+            _floodMutedUntilByPlayerId[playerId] = mutedUntil;
             timestamps.Clear();
 
-            await GrainFactory.SendComposerToPlayerAsync(
-                playerId,
-                new FloodControlMessageComposer
-                {
-                    Seconds = (int)Math.Ceiling(config.ChatFloodMuteMs / 1000d),
-                },
-                ct
-            );
+            await GrainFactory
+                .GetPlayerPresenceGrain(playerId)
+                .SetChatFloodMutedUntilAsync(mutedUntil, ct);
+            await SendFloodControlAsync(playerId, mute, ct);
 
             return true;
         }
@@ -854,6 +878,37 @@ public sealed class RoomChatSystem(RoomGrain roomGrain)
 
         return false;
     }
+
+    /// <summary>
+    /// Whether a flood mute holds the player, one given in this room or one they came in with. The
+    /// client counts the mute down through a change of rooms and sends no line meanwhile, so a line
+    /// from someone who came in muted is from a client that lost its count (they connected again):
+    /// it is told what is left.
+    /// </summary>
+    private async Task<bool> IsFloodMutedAsync(PlayerId playerId, CancellationToken ct)
+    {
+        var now = UtcNow.UtcDateTime;
+
+        if (!_floodMutedUntilByPlayerId.TryGetValue(playerId, out var mutedUntil))
+        {
+            mutedUntil = await GrainFactory
+                .GetPlayerPresenceGrain(playerId)
+                .GetChatFloodMutedUntilAsync(ct);
+            _floodMutedUntilByPlayerId[playerId] = mutedUntil;
+
+            if (mutedUntil - now is { } left && left > TimeSpan.Zero)
+                await SendFloodControlAsync(playerId, left, ct);
+        }
+
+        return now < mutedUntil;
+    }
+
+    private Task SendFloodControlAsync(PlayerId playerId, TimeSpan mute, CancellationToken ct) =>
+        GrainFactory.SendComposerToPlayerAsync(
+            playerId,
+            new FloodControlMessageComposer { Seconds = (int)Math.Ceiling(mute.TotalSeconds) },
+            ct
+        );
 
     /// <summary>
     /// The bubble a player's line goes out in: the one they picked when they may speak with it,

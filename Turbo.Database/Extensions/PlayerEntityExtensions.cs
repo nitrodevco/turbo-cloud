@@ -115,5 +115,6 @@ public static class PlayerEntityExtensions
             StaffOnly = entity.StaffOnly,
             Purchasable = entity.Purchasable,
             System = entity.System,
+            StaffOverrideable = entity.StaffOverrideable,
         };
 }

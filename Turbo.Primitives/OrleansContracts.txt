@@ -36,6 +36,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Admin.Grains.IAdminAccountGrain"
 
 interface [GrainInterfaceType("Turbo.Primitives.Admin.Grains.IAdminAuthGrain")] Turbo.Primitives.Admin.Grains.IAdminAuthGrain [Version(0)]
   4A632B2C: BeginCeremonyAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.Admin.Enums.AdminCeremonyKind, string, System.Threading.CancellationToken) -> Task<string>
+  D76B7382: ClaimSetupTokenAsync(string, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<bool>
   82A7D9EA: CreateSetupTokenAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Admin.Snapshots.AdminSetupLinkSnapshot>
   7EC3C636: EndPlayerSessionsAsync(Turbo.Primitives.Players.PlayerId, int?, System.Threading.CancellationToken) -> Task<int>
   38E8327D: EndSessionAsync(string, System.Threading.CancellationToken) -> Task
@@ -65,6 +66,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Badges.Grains.IPlayerBadgeGrain"
   56378B79: GetBadgeSummaryAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Badges.Snapshots.PlayerBadgeSummarySnapshot>
   7FF00B8D: GetSelectedBadgesAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.Snapshots.PlayerBadgeSnapshot>>
   BA8B5606: GiveBadgeAsync(string, System.Threading.CancellationToken) -> Task<bool>
+  53C023BC: GivePurchasedBadgeAsync(string, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
   19A34EAD: GrantAchievementAsync(int, int, System.Collections.Immutable.ImmutableArray<string>, System.Threading.CancellationToken) -> Task
   5514191D: HasBadgeAsync(string, System.Threading.CancellationToken) -> Task<bool>
   785B7C43: NormalizeAchievementBadgesAsync(System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<string>>, System.Threading.CancellationToken) -> Task
@@ -92,6 +94,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Catalog.Grains.ICatalogPurchaseG
   A3D26B82: PurchaseOfferAsGiftAsync(Turbo.Primitives.Catalog.CatalogGiftRequest, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.Snapshots.CatalogOfferSnapshot>
   297AFF96: PurchaseOfferFromCatalogAsync(Turbo.Primitives.Catalog.Enums.CatalogType, int, string, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.CatalogPurchaseResult>
   81BEB073: PurchaseRoomAdAsync(int, Turbo.Primitives.Rooms.RoomId, int, string, string, bool, System.TimeSpan, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.Snapshots.CatalogOfferSnapshot>
+  F86423DB: ResumePurchaseAsync(string, System.Threading.CancellationToken) -> Task
 
 interface [GrainInterfaceType("Turbo.Primitives.Catalog.Grains.IPlayerProductClaimGrain")] Turbo.Primitives.Catalog.Grains.IPlayerProductClaimGrain [Version(0)]
   57B1246F: ClaimAsync(string, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.Enums.ProductClaimResult>
@@ -231,13 +234,13 @@ interface [GrainInterfaceType("Turbo.Primitives.Inventory.Grains.IInventoryGrain
   709B395B: GrantCatalogOfferAsync(Turbo.Primitives.Catalog.Snapshots.CatalogOfferSnapshot, string, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>>
   11832CF3: GrantFurnitureAsync(int, string?, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot?>
   B7335FE5: GrantFurnitureOnceAsync(int, string, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
-  D9E3A80F: GrantLtdFurnitureAsync(int, int, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>>
+  5ECCC97C: ListMadeFurnitureAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.Object.RoomObjectId>, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>>
   AA03FD75: OnOwnerRenamedAsync(string, System.Threading.CancellationToken) -> Task
-  4CC730E5: ReceiveEcotronBoxAsync(int, int, System.DateTime, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>
   3B9E90DC: ReceiveFurnitureAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>, System.Threading.CancellationToken) -> Task
   BB173BAD: ReceivePresentAsync(Turbo.Primitives.Inventory.PresentGrantRequest, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task
   2BB63B2B: ReceiveStaffPresentAsync(Turbo.Primitives.Inventory.StaffPresentGrantRequest, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot>
   3D836647: ReconcileFurnitureTradesAsync(System.Threading.CancellationToken) -> Task
+  FDBB0F50: RecycleFurnitureAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.Object.RoomObjectId>, int, int?, System.DateTime, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.Snapshots.FurnitureItemSnapshot?>
   A1AD01B1: ReleaseFurnitureAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Rooms.Object.RoomObjectId>, System.Threading.CancellationToken) -> Task
   A24E0D29: ReleaseTeleportLinkAsync(Turbo.Primitives.Rooms.Object.RoomObjectId, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
   5E4C6106: RemoveFurnitureAsync(Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
@@ -263,6 +266,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Inventory.Grains.IPlayerEffectGr
   48A0C291: CheckGiveEffectsAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.EffectGrantRequest>, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.EffectGrantResult>
   86CAEACD: GetEffectsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Inventory.Snapshots.AvatarEffectSnapshot>>
   B1A6C485: GiveEffectAsync(int, int, int, bool, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.EffectGrantResult>
+  FBE319DA: GivePurchasedEffectAsync(int, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Inventory.EffectGrantResult>
   7057291E: SelectEffectAsync(int, System.Threading.CancellationToken) -> Task<bool>
 
 interface [GrainInterfaceType("Turbo.Primitives.Inventory.Grains.IPlayerUnseenItemsGrain")] Turbo.Primitives.Inventory.Grains.IPlayerUnseenItemsGrain [Version(0)]
@@ -299,7 +303,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerDirectoryG
   D254242A: SetSystemAccountAsync(Turbo.Primitives.Players.PlayerId, bool, System.Threading.CancellationToken) -> Task<bool>
 
 interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerGrain")] Turbo.Primitives.Players.Grains.IPlayerGrain [Version(0)]
-  9697A013: ChangeNameAsync(string, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Enums.PaidNameChangeResultType>
+  E2D5F53A: ChangeNameAsync(string, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Enums.PaidNameChangeResultType>
   3956094B: ChooseNameAsync(string, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.NameCheckResult>
   30E4F44A: GetExtendedProfileSnapshotAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.PlayerExtendedProfileSnapshot>
   213E1401: GetSummaryAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.PlayerSummarySnapshot>
@@ -329,6 +333,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerPresenceGr
   D63D2CE5: EnterQueuedRoomAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
   4E4033AB: ForwardToRoomAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Snapshots.RoomEntrySnapshot, System.Threading.CancellationToken) -> Task
   04E2AEB6: GetActiveRoomAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.RoomPointerSnapshot>
+  96685771: GetChatFloodMutedUntilAsync(System.Threading.CancellationToken) -> Task<System.DateTime?>
   FBD2DC93: GetClientCapabilityVersionAsync(Turbo.Primitives.Networking.SessionKey, string, System.Threading.CancellationToken) -> Task<int>
   1B378AFD: GetOnlineClockAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.PlayerOnlineClockSnapshot>
   8A6AE513: GetPendingRoomAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.RoomPendingSnapshot>
@@ -350,6 +355,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerPresenceGr
   504F327F: SendComposerAsync(System.Collections.Generic.IReadOnlyList<Turbo.Primitives.Networking.IComposer>, System.Threading.CancellationToken) -> Task
   2FF5A313: SendComposerAsync(Turbo.Primitives.Networking.IComposer, System.Threading.CancellationToken) -> Task
   B4C2665B: SetActiveRoomAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
+  0801BA31: SetChatFloodMutedUntilAsync(System.DateTime, System.Threading.CancellationToken) -> Task
   40D8DA12: SetClientCapabilitiesAsync(System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Networking.Capabilities.ClientCapabilitySnapshot>, System.Threading.CancellationToken) -> Task
   BD98A891: SetPendingRoomAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Enums.RoomEntryState, System.Threading.CancellationToken) -> Task
   BDCD4787: SpectateRoomAsync(Turbo.Primitives.Rooms.RoomId, System.Threading.CancellationToken) -> Task
@@ -360,6 +366,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerPresenceGr
   CB9E29BB: WatchRoomAsync(Turbo.Primitives.Rooms.Watching.RoomWatchRequest, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Watching.RoomWatchOutcome>
 
 interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerWalletGrain")] Turbo.Primitives.Players.Grains.IPlayerWalletGrain [Version(0)]
+  D973E00E: ChargeAsync(System.Collections.Generic.List<Turbo.Primitives.Players.Wallet.WalletDebitRequest>, System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.Wallet.OwedPart>, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Wallet.WalletDebitResult>
   EC0925AA: CreditAchievementAsync(string, Turbo.Primitives.Players.Wallet.CurrencyKind, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
   EF7AFC9B: CreditAsync(Turbo.Primitives.Players.Wallet.CurrencyKind, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
   8E8A6236: CreditAsync(Turbo.Primitives.Players.Wallet.CurrencyKind, int, string, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Wallet.WalletCreditResult>
@@ -367,6 +374,8 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.IPlayerWalletGrai
   4D784270: DeliverPendingRewardsAsync(System.Threading.CancellationToken) -> Task
   19EE0FB8: GetActivityPointsAsync(System.Threading.CancellationToken) -> Task<System.Collections.Generic.Dictionary<int, int>>
   E63487B5: GetAmountForCurrencyAsync(Turbo.Primitives.Players.Wallet.CurrencyKind, System.Threading.CancellationToken) -> Task<int>
+  668EE0F4: RefundChargeAsync(Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Enums.Wallet.ChargeRefundResult>
+  13D6A559: SettleChargeAsync(Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
   CD725880: TryDebitAsync(System.Collections.Generic.List<Turbo.Primitives.Players.Wallet.WalletDebitRequest>, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Wallet.WalletDebitResult>
   1B11A6AE: TryDebitAsync(System.Collections.Generic.List<Turbo.Primitives.Players.Wallet.WalletDebitRequest>, string, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Wallet.WalletDebitResult>
 
@@ -510,11 +519,13 @@ interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.Settings.IPlayerS
 
 interface [GrainInterfaceType("Turbo.Primitives.Players.Grains.Subscriptions.IPlayerSubscriptionGrain")] Turbo.Primitives.Players.Grains.Subscriptions.IPlayerSubscriptionGrain [Version(0)]
   F633EBCC: ExtendAsync(Turbo.Primitives.Players.Enums.SubscriptionType, int, System.Threading.CancellationToken) -> Task
-  68BAF176: ExtendPurchasedAsync(Turbo.Primitives.Players.Enums.SubscriptionType, int, System.Threading.CancellationToken) -> Task
+  23A43040: ExtendPurchasedAsync(Turbo.Primitives.Players.Enums.SubscriptionType, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task
   AE9C334B: GetAsync(Turbo.Primitives.Players.Enums.SubscriptionType, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.PlayerSubscriptionSnapshot>
   78A356EB: GetHcPaydayAsync(System.Threading.CancellationToken) -> Task<Turbo.Primitives.Players.Snapshots.HcPaydaySnapshot>
   7666A318: HasActiveAsync(Turbo.Primitives.Players.Enums.SubscriptionType, System.Threading.CancellationToken) -> Task<bool>
   15DB909B: OnChangedAsync(Turbo.Primitives.Players.Enums.SubscriptionType, System.Threading.CancellationToken) -> Task
+  55532CF8: RaiseFurniLimitAsync(int, System.Threading.CancellationToken) -> Task<bool>
+  9C5821C9: RaisePurchasedFurniLimitAsync(int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
   0BD61596: RecordCatalogSpendAsync(int, System.Threading.CancellationToken) -> Task
   6EC687E1: SendClubInfoAsync(Turbo.Primitives.Players.Enums.ScrUserInfoResponseType, System.Threading.CancellationToken) -> Task
   E139C0E9: SendStatusAsync(System.Threading.CancellationToken) -> Task
@@ -600,7 +611,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   4D3CEAC7: CompostPetAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
   6F64E1D9: ConfirmNestBreedingAsync(Turbo.Primitives.Action.ActionContext, int, string, int, int, System.Threading.CancellationToken) -> Task<bool>
   ADFB6241: CreateAvatarFromPlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Players.Snapshots.PlayerSummarySnapshot, Turbo.Primitives.Rooms.Snapshots.RoomEntrySnapshot, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Networking.IComposer>>
-  CDFE090C: CreateEventAsync(Turbo.Primitives.Players.PlayerId, int, string, string, System.TimeSpan, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.RoomEventSnapshot?>
+  24945B1F: CreateEventAsync(Turbo.Primitives.Players.PlayerId, int, string, string, System.TimeSpan, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Rooms.Snapshots.RoomEventSnapshot?>
   3D94BD2B: DeactivateRoom() -> void
   614031FF: DelayRoomDeactivation() -> void
   4EDC7A11: DeleteItemByIdAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
@@ -852,8 +863,11 @@ interface [GrainInterfaceType("Turbo.Primitives.Sound.Grains.ISongDirectoryGrain
 interface [GrainInterfaceType("Turbo.Primitives.WiredTrading.Grains.IWiredChestGrain")] Turbo.Primitives.WiredTrading.Grains.IWiredChestGrain [Version(0)]
   CC8D41D1: CloseAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<int>
   F0ED5E5B: DepositAsync(Turbo.Primitives.WiredTrading.WiredChestDepositRequest, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestMoveResultSnapshot>
+  02EB73D7: GetFreeContentsAsync(Turbo.Primitives.WiredTrading.Snapshots.WiredChestSettingsSnapshot, Turbo.Primitives.Players.PlayerId?, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestSummarySnapshot>
   4CBA1B6F: GetSummaryAsync(Turbo.Primitives.WiredTrading.Snapshots.WiredChestSettingsSnapshot, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestSummarySnapshot>
+  82ED4583: HoldAsync(Turbo.Primitives.Players.PlayerId, Turbo.Primitives.WiredTrading.Snapshots.TradeRequirementRuleSnapshot, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestHoldSnapshot>
   BF7DA72F: OpenAsync(Turbo.Primitives.WiredTrading.Snapshots.WiredChestSettingsSnapshot, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task<int>
+  C0408971: ReleaseHoldAsync(Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
   76611491: UpgradeAsync(Turbo.Primitives.WiredTrading.Snapshots.WiredChestSettingsSnapshot, Turbo.Primitives.Players.PlayerId, int, System.Threading.CancellationToken) -> Task<(Turbo.Primitives.WiredTrading.Enums.UpgradeChestResultType, Turbo.Primitives.WiredTrading.Snapshots.WiredChestSummarySnapshot)>
   0BE2A06B: WithdrawAsync(Turbo.Primitives.WiredTrading.WiredChestWithdrawRequest, System.Threading.CancellationToken) -> Task<Turbo.Primitives.WiredTrading.Snapshots.WiredChestMoveResultSnapshot>
 

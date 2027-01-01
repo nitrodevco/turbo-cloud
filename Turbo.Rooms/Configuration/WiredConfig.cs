@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using Turbo.Rooms.Wired;
+
 namespace Turbo.Rooms.Configuration;
 
 /// <summary>
@@ -122,8 +125,9 @@ public class WiredConfig
     public int KilledDurationMs { get; init; } = 600_000;
 
     /// <summary>
-    /// Lines of "write to logs" a room keeps; the oldest makes room for a new one ("Only the most
-    /// recent 200 logs are stored per type", <c>wiredmenu.logs_overview.info</c>).
+    /// Lines of its wired log a room keeps of each source, its own and "write to logs"; the oldest
+    /// makes room for a new one ("An overview of the most recent System and Wired logs. Only the
+    /// most recent 200 logs are stored per type.", <c>wiredmenu.logs_overview.info</c>).
     /// </summary>
     public int MaxRoomLogEntries { get; init; } = 200;
 
@@ -186,6 +190,20 @@ public class WiredConfig
     public int[] FurniHighlightDarkenLevels { get; init; } = [0];
 
     /// <summary>
+    /// The most Show Message bubbles wired puts over one player in
+    /// <see cref="MessageBurstWindowMs"/>, shown to them or to everyone; what comes past it is
+    /// dropped, and its box flashes all the same. Habbo's is 10 in 5 seconds and
+    /// <see cref="MessagesPerWindow"/>, 40, in 30 (official client capture 2026-12-25, qlab-ctx43:
+    /// of 41 runs of ten boxes six got through, each as the oldest ten were 5 and the oldest forty
+    /// 30 seconds back; qlab-ctx37 and ctx38 stopped at the fortieth too). 0 is no limit.
+    /// Inference: counted for each player, since one was in the room.
+    /// </summary>
+    public int MessagesPerBurst { get; init; } = 10;
+    public int MessageBurstWindowMs { get; init; } = 5000;
+    public int MessagesPerWindow { get; init; } = 40;
+    public int MessageWindowMs { get; init; } = 30_000;
+
+    /// <summary>
     /// How long a player told that Place Temporary Furni could not place a copy is not told again;
     /// Habbo's is about 5 s (recorded: none 4.4 s after the last, one 6.6 s after). 0 tells them
     /// on every run that fails.
@@ -204,18 +222,28 @@ public class WiredConfig
         WiredErrorNoticeRecipients.Owner;
 
     /// <summary>
-    /// How long one room does not repeat the bubble for the same error. Habbo repeated the usage
-    /// cap's every 20.0 s while the room stayed over the cap (official client capture 2026-10-20,
-    /// 5 of 5 intervals), and counted EXECUTION_CAP once per bubble; the other errors' interval is
-    /// inferred from it.
+    /// How long one room neither counts the same monitor error again nor repeats its bubble. Habbo
+    /// repeated the usage cap's every 20.0 s while the room stayed over the cap (official client
+    /// capture 2026-10-20, 5 of 5 intervals) and a transaction failure's after 20 s and not after
+    /// 17 (2026-12-25), and counted both once per bubble; the other errors' interval is inferred.
     /// </summary>
     public int ErrorNoticeCooldownMs { get; init; } = 20000;
 
     /// <summary>
     /// The bubble's image; empty lets the client pick its default for the type. Habbo's carries
-    /// <c>album1584/WIRD2.png</c> (usage cap and placement failure, recorded).
+    /// <c>album1584/WIRD2.png</c> (usage cap, placement failure and Trax pack not in the room,
+    /// recorded).
     /// </summary>
     public string ErrorNoticeImage { get; init; } = "${image.library.url}album1584/WIRD2.png";
+
+    /// <summary>
+    /// The bubble's image for the errors whose image is not <see cref="ErrorNoticeImage"/>; empty
+    /// sends none. Habbo's camera error carries <c>album1584/WIRD0.png</c> (official client capture
+    /// 2026-12-21: Move Camera, Camera Shake, Cinematic Speech and User Walks to Furni without
+    /// control of the camera).
+    /// </summary>
+    public Dictionary<WiredErrorKind, string> ErrorNoticeImages { get; init; } =
+        new() { [WiredErrorKind.CameraNotControlled] = "${image.library.url}album1584/WIRD0.png" };
 
     /// <summary>
     /// Whether a player entering a room whose wired writes <c>$(trigger_text)</c> is told that the
@@ -310,7 +338,9 @@ public class WiredConfig
 
     /// <summary>
     /// The same with "fast teleportation" (official client capture 2026-10-16, 2 of 2 runs):
-    /// effect 235, the walk ends on the tile being stepped onto, landing +1.0 s, effect off +1.5 s.
+    /// effect 235, the walk ends on the tile being stepped onto, landing +1.0 s, effect off +1.5 s,
+    /// each for a fire on an avatar cycle, as above (2026-12-27, lab ctx71 t1 and ctx75 q: between
+    /// two cycles the user landed 0.5 to 1.0 s after the fire).
     /// </summary>
     public int TeleportFastEffectId { get; init; } = 235;
 
@@ -398,14 +428,6 @@ public class WiredConfig
     public int LinkMessageMaxBytes { get; init; } = 1000;
 
     /// <summary>
-    /// Whether a message or dataframe sent through a network also reaches its Links in rooms that
-    /// are not loaded, loading those rooms for it. Off: only loaded rooms receive, as a room with
-    /// nobody in it runs no wired, as Habbo's (official client capture 2026-10-21: a send to an
-    /// empty room is dropped, not delivered when someone enters later).
-    /// </summary>
-    public bool LinkDeliversToUnloadedRooms { get; init; }
-
-    /// <summary>
     /// Wired windows one user may have open at once; an "Open UI" past it opens nothing. Habbo
     /// opened 14 for one user (official client capture 2026-12-17) and its limit, if it has one,
     /// is not known, so this default is ours.
@@ -424,10 +446,39 @@ public class WiredConfig
     public int UiInputRefillMs { get; init; } = 100;
 
     /// <summary>
-    /// The avatar effects "Give User Effect" and "User Has Effect" offer. Empty, the effects of
-    /// the hotel's effect boxes (<c>fxbox_*</c>); Habbo's list is not known.
+    /// The avatar effects "Give User Effect" and "User Has Effect" offer after "None", in this
+    /// order: Habbo's list (official client capture 2026-12-23).
     /// </summary>
-    public int[] UserEffectIds { get; init; } = [];
+    public int[] UserEffectIds { get; init; } =
+    [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        53,
+        64,
+        65,
+        89,
+        92,
+        162,
+        186,
+        196,
+        235,
+        3,
+        17,
+        18,
+    ];
 
     /// <summary>The avatar effects "Give User Effect (sandbox)" may not be saved with.</summary>
     public int[] BlockedSandboxEffectIds { get; init; } = [];

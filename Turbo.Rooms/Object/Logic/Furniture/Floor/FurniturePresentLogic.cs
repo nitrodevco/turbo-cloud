@@ -13,6 +13,7 @@ using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Messages.Outgoing.Room.Furniture;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Object.Logic;
@@ -34,6 +35,10 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// holds, just before its card, as Habbo's badge notice does. Given as the opening started, it was
 /// kept by a player who picked the present up before it opened, and the present, still whole,
 /// gave it again to everyone it was traded to.
+/// </para>
+/// <para>
+/// A gifted membership (<see cref="PresentStorage.Membership"/>) is no item: the wrapping is used
+/// up, the opener is given the days or the furni limit, and nothing is placed.
 /// </para>
 /// </summary>
 [RoomObjectLogic(PresentData.LOGIC_NAME)]
@@ -117,6 +122,13 @@ public class FurniturePresentLogic : FurnitureFloorLogic
     /// <summary>The opening has played: what the present holds comes out and the wrapping goes.</summary>
     private async Task OpenedAsync(ActionContext ctx, CancellationToken ct)
     {
+        if (ReadStorage()?.Membership is { } membership)
+        {
+            await OpenedMembershipAsync(ctx, membership, ct);
+
+            return;
+        }
+
         // Released before the wrapping goes: deleting a present that still holds its item would
         // drop the item back to whoever it was first given to, behind this inventory's back.
         var wrapped = await GrainFactory
@@ -201,6 +213,99 @@ public class FurniturePresentLogic : FurnitureFloorLogic
             },
             ct
         );
+    }
+
+    /// <summary>
+    /// A membership comes out: the wrapping goes first, written before anything is given, so a crash
+    /// in between can't leave a present to open again. When it can't be given the present goes back
+    /// to its owner's inventory, still whole.
+    /// </summary>
+    private async Task OpenedMembershipAsync(
+        ActionContext ctx,
+        PresentMembership membership,
+        CancellationToken ct
+    )
+    {
+        if (
+            !await ActionModule.DeleteItemByIdAsync(
+                ctx,
+                _ctx.ObjectId,
+                MovementCause.New(MovementCauses.USE_PRESENT, ctx.PlayerId, _ctx.ObjectId.Value),
+                ct
+            )
+        )
+            return;
+
+        // The present is gone from here on, so a room that closes meanwhile must not cancel what it
+        // owes.
+        if (!await GiveMembershipAsync(ctx, membership))
+        {
+            await ActionModule.GiveBackUsedItemAsync(_ctx.RoomObject, CancellationToken.None);
+
+            return;
+        }
+
+        // The client has a card of its own for Habbo Club ("h"), and knows a Builders Club product by
+        // its code. Which type Habbo gives that one is not known; it can't be "h", whose card says
+        // Habbo Club whatever the code.
+        var type =
+            membership.Subscription == SubscriptionType.HabboClub
+                ? ProductType.HabboClub
+                : ProductType.Floor;
+
+        await GrainFactory.SendComposerToPlayerAsync(
+            ctx.PlayerId,
+            new PresentOpenedMessageComposer
+            {
+                ItemType = type.ToLegacyString(),
+                ClassId = -1,
+                ProductCode = membership.ProductCode,
+                PlacedItemId = 0,
+                PlacedItemType = type,
+                PlacedInRoom = false,
+                PetFigureString = string.Empty,
+            },
+            ct
+        );
+    }
+
+    /// <summary>Whether the opener was given the membership; a refusal or a failure is logged.</summary>
+    private async Task<bool> GiveMembershipAsync(ActionContext ctx, PresentMembership membership)
+    {
+        var subscriptions = GrainFactory.GetPlayerSubscriptionGrain(ctx.PlayerId);
+
+        try
+        {
+            // A gift, so the days count as given and not as bought (ExtendPurchasedAsync).
+            if (membership.Days > 0)
+                await subscriptions.ExtendAsync(
+                    membership.Subscription,
+                    membership.Days,
+                    CancellationToken.None
+                );
+            else if (
+                !await subscriptions.RaiseFurniLimitAsync(
+                    membership.FurniLimitIncrease,
+                    CancellationToken.None
+                )
+            )
+                return false;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Present {ItemId} in room {RoomId} could not give {ProductCode} to player {PlayerId}; it goes back to its owner",
+                _ctx.ObjectId,
+                _ctx.RoomId,
+                membership.ProductCode,
+                ctx.PlayerId
+            );
+
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>The box and ribbon, which the client reads beside the map data to draw the present.</summary>

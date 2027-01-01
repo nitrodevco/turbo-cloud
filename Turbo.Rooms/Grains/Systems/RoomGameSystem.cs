@@ -59,6 +59,9 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
     private readonly Dictionary<(RoomObjectId sourceId, RoomObjectId avatarId), int> _scoreGrants =
     [];
 
+    /// <summary>The game furni that changed and wait to be sent.</summary>
+    private readonly HashSet<RoomObjectId> _changedFurniIds = [];
+
     /// <summary>A game is on, held or not: the gates stay shut and the scores stand.</summary>
     public bool IsGameRunning { get; private set; }
 
@@ -130,6 +133,23 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         }
 
         return better + 1;
+    }
+
+    /// <summary>The team placed first, or none while nobody has scored.</summary>
+    public GameTeamType LeadingTeam
+    {
+        get
+        {
+            var leader = GameTeamType.Red;
+
+            for (var team = GameTeamType.Green; team <= GameTeamType.Yellow; team++)
+            {
+                if (PlacesAbove((int)team, (int)leader))
+                    leader = team;
+            }
+
+            return GetScore(leader) > 0 ? leader : GameTeamType.None;
+        }
     }
 
     private bool PlacesAbove(int team, int other)
@@ -237,9 +257,12 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
             return true;
         }
 
-        // Only the team colour is taken off. An effect the avatar put on since is theirs.
+        // Only the team colour is taken off, from under a teleport's or a trap's effect too. One
+        // the avatar put on since is theirs.
         if (avatar.EffectId == effectId)
             await AvatarModule.SetAvatarEffectAsync(avatarId, NO_EFFECT, ct);
+        else if (avatar.KeptEffectId == effectId)
+            avatar.ForgetKeptEffect();
 
         await PublishTeamChangedAsync(avatar, GameTeamType.None, ct);
 
@@ -317,6 +340,19 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
             _scoreGrants[key] = granted + 1;
         }
 
+        await AddPointsAsync(team, points, scorerId, ct);
+
+        return true;
+    }
+
+    /// <summary>Adds points to a team, whether or not a game runs.</summary>
+    internal async Task AddPointsAsync(
+        GameTeamType team,
+        int points,
+        RoomObjectId scorerId,
+        CancellationToken ct
+    )
+    {
         var previous = _teamScores[(int)team];
 
         SetTeamScore(team, Math.Max(0, previous + points));
@@ -335,8 +371,6 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         );
 
         await UpdateGameFurniAsync(RoomGameChange.Score, ct);
-
-        return true;
     }
 
     /// <summary>
@@ -420,6 +454,8 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         _scoreGrants.Clear();
         ResetFinish();
 
+        await FreezeSystem.StartAsync(ct);
+
         IsGameRunning = true;
         IsGamePaused = false;
         _ownerId = ownerId;
@@ -477,26 +513,55 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
         BeginFinish();
     }
 
-    /// <summary>Sends the game furni that changed by themselves (<see cref="RoomGameChange.Furni"/>).</summary>
-    public Task SendGameFurniAsync(CancellationToken ct) =>
-        UpdateGameFurniAsync(RoomGameChange.Furni, ct);
+    /// <summary>
+    /// Sends the room every game furni that changed and was not sent yet, the ones that changed
+    /// by themselves (<see cref="RoomGameChange.Furni"/>) included, together in one update. A step
+    /// on one is sent at once: Habbo's steps fall on the beat.
+    /// </summary>
+    public async Task SendGameFurniAsync(CancellationToken ct)
+    {
+        await UpdateGameFurniAsync(RoomGameChange.Furni, ct);
+
+        TimerSystem.Cancel(FURNI_TIMER_KEY);
+
+        List<(RoomObjectId, StuffDataSnapshot)> changed = [];
+
+        foreach (var id in _changedFurniIds)
+        {
+            if (FurniModule.TryGetItem(id, out var item))
+                changed.Add((id, item.Logic.StuffData.GetSnapshot()));
+        }
+
+        _changedFurniIds.Clear();
+
+        if (changed.Count > 0)
+            _roomGrain.SendComposerToRoomAndForget(
+                new ObjectsDataUpdateMessageComposer { StuffDatas = changed }
+            );
+    }
 
     /// <summary>
-    /// Sends them on the next 500 ms beat of the room's clock instead: the tiles a kicked puck
+    /// Sends them on the next 500 ms beat of the room's clock instead. The tiles a kicked puck
     /// passed changed together on the beat, not with each of its moves (official client capture
-    /// 2026-10-26, session 012541 t 1546.6-1547.6: [T7,5=3 T8,5=4] at 1547.06, T9,5=3 at 1547.54).
+    /// 2026-10-26, session 012541 t 1546.6-1547.6: [T7,5=3 T8,5=4] at 1547.06, T9,5=3 at 1547.54),
+    /// and what a wired box changed in the game went out there too, 200-350 ms after the box: the
+    /// lit tiles with the scoreboard back at 0, the points of Give Score, the gates of Join Team
+    /// (2026-12-24, qlab-ctx30 and qlab-ctx32). The states are set at once, and "Furni State Is
+    /// Changed" fired with the box.
     /// </summary>
     public void SendGameFurniOnBeat()
     {
         if (TimerSystem.IsPending(FURNI_TIMER_KEY))
             return;
 
-        TimerSystem.ScheduleAt(
-            FURNI_TIMER_KEY,
-            (NowMs() / BEAT_MS + 1) * BEAT_MS,
-            SendGameFurniAsync
-        );
+        TimerSystem.ScheduleAt(FURNI_TIMER_KEY, NextBeatMs(), SendGameFurniAsync);
     }
+
+    /// <summary>The next beat of the room, which the game's furni and Freeze keep to.</summary>
+    internal long NextBeatMs() => _roomGrain.AlignToNextBoundary(NowMs() + 1, BEAT_MS);
+
+    /// <summary>The beat the room is on, however late in it the work runs.</summary>
+    internal long BeatMs() => NextBeatMs() - BEAT_MS;
 
     /// <summary>
     /// Hands the room's highscore boards the teams that played: each team's score and the names
@@ -555,23 +620,19 @@ public sealed partial class RoomGameSystem(RoomGrain roomGrain)
     }
 
     /// <summary>
-    /// Tells the game furni what changed and sends the room the states that changed with it,
-    /// together in one update.
+    /// Tells the game furni what changed. The states that changed with it go to the room
+    /// together, on the next beat (<see cref="SendGameFurniOnBeat"/>).
     /// </summary>
     private async Task UpdateGameFurniAsync(RoomGameChange change, CancellationToken ct)
     {
-        List<(RoomObjectId, StuffDataSnapshot)> changed = [];
-
         foreach (var furni in FurniModule.LogicsOf<IRoomGameFurni>())
         {
             if (await furni.OnGameChangedAsync(change, ct))
-                changed.Add((furni.Context.ObjectId, furni.StuffData.GetSnapshot()));
+                _changedFurniIds.Add(furni.Context.ObjectId);
         }
 
-        if (changed.Count > 0)
-            _roomGrain.SendComposerToRoomAndForget(
-                new ObjectsDataUpdateMessageComposer { StuffDatas = changed }
-            );
+        if (_changedFurniIds.Count > 0)
+            SendGameFurniOnBeat();
     }
 
     private async Task PublishTeamChangedAsync(

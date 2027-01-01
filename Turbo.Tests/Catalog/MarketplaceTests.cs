@@ -30,6 +30,7 @@ using Turbo.Primitives.Movements;
 using Turbo.Primitives.Movements.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
+using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Snapshots;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Rooms.Enums;
@@ -77,6 +78,7 @@ public sealed partial class MarketplaceTests : IDisposable
         [BUYER] = 1000,
         [OTHER] = 1000,
     };
+    private readonly Dictionary<string, int> _charged = [];
     private int _nextItemId = 500;
 
     /// <summary>Whether a player owns the trading pass badge.</summary>
@@ -164,7 +166,7 @@ public sealed partial class MarketplaceTests : IDisposable
 
             return Task.FromResult<FurnitureItemSnapshot?>(Snapshot(id, item));
         };
-        fakes.Handlers["TryDebitAsync"] = call =>
+        fakes.Handlers["ChargeAsync"] = call =>
         {
             var amount = ((List<WalletDebitRequest>)call.Args[0]!).Sum(x => x.Amount);
             var player = (long)call.Key!;
@@ -180,9 +182,50 @@ public sealed partial class MarketplaceTests : IDisposable
                     )
                 );
 
-            _credits[player] -= amount;
+            var cause = (MovementCause)call.Args[2]!;
 
-            return Task.FromResult(WalletDebitResult.Success());
+            _credits[player] -= amount;
+            _charged[cause.OperationId] = amount;
+            _catalog.Db.Insert(
+                new OpenChargeEntity
+                {
+                    OperationId = cause.OperationId,
+                    PlayerEntityId = (int)player,
+                    Cause = cause.Cause,
+                }
+            );
+
+            return Task.FromResult(WalletDebitResult.Success() with { ChargeOpened = true });
+        };
+        fakes.Handlers["RefundChargeAsync"] = call =>
+        {
+            var operation = ((MovementCause)call.Args[0]!).OperationId;
+            using var db = _catalog.Db.CreateDbContext();
+
+            // What the sale closed is not given back.
+            if (db.OpenCharges.Where(x => x.OperationId == operation).ExecuteDelete() == 0)
+                return Task.FromResult(ChargeRefundResult.NothingToRefund);
+
+            _credits[(long)call.Key!] += _charged[operation];
+
+            return Task.FromResult(ChargeRefundResult.Refunded);
+        };
+        fakes.Handlers["ListMadeFurnitureAsync"] = call =>
+        {
+            using var db = _catalog.Db.CreateDbContext();
+
+            foreach (var id in (ImmutableArray<RoomObjectId>)call.Args[0]!)
+            {
+                var row = db.Furnitures.Single(x => x.Id == id.Value);
+
+                row.PlayerEntityId.Should().Be((int)(long)call.Key!);
+                _inventories[(long)call.Key!][id.Value] = (
+                    row.FurnitureDefinitionEntityId,
+                    row.ExtraData ?? ""
+                );
+            }
+
+            return Task.FromResult(ImmutableArray<FurnitureItemSnapshot>.Empty);
         };
         fakes.Handlers["CreditAsync"] = call =>
         {
@@ -281,9 +324,9 @@ public sealed partial class MarketplaceTests : IDisposable
             .Should()
             .Be((PlaceKind.None, PlaceKind.MarketplaceOffer, SELLER, (long)offerId));
 
-        // The sale gives a new row under the buyer's purchase, after its price, naming the offer.
-        var sale = _grantCauses.Should().ContainSingle().Subject;
-        (sale.Cause, sale.CauseRef, sale.ActorPlayerId, sale.FirstSeq)
+        // The sale makes a new row under the buyer's purchase, after its price, naming the offer.
+        var sale = MadeForBuyer();
+        (sale.Cause, sale.CauseRef, sale.Actor, sale.Seq)
             .Should()
             .Be((MovementCauses.MARKET_BUY, offerId.ToString(), BUYER, (short)4));
     }
@@ -394,8 +437,10 @@ public sealed partial class MarketplaceTests : IDisposable
         // After the price (seq 0, the wallet's): the listed item off its offer, the price onto it
         // and the fee (3 of 100: the default 2% plus the half tax, rounded up) off it again, a
         // movement of its own in the same operation, so the offer holds the seller's 97.
-        var sale = _grantCauses.Should().ContainSingle().Subject;
-        var claim = Movements().Where(x => x.OperationId == sale.OperationId).ToList();
+        var sale = MadeForBuyer();
+        var claim = Movements()
+            .Where(x => x.OperationId == sale.OperationId && x.Seq < sale.Seq)
+            .ToList();
         claim
             .Select(x =>
                 (
@@ -459,7 +504,7 @@ public sealed partial class MarketplaceTests : IDisposable
                 )
             );
         (claim[0].DefinitionId, claim[0].SnapshotExtraData).Should().Be((CHAIR, "state:1"));
-        sale.FirstSeq.Should().Be(4, "the item made for the buyer follows the claim");
+        sale.Seq.Should().Be(4, "the item made for the buyer follows the claim");
 
         // The redeem takes the revenue off the offer (seq 0) and credits it (seq 1).
         (await marketplace.RedeemCreditsAsync(SELLER, Ct)).Should().Be(97);
@@ -519,6 +564,13 @@ public sealed partial class MarketplaceTests : IDisposable
         off.CauseRef.Should().Be(offerId.ToString());
     }
 
+    /// <summary>The movement that made the buyer's item in their inventory.</summary>
+    private AssetMovementOutboxEntity MadeForBuyer() =>
+        Movements()
+            .Should()
+            .ContainSingle(x => x.ToKind == PlaceKind.Inventory && x.ToOwner == BUYER)
+            .Subject;
+
     /// <summary>A chair of the seller's, listed and bought; answers the offer id.</summary>
     private async Task<int> SellAsync(int price)
     {
@@ -548,6 +600,7 @@ public sealed partial class MarketplaceTests : IDisposable
             _catalog.Fakes.Create<IInventoryFurnitureLoader>(),
             _time,
             movements,
+            TestCustody.Over(_catalog.Db, movements),
             NullLogger<MarketplaceService>.Instance
         );
 
@@ -1245,8 +1298,10 @@ public sealed partial class MarketplaceTests : IDisposable
     [Fact]
     public async Task A_sale_waits_in_the_earnings_vault_and_its_claim_pays_the_seller()
     {
+        var sources = new IncomeRewardSourceRegistry();
+        sources.Register([new MarketplaceIncomeRewardSource(_marketplace)]);
         var vault = new IncomeRewardService(
-            [new MarketplaceIncomeRewardSource(_marketplace)],
+            sources,
             _catalog.Db,
             _catalog.Fakes.Create<IGrainFactory>(),
             _time,

@@ -5,6 +5,7 @@ using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Media;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Hotel;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Tests.Assets;
@@ -106,6 +107,52 @@ public sealed class MediaLibraryTests : IDisposable
             .Items.Select(x => x.Path)
             .Should()
             .Equal("web_promo/winter.png");
+    }
+
+    [Fact]
+    public async Task Search_CountsARoomsBackgroundAsAUse_SoItsPictureIsKept()
+    {
+        using var world = new FurnitureWorld();
+        using var folder = new AssetFolder(world.Db);
+        var library = new MediaLibrary(
+            world.Db,
+            folder.Store,
+            TimeProvider.System,
+            NullLogger<MediaLibrary>.Instance
+        );
+
+        world.AddPlayer(1, "owner");
+        world.AddRoom(5, 1);
+        world.AddDefinition(1, "ads_background", RoomBrandingFurniture.LOGIC_NAME);
+        world.AddFurni(
+            1,
+            1,
+            1,
+            5,
+            extraData: """{"stuff":{"Data":{"state":"1","imageUrl":"https://assets.example/c_images/ads_bg/sky.png"}}}"""
+        );
+        await folder.Store.WriteAsync(
+            AssetBundleKind.LibraryImage,
+            "ads_bg/sky.png",
+            Png(1, 1),
+            Ct
+        );
+
+        var image = await library.GetAsync("library:ads_bg/sky.png", Ct);
+
+        image!
+            .UsedOn!.Should()
+            .ContainSingle()
+            .Which.Should()
+            .BeEquivalentTo(
+                new
+                {
+                    Area = "room",
+                    Id = "5",
+                    Field = "ads_background",
+                    Link = "/rooms/5",
+                }
+            );
     }
 
     [Fact]
@@ -257,6 +304,52 @@ public sealed class MediaLibraryTests : IDisposable
                 "c_images/web_promo/b.png",
                 "c_images/web_promo/c.png"
             );
+    }
+
+    [Theory]
+    [InlineData("catalogue", "promo.png", "Catalog > Images")]
+    [InlineData("catalogue", "icon_7.png", "Catalog > Images")]
+    [InlineData("album1584", "ADM.gif", "badge")]
+    public async Task Upload_LeavesTheFoldersOfTheCatalogAndTheBadgesToTheirOwnPages(
+        string folder,
+        string file,
+        string why
+    )
+    {
+        byte[] gif = [.. "GIF89a"u8, 1, 0, 1, 0, 0, 0, 0, 0x3B];
+
+        var result = await Library.UploadAsync(
+            [(file, file.EndsWith(".gif", StringComparison.Ordinal) ? gif : Png(1, 1))],
+            folder,
+            PlayerId.Parse(1),
+            Ct
+        );
+
+        result.Items.Should().BeEmpty();
+        result.Refused.Should().ContainSingle().Which.Why.Should().Contain(why);
+        // A PNG beside the badges is a notice's picture, and the library's.
+        (await Library.UploadAsync([("NO2.png", Png(1, 1))], "album1584", PlayerId.Parse(1), Ct))
+            .Items.Should()
+            .ContainSingle();
+    }
+
+    [Fact]
+    public async Task Search_GivesACatalogPicturesPathInTheLibrary_AndItsPageNameOnlyWhenAPageCanShowIt()
+    {
+        Library_("catalogue/header.gif", [.. "GIF89a"u8, 1, 0, 1, 0, 0, 0, 0, 0x3B]);
+        Library_("catalogue/feature.png", Png(1, 1));
+        Library_("habbicons/abc/habbicons.json", "{}"u8.ToArray());
+
+        var found = await Library.SearchAsync(new MediaQuery(), Ct);
+
+        // The client puts .gif after the name a page gives, so a page can show no PNG.
+        found
+            .Items.Select(x => (x.Id, x.Values.Relative, x.Values.CatalogPicture))
+            .Should()
+            .BeEquivalentTo([
+                ("catalog:feature.png", "catalogue/feature.png", null),
+                ("catalog:header.gif", "catalogue/header.gif", "header"),
+            ]);
     }
 
     [Fact]

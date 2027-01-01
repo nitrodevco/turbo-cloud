@@ -153,10 +153,13 @@ sources.
 | 38 | 2 | "Choose type:" | 0 lower than, 1 equals, 2 higher than |
 
 - **Group Member (10, 21):** the text is empty for "Current group", the room's own, or the id of
-  a group picked from the list of the groups you are in.
-- **Triggerer Matches (26, 27):** the text is the name typed under "Specific user", 32
-  characters, and empty for "Any user". The second user slot is who to compare with: the user
-  named in the box by default.
+  a group picked from the list of the groups you are in. A user passes for any group they are in,
+  worn or not (official client capture 2026-12-23: a member of one group wearing another's badge
+  passed for both, and not for a group they are not in). The text is stored as a 64-bit number, or
+  as nothing when it is none.
+- **Triggerer Matches (26, 27):** the text is the name typed under "Specific user" (the input takes
+  32 characters, the save more), and empty for "Any user". The second user slot is who to compare
+  with: the user named in the box by default.
 - **User Is Performing Action (32, 33):** the text narrows a sign or a dance as the trigger's
   does ([User Performs Action](wired-triggers.md#user-performs-action-16)): `"5"` for a sign 0
   to 17, `"dance 2"` for a dance 1 to 4, and empty otherwise.
@@ -177,7 +180,8 @@ sources.
 
 - **Time Matches (28), Date Matches (29):** the text is the timezone picked under "Select
   timezone", one of the hotel's `wired.timezones`; the dropdown shows only when the hotel
-  offers more than one. A range whose low end is past its high end wraps round (hours 22 to 2,
+  offers more than one. An old name (`US/Central`, `EET`) works on every host, also where the
+  system no longer has it (Ubuntu's `tzdata-legacy`). A range whose low end is past its high end wraps round (hours 22 to 2,
   days 30 to 26), a year range like that never holds.
 - **Date and Time (24):** "Start date:" and "End date:", typed as `YYYY/MM/DD HH:MM` and written
   as unix seconds. The editor writes no int for a date it cannot read and never an end without
@@ -207,7 +211,8 @@ Chest Has X Items (45) and Chest Contains Furni Type (46) write the number, 0 to
 number-or-variable switch, the variable's holder (context by default) and the comparison (the
 six of Variable Value, `>` by default). Code 45 compares what each picked chest holds, furni or
 credits; code 46 counts each furni type of its first slot over the picked chests together, and
-takes furni chests only.
+takes furni chests only. Neither asks for the chest to be unlocked or a wired chest
+([Wired Stacks at Runtime](wired-stacks.md#chests)).
 
 ## Not in the checked room
 
@@ -235,23 +240,23 @@ A box here does what Habbo's does and nothing more, with no option of our own
 
 - Every condition kept up to 2000 characters of text, even one whose editor has no text input.
   A condition now keeps only what its editor writes: none, or a badge code of 1000 characters,
-  a user name of 32, a timezone's name, a group's id, or a sign or dance filter.
+  a user name, a timezone's name, a group's id, or a sign or dance filter.
 - Has Variable and its "not" box accepted a global target, which their editor does not offer,
   and looked for the variable on no holder. The save is taken, as Habbo takes it, and a global
   variable is always held.
+- Triggerer Matches read its user type as a mask, so 3 matched a Habbo or a pet. It is one kind
+  held within 1 to 4, as on Users By Type: Habbo stored 0 as 1 and 5 and 8 as 4, and with a
+  Habbo clicking, 1 and 0 held and 2, 3, 5 and 8 did not (`qlab-ctx29` r1).
+- Triggerer Matches cut its name to the 32 characters of its input. Habbo kept names of 100 and 500
+  (`qlab-ctx63`, 2026-12-25), and so does ours.
+- Less Than x Secs refused a time below 1 or past 1201, and More Than one of 0. Habbo stores 0,
+  1202 and 5000 as sent on both (`qlab-ctx29` c3, c4), and so does ours.
+- User Direction refused a mask past 255. Habbo stored 256 and 511 as 255 (`qlab-ctx29` r2), and
+  so does ours; with no direction ticked it never holds, there and here.
+- Time Matches and Date Matches kept a timezone the server does not know, and read the room's.
+  Habbo stores it as none (`Mars/Olympus`), and so does ours; it kept `Europe/Helsinki`, which
+  its list does not offer (`qlab-ctx29` c10 to c12).
 
-Not known, because the editor never sends it and no such save was made on Habbo:
-
-- Whether Habbo takes a Variable Age comparison of 1 (equals), which its editor does not offer;
-  here it is taken and compares for the exact millisecond.
-- Whether Habbo takes a "User type:" other than 1, 2 or 4 in Triggerer Matches. Here it is read
-  as the mask the Users By Type selector saves, so 3 matches a Habbo or a pet.
-- What Less Than x Secs keeps of a time past its slider. More Than kept 1 and 1202 as sent; here
-  More Than takes any time from 1 up and Less Than 1 to 1201.
-- Whether a user name of more than 30 characters is refused in Triggerer Matches, as Users By
-  Name refuses one (`wiredfurni.error.username_length`); here it is cut to the input's 32.
-- What User Direction answers with no direction ticked; here it never holds.
-- Whether a pet or a bot counts in User count in Room; here only Habbos count.
-- Whether Habbo refuses a Has Variable save that picks an always-available variable, or a
-  Variable Value save that picks one without a value. Here both are saved.
-- What a timezone outside the hotel's list does; here the room's own timezone is used.
+Saves Habbo took as sent, as ours does (`qlab-ctx29`, official client capture 2026-12-21): a
+Variable Age comparison of 1 (equals), which its editor does not offer; Has Variable picking an
+always-available variable (`@class_id`); Variable Value picking one without a value.

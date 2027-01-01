@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using Turbo.Primitives.Action;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Rooms;
@@ -226,7 +228,7 @@ public sealed partial class RoomWiredSystem : IRoomPickupLimit
     /// Where the variable changes made right now come from: wired in this room, unless the
     /// inspection tool or Variable Management is making them (<see cref="WiredVariableChangedEvent.Origin"/>).
     /// </summary>
-    public WiredVariableChangeOriginType ChangeOrigin { get; private set; }
+    public WiredVariableChangeOriginType ChangeOrigin { get; internal set; }
 
     public async Task<bool> ApplyVariableMenuOperationAsync(
         WiredVariableBinding binding,
@@ -498,12 +500,15 @@ public sealed partial class RoomWiredSystem : IRoomPickupLimit
             ProcessVariable(variable);
     }
 
-    private async Task ProcessVariableBoxesAsync(long now, CancellationToken ct)
+    internal async Task ProcessVariableBoxesAsync(long now, CancellationToken ct)
     {
         if (_dirtyVariableBoxIds.Count == 0)
             return;
 
-        var dirtyVariableBoxIds = _dirtyVariableBoxIds.ToList();
+        // An echo describes itself from its source, and an add-on from the variable on its tile, so
+        // an echo comes after every other box and what stands on it after the echo. Loaded before
+        // its source, an echo had no kind and answered nothing until it was saved again.
+        var dirtyVariableBoxIds = _dirtyVariableBoxIds.OrderBy(DescriptionOrder).ToList();
 
         _dirtyVariableBoxIds.Clear();
 
@@ -515,15 +520,52 @@ public sealed partial class RoomWiredSystem : IRoomPickupLimit
             NoteVariableOfBox(boxId, changed, changedIds);
 
         foreach (var boxId in dirtyVariableBoxIds)
-            await ProcessVariableBoxAsync(boxId, ct);
+            await TryProcessVariableBoxAsync(boxId, ct);
 
         foreach (var boxId in dirtyVariableBoxIds)
             NoteVariableOfBox(boxId, changed, changedIds);
 
         foreach (var boxId in DependentBoxIds(dirtyVariableBoxIds, changed, changedIds))
-            await ProcessVariableBoxAsync(boxId, ct);
+            await TryProcessVariableBoxAsync(boxId, ct);
 
         _variablesSnapshot = null;
+    }
+
+    private int DescriptionOrder(int boxId)
+    {
+        if (!FurniModule.TryGetFloorItem(boxId, out var item))
+            return 0;
+
+        return item.Logic switch
+        {
+            WiredVariableEcho => 1,
+            IWiredSubVariableProvider
+                when FurniModule
+                    .GetFloorItemsOnTile(MapModule.ToIdx(item.X, item.Y))
+                    .Any(x => x.Logic is WiredVariableEcho) => 2,
+            _ => 0,
+        };
+    }
+
+    /// <summary>
+    /// One box that fails to load (a From Another Room whose room is gone) is logged and left out,
+    /// as a stack's box is: the throw took every variable box after it out of the room.
+    /// </summary>
+    private async Task TryProcessVariableBoxAsync(int boxId, CancellationToken ct)
+    {
+        try
+        {
+            await ProcessVariableBoxAsync(boxId, ct);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(
+                ex,
+                "Failed to load wired variable box {ObjectId} in room {RoomId}",
+                boxId,
+                _roomGrain.RoomId
+            );
+        }
     }
 
     private void NoteVariableOfBox(

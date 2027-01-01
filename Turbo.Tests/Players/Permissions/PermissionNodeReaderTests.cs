@@ -27,8 +27,6 @@ public class PermissionNodeReaderTests
             "the client alone gates opening the Builders Club catalog, at the level this projects to",
         [PermissionNodes.Chat.FURNI_CHOOSER] =
             "the :furni chooser is the client's, at the level this projects to",
-        [PermissionNodes.Catalog.GIFT_HIDE_SENDER] =
-            "buying a gift is a stub; it gates ShowPurchaserName once gifts are built",
         [PermissionNodes.Perk.CAMERA] = "projected to a perk",
         [PermissionNodes.Perk.MOUSE_ZOOM] = "projected to a perk",
         [PermissionNodes.Perk.CITIZEN] = "projected to a perk",

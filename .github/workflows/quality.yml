@@ -29,7 +29,7 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
 
 jobs:
-  # Analyzers and code style on everything the tests compile, beside the test shards.
+  # Analyzers and code style on everything the tests compile, beside the test shards: a warning fails it.
   build:
     name: build-ubuntu-latest
     runs-on: ubuntu-latest
@@ -250,15 +250,3 @@ jobs:
       - name: Check governance files
         if: steps.scope.outputs.docs_only != 'true'
         run: dotnet msbuild Turbo.Main/Turbo.Main.csproj -t:TurboCloudAiGovernanceCheck -p:TurboAIPolicyPhase=1
-
-      - name: Restore dependencies
-        if: steps.scope.outputs.docs_only != 'true'
-        run: dotnet restore Turbo.Main/Turbo.Main.csproj
-
-      - name: Check code style
-        if: steps.scope.outputs.docs_only != 'true'
-        run: dotnet format Turbo.Main/Turbo.Main.csproj style --verify-no-changes --no-restore
-
-      - name: Check analyzer fixes
-        if: steps.scope.outputs.docs_only != 'true'
-        run: dotnet format Turbo.Main/Turbo.Main.csproj analyzers --verify-no-changes --no-restore

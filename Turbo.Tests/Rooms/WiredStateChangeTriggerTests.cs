@@ -1,9 +1,17 @@
 using FluentAssertions;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture.StuffData;
 using Turbo.Primitives.Messages.Incoming.Userdefinedroomevents;
+using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums.Wired;
+using Turbo.Primitives.Rooms.Events;
 using Turbo.Primitives.Rooms.Events.RoomItem;
+using Turbo.Primitives.WiredTrading;
+using Turbo.Primitives.WiredTrading.Enums;
+using Turbo.Primitives.WiredTrading.Grains;
+using Turbo.Primitives.WiredTrading.Snapshots;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.WiredTrading;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -159,5 +167,70 @@ public sealed class WiredStateChangeTriggerTests
         );
 
         matched.Should().Be(fires);
+    }
+
+    // A chest's contents, lock and settings are its stuff data beside its state. The trigger fired
+    // as the chest opened and closed, and not on a deposit, a withdrawal or an unlock (official
+    // client capture 2026-12-25, qlab-ctx54). Ours fired on all of them.
+    [Fact]
+    public async Task A_chests_state_changes_as_it_opens_and_closes_and_not_with_its_contents_or_lock()
+    {
+        const int CHEST = 23;
+        var heard = new StatesHeard(_room, CHEST);
+        using var registration = _room.Harness.EventListeners.Register([heard]);
+        var chest = (FurnitureWiredChestLogic)
+            _room
+                .AddFloorItem(CHEST, 5, 5, "wired_chest_furni", createLogic: (factory, ctx) =>
+                    new FurnitureWiredFurniChestLogic(factory, ctx)
+                )
+                .Logic;
+        var map = (IMapStuffData)chest.StuffData;
+        _room.Harness.Fakes.Handlers[nameof(IWiredChestGrain.WithdrawAsync)] = _ =>
+            Task.FromResult(
+                new WiredChestMoveResultSnapshot
+                {
+                    Failure = null,
+                    TransactionId = 1,
+                    Coins = 0,
+                    Items = [],
+                    Summary = WiredChestSummarySnapshot.Empty with { ItemCount = 3 },
+                }
+            );
+
+        await chest.GiveAsync(
+            1,
+            "a1",
+            1,
+            null,
+            WiredChestIterationMode.FirstInFirstOut,
+            WiredTransactionType.Manual,
+            string.Empty,
+            earningsCategory: null,
+            fromHold: false,
+            Ct
+        );
+        await chest.SetLockedAsync(true);
+
+        map.Data[WiredChestData.CONTENTS_COUNT].Should().Be("3");
+        chest.IsLocked.Should().BeTrue();
+        heard.States.Should().BeEmpty();
+
+        await chest.SetStateAsync(WiredChestData.OPEN_STATE);
+        await chest.SetStateAsync(WiredChestData.CLOSED_STATE);
+
+        heard.States.Should().Equal(WiredChestData.OPEN_STATE, WiredChestData.CLOSED_STATE);
+    }
+
+    private sealed class StatesHeard(WiredRoom room, int itemId) : IRoomEventListener
+    {
+        public List<int> States { get; } = [];
+
+        public Task OnRoomEventAsync(RoomEvent evt, CancellationToken ct)
+        {
+            if (evt is RoomItemStateChangedEvent changed && changed.ObjectId == itemId)
+                States.Add(room.FloorItem(itemId).Logic.GetState());
+
+            return Task.CompletedTask;
+        }
     }
 }

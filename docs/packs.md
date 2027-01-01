@@ -8,14 +8,15 @@
 - [Who may install what](#who-may-install-what)
 - [Uninstalling](#uninstalling)
 - [Making a pack from a hotel](#making-a-pack-from-a-hotel)
-- [The starter pack](#the-starter-pack)
+- [Turbo's packs](#turbos-packs)
 - [Writing a section](#writing-a-section)
 - [Routes](#routes)
 
 ## Introduction
 
-A new hotel has no room layouts, no navigator tabs, no currencies and no catalog root: nothing a
-player sees ([The First Hotel](first-hotel.md)). A **pack** brings that data. It is a plugin with
+A new hotel has no achievements, no furni that hand anything out and no prizes in the recycler
+([The First Hotel](first-hotel.md)). A **pack** brings such data, and furni, catalog pages, chat
+bubbles and rooms beside. It is a plugin with
 a `content/` folder, installed, updated, rolled back and uninstalled from the Plugins page as any
 plugin is ([Admin panel](admin-panel.md#plugins)), from an upload or a GitHub link. There is no
 second package format and no second place to install from.
@@ -33,8 +34,8 @@ turned off. Staff edit it afterwards like any other row.
 ## A pack
 
 ```
-starter/
-  manifest.json              { "Name": "Starter", "Key": "starter", "Version": "1.0.0", "Author": "Turbo" }
+my-pack/
+  manifest.json              { "Name": "My Pack", "Key": "my-pack", "Version": "1.0.0", "Author": "Me" }
   content/
     currencies.json          one file per section: a JSON list of items
     room-models.json
@@ -566,28 +567,15 @@ Both are `POST /plugins/{key}/package` with `content`. A pack names the hotel's 
 (`hotel`) and sends `contentOnly`, which leaves that plugin's files out and needs at least one
 section.
 
-## The starter pack
-
-`starter` is what a hotel needs before anyone can play, as Habbo has it:
-
-- the 36 room layouts the client's room creation window names (`model_a` to `model_z`, `model_0`
-  to `model_9`);
-- the navigator's four tabs (`official_view`, `hotel_view`, `roomads_view`, `myworld_view`);
-- the ten room categories Habbo's players file a room under, with Habbo's names and text keys;
-- Habbo's eleven event categories, by number;
-- `credits`, `duckets` and `diamonds`, the three currencies the client draws in the purse;
-- the catalog's root.
-
-The categories are the lists Habbo's server sent on 2026-12-20 (hhus, `UserFlatCats` and
-`UserEventCats`). Left out of Habbo's room categories: the six hidden ones, which no player can
-choose, and the second `global personal space`, the one Builders Club rooms are filed under on
-their own. A room category's name is its search code here, so two can't share one.
+## Turbo's packs
 
 The official packs are in the `nitrodevco/turbo-packs` repository, one folder per pack. Link the
-repository on the Plugins page and name the pack's folder, or upload the folder as a zip.
+repository on the Plugins page and name the pack's folder, or upload the folder as a zip. What every
+new hotel starts with (room layouts, the navigator, currencies, the catalog's root) is not a pack:
+`setup` fills it in from `scripts/sql/fresh-start/` ([Database](database.md)).
+
 `habbo-achievements` is Habbo's achievement catalog
-([Achievements](achievements.md#the-habbo-pack)); install it after `starter`, whose duckets its
-level rewards are paid in.
+([Achievements](achievements.md#the-habbo-pack)). Its level rewards are paid in duckets.
 
 `habbo-furniture` is what Habbo's furni do that its furni data does not say: 320 crackables with
 their contents, 453 vending furni with their hand items and 53 crafting tables with 767 recipes

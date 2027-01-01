@@ -16,6 +16,7 @@ using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Texts;
+using Turbo.Habbo.Files;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -931,13 +932,21 @@ internal sealed class GamedataFigureService(
                 current = null;
             }
 
-            var previous = known is null ? null : Read(known.Data);
-            var (action, fields) = Decide(
-                kind,
-                mine,
-                current?.Record,
-                previous is null ? null : InHotelNumbers(kind, previous, id, parts)
-            );
+            // Nearly every record is as the hotel has it (or as it was when the hotel removed it),
+            // and is kept in the shape Habbo's is read in: only one that differs is read to say how.
+            var unchanged = current is null
+                ? known?.Data == FigureRecords.Json(record)
+                : current.Data == FigureRecords.Json(mine);
+            var (action, fields) = unchanged
+                ? (null, [])
+                : Decide(
+                    kind,
+                    mine,
+                    current?.Record,
+                    known is not null && Read(known.Data) is { } previous
+                        ? InHotelNumbers(kind, previous, id, parts)
+                        : null
+                );
 
             plan.Add(
                 new PlanItem(kind, key, record, mine, id, current, known, action, fields, writer)

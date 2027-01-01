@@ -32,6 +32,9 @@ public abstract class FurnitureWiredUiLogic(
     // Arrows and space: what the keyboard's editor starts with (UnknownClass_ece851's defaults).
     private static readonly int[] DEFAULT_KEYS = [37, 38, 39, 40, 32];
 
+    // A fresh cutscene's: one choice with no id and no text (official client capture 2026-12-21).
+    private static readonly WiredUiData FRESH_CUTSCENE = new() { Options = [new()] };
+
     private WiredUiSnapshot? _ui;
 
     public abstract WiredUiType UiType { get; }
@@ -132,7 +135,7 @@ public abstract class FurnitureWiredUiLogic(
             _ctx.RoomObject.ExtraData,
             WiredUiData.SECTION,
             Logger
-        ) ?? new WiredUiData();
+        ) ?? (UiType == WiredUiType.Cutscene ? FRESH_CUTSCENE : new WiredUiData());
 
         return new WiredUiSnapshot
         {
