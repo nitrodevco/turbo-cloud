@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [A command named refresh (2027-01-01)](#a-command-named-refresh-2027-01-01)
 - [RequiresRestart (2027-01-01)](#requiresrestart-2027-01-01)
 - [Purchases (2026-12-26)](#purchases-2026-12-26)
 - [The gamedata's address (2026-12-25)](#the-gamedatas-address-2026-12-25)
@@ -33,6 +34,13 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## A command named refresh (2027-01-01)
+
+Only a plugin with a command or an alias named `refresh` has anything to do.
+
+1. Give it another name: core's `:refresh <subject>` has that one now, and a second registration of a
+   name is refused. A hotel's texts for the command move with it, from `command.refresh.*`.
 
 ## RequiresRestart (2027-01-01)
 
