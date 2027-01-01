@@ -63,6 +63,10 @@ write_conf() {
     say "TURBO_DIR=\"$DIR\""
     say "TURBO_USER=\"$RUN_AS\""
     say "PARTS=\"$PARTS\""
+    # The deploy.sh of a hotel that is set up again reads it here, until its first update brings the one that doesn't.
+    if [ -d "$DIR/server/scripts" ] && [ ! -f "$DIR/server/scripts/ploi/restart.sh" ]; then
+      say "AUTO=\"${AUTO/hotel/server panel site}\""
+    fi
     for part in server panel site client imager; do
       repo="${part^^}_REPO" branch="${part^^}_BRANCH"
       say "$repo=\"${!repo}\""
@@ -264,7 +268,8 @@ main() {
     . "$CONF"
     DIR="$TURBO_DIR" RUN_AS="$TURBO_USER" was_parts="$PARTS"
     # From before there was `stable` (install.sh).
-    if grep -q '^AUTO=' "$CONF" && [ "$SERVER_REPO $SERVER_BRANCH" = "$(repo_of server) main" ]; then SERVER_BRANCH=stable; fi
+    if [ ! -f /etc/systemd/system/turbo-deploy.path ] && grep -q '^AUTO=' "$CONF" \
+      && [ "$SERVER_REPO $SERVER_BRANCH" = "$(repo_of server) main" ]; then SERVER_BRANCH=stable; fi
   fi
   if [ -r "$ANSWERS" ]; then
     # shellcheck disable=SC1090

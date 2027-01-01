@@ -328,7 +328,7 @@ turbo_undo() {
 # next one from starting. Ends the script with 4 when staff call it off or the hotel is closing already.
 turbo_stop() {
   local pid="$1" what="$2" who="$3" now="$4" folder="$TURBO_UPDATES_PATH"
-  local id said told="" since=$SECONDS until=0 timeout="${TURBO_STOP_TIMEOUT:-60}"
+  local id said at told=0 since=$SECONDS until=0 timeout="${TURBO_STOP_TIMEOUT:-60}"
 
   if [ "$now" = no ]; then
     id="$(date +%s)-$$"
@@ -342,8 +342,11 @@ turbo_stop() {
 
       case "$said" in
         "$id counting "*)
-          if [ "$said" != "$told" ]; then
-            told="$said" until="${said##* }"
+          until="${said##* }"
+          # Said again when staff move it, not when it only begins to close.
+          at=$((until - told))
+          if [ "${at#-}" -gt 2 ]; then
+            told="$until"
             turbo_say_countdown "$((until - $(date +%s)))"
           fi
           [ "$(date +%s)" -le "$((until + timeout))" ] \

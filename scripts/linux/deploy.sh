@@ -566,8 +566,8 @@ deploy() {
   find "$UPDATES/logs" -type f -name '*.log' -printf '%f\n' | sort -r | tail -n "+$KEEP_LOGS" \
     | while read -r old; do rm -f "${UPDATES:?}/logs/${old:?}"; done
   printf '%s\n' "$group" >"$STATE/deploying"
-  # Counted as failed until it is live, however it ends.
-  printf '%s\n' "$WANTED" >"$STATE/$group.failed"
+  # Counted as failed until it is live, however it ends: a power cut leaves no time to say so.
+  printf '%s\n%s\n' "$WANTED" "It was cut off." >"$STATE/$group.failed"
   rm -f "${STATE:?}/why" "${STATE:?}/$group.waiting" "${STATE:?}/$group.postponed"
   echo building >"$UPDATES/step"
   RUNNING="$(jq -nc --arg part "$group" --arg by "$BY" --arg log "$LOG" \

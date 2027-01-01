@@ -417,9 +417,9 @@ the installer again now and then to bring those up to date too.
 ### A Hotel From Before the Updates Page
 
 A hotel installed before 2027 follows `main`, and its Updates page can show nothing yet. Run the installer once more:
-that adds what the page needs, and changes the hotel to `stable` unless you chose a branch yourself. The first update
-to a version with the countdown still restarts the hotel without a warning, as the server that runs doesn't know
-it yet.
+that adds what the page needs, and changes the hotel to `stable` unless you chose a branch yourself. Then update it with
+`sudo turbo deploy`, unless it updates by itself. That first update still restarts the hotel without a warning, as the
+server that runs doesn't know the countdown yet.
 
 ### When It Needs Your Yes
 

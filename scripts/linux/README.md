@@ -92,6 +92,8 @@ It was set up once:
   is root's.
 - The `deploy.sh` that runs is the one of the version that is live, and it calls the `scripts/ploi/deploy.sh` of the newer one:
   the options and the codes they end with stay as they are, and a new one is only added.
+- `setup.sh` and `turbo` are the newest, and the hotel's folder may still have an older version's scripts. Setup doesn't
+  update the hotel, so it leaves what those read (`AUTO` in `turbo.conf`), and `turbo` does without a script they don't have.
 - Root writes in the hotel's folder as that user too (`write_as_turbo`): what is there may be a link.
 - A password is on no command line, where a list of programs shows it: it goes through the environment, a
   file only its owner reads, or standard input.

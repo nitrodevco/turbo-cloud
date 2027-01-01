@@ -182,6 +182,8 @@ auto() {
     '{ automatic: ($parts | split(" ")), at: (if $at == "" then null else $at end) }' \
     | as_turbo sh -c 'mkdir -p "$1" && cat >"$1/settings.json.new" && mv -f "$1/settings.json.new" "$1/settings.json"' _ \
       "$TURBO_DIR/server/.deploy/updates"
+  # Where the deploy.sh from before that file has it (setup.sh, write_conf).
+  sed -i "s/^AUTO=.*/AUTO=\"${next/hotel/server panel site}\"/" "$CONF"
 
   if [ -z "$next" ]; then
     echo "Nothing updates by itself now."
@@ -202,7 +204,9 @@ restart() {
   # shellcheck disable=SC2086
   units="$(services $named)"
 
-  if has turbo-server.service "$(paste -sd' ' <<<"$units")" && systemctl is-active --quiet turbo-server.service; then
+  # A server from before the countdown has no restart.sh.
+  if has turbo-server.service "$(paste -sd' ' <<<"$units")" && systemctl is-active --quiet turbo-server.service \
+    && [ -f "$TURBO_DIR/server/scripts/ploi/restart.sh" ]; then
     # shellcheck disable=SC2086
     as_turbo bash "$TURBO_DIR/server/scripts/ploi/restart.sh" $now || exit 1
     units="$(grep -vxF turbo-server.service <<<"$units" || true)"
