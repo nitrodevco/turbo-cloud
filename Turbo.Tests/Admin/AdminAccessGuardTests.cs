@@ -1,10 +1,11 @@
-using System.Reflection;
+using System.Net.Http;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Admin.Api;
+using Turbo.Admin.Configuration;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -93,12 +94,58 @@ public sealed class AdminAccessGuardTests : IAsyncDisposable
             .BeEmpty();
     }
 
+    /// <summary>
+    /// A panel on an address of its own asks the browser's question before each change, and the
+    /// answer lists the methods it may use. PATCH was not on it, so renaming a picture in the
+    /// media library, and a plugin's PATCH route, failed there and nowhere else.
+    /// </summary>
+    [Fact]
+    public async Task Every_method_a_route_answers_may_be_called_from_the_panels_address()
+    {
+        var routes = await RoutesAsync();
+        using var client = new HttpClient();
+        var refused = new List<string>();
+
+        foreach (var method in routes.Select(x => x.Method).Distinct())
+        {
+            // Any route of that method without a parameter to fill in.
+            var path = routes.First(x => x.Method == method && !x.Path.Contains('{')).Path;
+            using var question = new HttpRequestMessage(
+                HttpMethod.Options,
+                $"http://127.0.0.1:{_port}/{path.TrimStart('/')}"
+            );
+
+            question.Headers.Add("Origin", new AdminConfig().PanelUrl);
+            question.Headers.Add("Access-Control-Request-Method", method);
+
+            using var answer = await client.SendAsync(
+                question,
+                TestContext.Current.CancellationToken
+            );
+
+            if (
+                !answer.Headers.TryGetValues("Access-Control-Allow-Methods", out var allowed)
+                || !string.Join(',', allowed)
+                    .Split(',', StringSplitOptions.TrimEntries)
+                    .Contains(method)
+            )
+                refused.Add($"{method} {path}");
+        }
+
+        routes.Select(x => x.Method).Should().Contain("PATCH", "the media library edits with it");
+        refused.Should().BeEmpty();
+    }
+
     private sealed record Route(
-        string Name,
+        string Method,
+        string Path,
         bool Changes,
         IReadOnlyList<AdminAccess> Access,
         IReadOnlyList<AdminAccessNote> Notes
-    );
+    )
+    {
+        public string Name => $"{Method} {Path}";
+    }
 
     private async Task<List<Route>> RoutesAsync()
     {
@@ -111,7 +158,8 @@ public sealed class AdminAccessGuardTests : IAsyncDisposable
                 .SelectMany(x =>
                     (x.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["ANY"]).Select(
                         method => new Route(
-                            $"{method} {x.RoutePattern.RawText}",
+                            method,
+                            x.RoutePattern.RawText ?? string.Empty,
                             !HttpMethods.IsGet(method) && !HttpMethods.IsHead(method),
                             x.Metadata.GetOrderedMetadata<AdminAccess>(),
                             x.Metadata.GetOrderedMetadata<AdminAccessNote>()
