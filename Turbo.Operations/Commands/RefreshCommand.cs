@@ -17,7 +17,7 @@ using Turbo.Primitives.Texts;
 
 namespace Turbo.Operations.Commands;
 
-public enum ReloadSubject
+public enum RefreshSubject
 {
     Catalog,
     Texts,
@@ -33,21 +33,22 @@ public enum ReloadSubject
     PetSpeech,
 }
 
-public sealed record ReloadArguments(ReloadSubject Subject);
+public sealed record RefreshArguments(RefreshSubject Subject);
 
 /// <summary>
-/// <c>:reload subject</c>. Has the hotel read one thing it caches from the database again, after
-/// a hand edit: one command with a subject, not one command per cache. A subject is here only
+/// <c>:refresh subject</c>. Has the hotel read one thing it caches from the database again, after
+/// a hand edit: one command with a subject, not one command per cache. Not <c>:reload</c>, which the
+/// client runs itself (it saves and reloads the room). A subject is here only
 /// because something holds it in memory; a reload that fails keeps what was loaded, as each
 /// provider does for itself.
 /// </summary>
 [Command(
-    "reload",
+    "refresh",
     Description = "Read the catalog, texts, furniture, filter words and the like from the database again",
     Category = CommandCategories.ADMINISTRATION
 )]
 [RequiresPermission(PermissionNodes.Command.RELOAD)]
-public sealed class ReloadCommand(
+public sealed class RefreshCommand(
     ICatalogSnapshotProvider<NormalCatalog> normalCatalog,
     ICatalogSnapshotProvider<BuildersClubCatalog> buildersClubCatalog,
     IHotelTextProvider textProvider,
@@ -61,80 +62,80 @@ public sealed class ReloadCommand(
     IAchievementCatalog achievements,
     IWordFilter wordFilter,
     PluginManager pluginManager
-) : IOperatorCommand<ReloadArguments>
+) : IOperatorCommand<RefreshArguments>
 {
-    private const string RELOADED = "reloaded";
+    private const string REFRESHED = "refreshed";
     private const string PLUGINS_WAITING = "plugins_waiting";
 
     public IReadOnlyDictionary<string, string> DefaultTexts { get; } =
         new Dictionary<string, string>
         {
-            [RELOADED] = "Reloaded %0%.",
-            [PLUGINS_WAITING] = "Reloaded plugins. These start when the server restarts: %0%.",
+            [REFRESHED] = "Refreshed %0%.",
+            [PLUGINS_WAITING] = "Refreshed plugins. These start when the server restarts: %0%.",
         };
 
     public async ValueTask<CommandResult> ExecuteAsync(
         IOperatorCommandContext ctx,
-        ReloadArguments arguments,
+        RefreshArguments arguments,
         CancellationToken ct
     )
     {
         switch (arguments.Subject)
         {
-            case ReloadSubject.Catalog:
+            case RefreshSubject.Catalog:
                 await normalCatalog.ReloadAsync(ct);
                 await buildersClubCatalog.ReloadAsync(ct);
 
                 break;
-            case ReloadSubject.Texts:
+            case RefreshSubject.Texts:
                 // Texts are read from the database as they are asked for; this forgets those read.
                 textProvider.Invalidate();
 
                 break;
-            case ReloadSubject.Furni:
+            case RefreshSubject.Furni:
                 await furnitureDefinitionProvider.ReloadAsync(ct);
 
                 break;
-            case ReloadSubject.Navigator:
+            case RefreshSubject.Navigator:
                 await navigatorProvider.ReloadAsync(ct);
 
                 break;
-            case ReloadSubject.Currencies:
+            case RefreshSubject.Currencies:
                 await currencyTypeProvider.ReloadAsync(ct);
 
                 break;
-            case ReloadSubject.ChatStyles:
+            case RefreshSubject.ChatStyles:
                 await chatStyleProvider.ReloadAsync(ct);
 
                 break;
-            case ReloadSubject.RoomModels:
+            case RefreshSubject.RoomModels:
                 await roomModelProvider.ReloadAsync(ct);
 
                 break;
-            case ReloadSubject.PetBreeds:
+            case RefreshSubject.PetBreeds:
                 await petBreedProvider.ReloadAsync(ct);
 
                 break;
-            case ReloadSubject.PetSpeech:
+            case RefreshSubject.PetSpeech:
                 await petSpeechProvider.ReloadAsync(ct);
 
                 break;
-            case ReloadSubject.Plugins:
+            case RefreshSubject.Plugins:
                 await pluginManager.LoadAllAsync(true, ct);
 
                 if (pluginManager.WaitingForRestart is { Count: > 0 } waiting)
                     return CommandResult.Done(PLUGINS_WAITING, string.Join(", ", waiting));
 
                 break;
-            case ReloadSubject.Achievements:
+            case RefreshSubject.Achievements:
                 await achievements.ReloadAsync(ct);
                 break;
-            case ReloadSubject.Filter:
+            case RefreshSubject.Filter:
                 await wordFilter.ReloadAsync(ct);
 
                 break;
         }
 
-        return CommandResult.Done(RELOADED, arguments.Subject.ToString().ToLowerInvariant());
+        return CommandResult.Done(REFRESHED, arguments.Subject.ToString().ToLowerInvariant());
     }
 }

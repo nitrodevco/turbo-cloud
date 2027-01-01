@@ -314,7 +314,7 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(
             PermissionNodes.Command.RELOAD,
-            "Use :reload to re-read the catalog, texts, furniture and the like from the database."
+            "Use :refresh to re-read the catalog, texts, furniture and the like from the database."
         ),
         new(
             PermissionNodes.Command.ACHIEVEMENTS,

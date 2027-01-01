@@ -10,7 +10,6 @@ public sealed record MeResponse(
     int Id,
     string Name,
     DateTime SessionExpiresAtUtc,
-    bool CanManagePermissions,
     bool CanResetPasskeys,
     bool CanViewRooms,
     bool CanImportRooms,

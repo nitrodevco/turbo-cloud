@@ -17,9 +17,6 @@ public interface IAssetPublishService
 {
     Task<IReadOnlyList<AssetPublishTargetSnapshot>> ListTargetsAsync(CancellationToken ct);
 
-    /// <summary>The target; null when there is no such target.</summary>
-    Task<AssetPublishTargetSnapshot?> GetTargetAsync(int targetId, CancellationToken ct);
-
     Task<AssetPublishTargetSnapshot> CreateTargetAsync(
         PublishTargetEdit edit,
         CancellationToken ct

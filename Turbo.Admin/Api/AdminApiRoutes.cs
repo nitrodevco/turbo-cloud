@@ -39,7 +39,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
                 policy
                     .WithOrigins(options.PanelUrl.TrimEnd('/'))
                     .WithHeaders("Authorization", "Content-Type")
-                    .WithMethods("GET", "POST", "PUT", "DELETE")
+                    .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
             )
         );
         web.AddRateLimiter(limiter =>

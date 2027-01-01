@@ -54,7 +54,7 @@ public sealed class AssetPublishTests : IDisposable
                 "bundled/furniture/table.nitro",
                 "bundled/furniture/lamp.nitro"
             );
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!.Pending.Should().Be(0);
+        (await _hotel.TargetAsync(target.Id, Ct)).Pending.Should().Be(0);
 
         var entry = (await _hotel.Publishing.GetHistoryAsync(target.Id, Ct))!.Single();
 
@@ -84,7 +84,7 @@ public sealed class AssetPublishTests : IDisposable
         (await File.ReadAllTextAsync(_hotel.TargetFileOf("table"), Ct)).Should().Be("left alone");
 
         await _hotel.PutBundleAsync("chair", Bytes("chair-v2", 400), Ct);
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!.Pending.Should().Be(1);
+        (await _hotel.TargetAsync(target.Id, Ct)).Pending.Should().Be(1);
 
         await _hotel.PublishAsync(target.Id, Ct);
 
@@ -176,7 +176,7 @@ public sealed class AssetPublishTests : IDisposable
             );
         Directory.EnumerateFileSystemEntries(_hotel.TargetFolder).Should().BeEmpty();
         (await _hotel.RecordedAsync(target.Id, Ct)).Should().BeEmpty();
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!.Pending.Should().Be(2);
+        (await _hotel.TargetAsync(target.Id, Ct)).Pending.Should().Be(2);
 
         var entry = (await _hotel.Publishing.GetHistoryAsync(target.Id, Ct))!.Single();
 
@@ -208,7 +208,7 @@ public sealed class AssetPublishTests : IDisposable
         (pending.Count, pending.Matched, pending.Bytes, pending.New, pending.Changed)
             .Should()
             .Be((2, 2, 450L, 1, 1));
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!.Pending.Should().Be(pending.Count);
+        (await _hotel.TargetAsync(target.Id, Ct)).Pending.Should().Be(pending.Count);
 
         var searched = (await _hotel.Publishing.GetPendingAsync(target.Id, " SOFA ", 0, Ct))!;
 
@@ -263,9 +263,7 @@ public sealed class AssetPublishTests : IDisposable
 
         entry.Error.Should().Contain(missing);
         entry.FinishedAt.Should().NotBeNull();
-        (await _hotel.Publishing.GetTargetAsync(target.Id, Ct))!
-            .LastPublish!.Id.Should()
-            .Be(entry.Id);
+        (await _hotel.TargetAsync(target.Id, Ct)).LastPublish!.Id.Should().Be(entry.Id);
     }
 
     [Fact]

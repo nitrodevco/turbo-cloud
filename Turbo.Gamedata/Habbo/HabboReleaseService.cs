@@ -496,19 +496,6 @@ internal sealed class HabboReleaseService(
         return (version, true);
     }
 
-    public async Task<HabboReleaseSnapshot?> GetAsync(int id, CancellationToken ct)
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var release = await dbCtx
-            .HabboReleases.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id, ct)
-            .ConfigureAwait(false);
-
-        return release?.ToSnapshot();
-    }
-
     private static int CountItems(byte[] data)
     {
         using var document = JsonDocument.Parse(data);
