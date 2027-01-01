@@ -1685,7 +1685,8 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 """{"effects":[{"id":"5","lib":"Dance1","type":"fx","revision":3},{"id":"dance.1","lib":"Dance1","type":"dance","revision":3}]}"""
             );
 
-        // A clothing library of the hotel's own, which no map lists: the parts its file holds.
+        // A clothing library of the hotel's own, which no map lists: the parts its file holds, in
+        // numbers of the hotel's own.
         var assets = new AssetBundleService(
             _db,
             Options.Create(_folder.Config),
@@ -1720,7 +1721,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         (await MapAsync(GamedataFiles.FIGURE_MAP))
             .Should()
             .Contain(
-                """{"id":"shirt_U_mine","parts":[{"id":77,"type":"ch"},{"id":77,"type":"ls"}]}"""
+                """{"id":"shirt_U_mine","parts":[{"id":20000,"type":"ch"},{"id":20000,"type":"ls"}]}"""
             );
 
         // A bundle taken away leaves the map.

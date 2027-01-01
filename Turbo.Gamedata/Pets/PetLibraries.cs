@@ -10,6 +10,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Pets;
 using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Assets.Publishing;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Gamedata.Pets;
@@ -316,13 +317,13 @@ internal sealed class PetLibraries(
                 places.Add(place);
             }
 
-            _numbers = new RowNumbers(taken, held, aside, FIRST);
+            _numbers = new RowNumbers(CustomNumbers.PETS, taken, held, aside);
         }
 
         /// <summary>
         /// The place a library's new type takes: one the published list names it at
         /// (<paramref name="wanted"/> among them first); else <paramref name="wanted"/> when it
-        /// is free; else the next free one.
+        /// is free; else the next free one of the hotel's own range.
         /// </summary>
         public int Take(string library, int? wanted = null)
         {
@@ -335,7 +336,7 @@ internal sealed class PetLibraries(
                 return place;
             }
 
-            return _numbers.Take(wanted ?? _numbers.Peek());
+            return wanted is { } habbo ? _numbers.Take(habbo) : _numbers.TakeNext();
         }
     }
 }

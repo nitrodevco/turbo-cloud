@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Plugins.Content;
@@ -37,7 +38,6 @@ internal sealed class AchievementContentSection(AchievementCatalog catalog)
 
     /// <summary>The id of a definition the hotel has yet to number.</summary>
     private const int UNNUMBERED = 0;
-    private const int FIRST_ID = 1;
     private const int FIRST_REVISION = 1;
     private const int DEFAULT_SCORE = 10;
     private const string NO_PAYLOAD = "{}";
@@ -202,7 +202,11 @@ internal sealed class AchievementContentSection(AchievementCatalog catalog)
     )
     {
         var answers = new Dictionary<string, ContentWritten>(StringComparer.Ordinal);
-        var first = stored.Count == 0 ? FIRST_ID : stored.Keys.Max() + 1;
+        // Above Habbo's own numbers, which a hotel's older achievements still have.
+        var first = Math.Max(
+            CustomNumbers.ACHIEVEMENT_START,
+            stored.Keys.DefaultIfEmpty().Max() + 1
+        );
         var taken = Numbered(drafts.Select(x => x.Draft), first);
 
         if (await RefusalAsync(taken, actor, ct).ConfigureAwait(false) is not null)

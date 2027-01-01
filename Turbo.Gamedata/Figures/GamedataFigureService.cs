@@ -406,7 +406,7 @@ internal sealed class GamedataFigureService(
                 }),
             ],
             NextColorId = numbers.Peek(),
-            NextPaletteId = new RowNumbers(rows).Peek(),
+            NextPaletteId = rows.DefaultIfEmpty().Max() + 1,
         };
     }
 
@@ -536,6 +536,11 @@ internal sealed class GamedataFigureService(
 
             if (!rows.TryGetValue(key, out var row))
             {
+                if (Number(kind, record) > RangeOf(kind).Last)
+                    throw new ArgumentException(
+                        $"{Describe(kind, key)} can't be numbered past {RangeOf(kind).Last}: the hotel's own {RangeOf(kind).What} are numbered {RangeOf(kind).First} to {RangeOf(kind).Last}."
+                    );
+
                 changes.Add(
                     (
                         Change(GamedataRecordType.Figure, kind, key, null, json),
@@ -752,6 +757,7 @@ internal sealed class GamedataFigureService(
             .ConfigureAwait(false);
 
         return new RowNumbers(
+            RangeOf(kind),
             await rows.ToListAsync(ct).ConfigureAwait(false),
             held,
             kind == FigureRecordKind.Color ? clientNumbers.Colors : clientNumbers.Sets
@@ -911,7 +917,7 @@ internal sealed class GamedataFigureService(
             }
             else if (numbers[kind].IsFree(id!.Value))
             {
-                numbers[kind].Take(id.Value);
+                numbers[kind].Occupy(id.Value);
                 current = null;
             }
             else if (
@@ -926,8 +932,8 @@ internal sealed class GamedataFigureService(
             else
             {
                 // The number is another's: Habbo's record is a row of its own under the next free
-                // one, never laid over what the hotel has there.
-                id = numbers[kind].Take(id.Value);
+                // one of the hotel's range, never laid over what the hotel has there.
+                id = numbers[kind].TakeNext();
                 mine = InHotelNumbers(kind, record, id, parts);
                 current = null;
             }
@@ -957,11 +963,16 @@ internal sealed class GamedataFigureService(
 
         RowNumbers Numbers(FigureRecordKind kind, IReadOnlySet<int> client) =>
             new(
+                RangeOf(kind),
                 ours.Where(x => x.Key.Item1 == kind).Select(x => x.Value.Entity.Id),
                 bases.Values.Where(x => x.Kind == kind).Select(x => x.FigureId).OfType<int>(),
                 client
             );
     }
+
+    /// <summary>The hotel's own numbers for a colour or a piece.</summary>
+    private static NumberRange RangeOf(FigureRecordKind kind) =>
+        kind == FigureRecordKind.Color ? CustomNumbers.CLOTHING_COLORS : CustomNumbers.CLOTHING;
 
     /// <summary>Habbo's number for a colour or a piece; none for a kind of clothing.</summary>
     private static int? Number(FigureRecordKind kind, JsonObject record) =>

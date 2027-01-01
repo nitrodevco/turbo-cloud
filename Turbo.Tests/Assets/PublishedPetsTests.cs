@@ -57,10 +57,11 @@ public sealed class PublishedPetsTests : IDisposable
         var job = await _hotel.PublishAsync(target.Id, Ct);
 
         job.Log.Should().Contain(x => x.StartsWith("Pets: 7 types"));
-        // The hotel's croco keeps type 2; frog and the hotel's own come after Habbo's places.
+        // The hotel's croco keeps type 2; frog and the hotel's own have places of the hotel's own,
+        // and those between name no pet.
         (await TypesAsync())
             .Should()
-            .Equal("dog", "cat", "croco", "gnome", "gnome", "frog", "dragondog");
+            .Equal(["dog", "cat", "croco", "gnome", "gnome", .. Empty(5), "frog", "dragondog"]);
 
         var breeds = await BreedsAsync();
 
@@ -70,7 +71,7 @@ public sealed class PublishedPetsTests : IDisposable
             .Select(x => (x.PaletteId, x.BreedId, x.ColorTag))
             .Should()
             .Equal((1, 2, 5), (3, 3, -1));
-        breeds.Select(x => x.TypeId).Distinct().Order().Should().Equal(1, 3, 4, 5, 6);
+        breeds.Select(x => x.TypeId).Distinct().Order().Should().Equal(1, 3, 4, 100, 101);
         breeds.Should().NotContain(x => x.TypeId == 2 || x.TypeId == 0);
 
         // A row the hotel had is kept as it set it.
@@ -115,13 +116,14 @@ public sealed class PublishedPetsTests : IDisposable
         await _hotel.PutPetAsync("dragondog", Pet("dragondog"), null, Ct);
         await _hotel.PublishAsync(target.Id, Ct);
 
-        (await TypesAsync()).Should().Equal("dog", "", "frog", "dragondog");
+        (await TypesAsync()).Should().Equal(["dog", "", "frog", .. Empty(3), "dragondog"]);
     }
 
     [Fact]
     public async Task A_pet_of_Habbos_whose_place_the_hotel_gave_its_own_takes_the_next_free_one()
     {
-        // The hotel's own pet came first, and has place 0.
+        // The hotel's own pet came first: the list it published before has it at place 0.
+        await SetTypesAsync("""["dragondog"]""");
         await _hotel.PutPetAsync("dragondog", Pet("dragondog"), null, Ct);
         // A sync reads Habbo's whole list before it takes a file.
         await _hotel.Pets.ListHabboAsync([(0, "dog"), (1, "cat")], Ct);
@@ -132,14 +134,14 @@ public sealed class PublishedPetsTests : IDisposable
 
         await _hotel.PublishAsync(target.Id, Ct);
 
-        // Habbo's dog gives way past Habbo's own places, so the cat keeps Habbo's.
-        (await TypesAsync()).Should().Equal("dragondog", "cat", "dog");
+        // Habbo's dog gives way to a place of the hotel's own, so the cat keeps Habbo's.
+        (await TypesAsync()).Should().Equal(["dragondog", "cat", .. Empty(2), "dog"]);
 
         // The next sync finds each by Habbo's place and moves nothing.
         await _hotel.Pets.ListHabboAsync([(0, "dog"), (1, "cat")], Ct);
         await _hotel.PublishAsync(target.Id, Ct);
 
-        (await TypesAsync()).Should().Equal("dragondog", "cat", "dog");
+        (await TypesAsync()).Should().Equal(["dragondog", "cat", .. Empty(2), "dog"]);
     }
 
     /// <summary>A pet bundle whose palettes are a master, one for the body, one for the hair alone, and a plain one.</summary>
@@ -161,6 +163,10 @@ public sealed class PublishedPetsTests : IDisposable
                 }
             )
             .Write();
+
+    /// <summary>The places that name no pet, from this one to where the hotel's own start.</summary>
+    private static IEnumerable<string> Empty(int from) =>
+        Enumerable.Repeat(string.Empty, 100 - from);
 
     private async Task SetTypesAsync(string json)
     {

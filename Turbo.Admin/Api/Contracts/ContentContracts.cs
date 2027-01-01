@@ -368,7 +368,7 @@ public sealed record ChatStyleItem(
 /// <summary>Every chat style in the client's order, the id a new one takes, and the bundle built from them.</summary>
 public sealed record ChatStyleListResponse(
     List<ChatStyleItem> Items,
-    int NextId,
+    int? NextId,
     AssetBundleResponse? Bundle,
     int LibraryBitmaps
 );

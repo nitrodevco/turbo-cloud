@@ -11,7 +11,7 @@ namespace Turbo.Database.Migrations;
 /// pieces with their parts, and the parts a library draws - where it was one JSON record each
 /// (<c>gamedata_figure_records</c>). Every colour, piece and part keeps the number it has, so
 /// every saved figure fits as it did; the one exception is a colour whose number another
-/// palette's colour has too, which gets the next number no colour has, as a figure names a
+/// palette's colour has too, which gets one of the hotel's own (from 5000), as a figure names a
 /// colour by its number alone from here on.
 /// <list type="bullet">
 /// <item>A part is a row once, whoever names it: the pieces that draw it refer to that row.</item>
@@ -423,7 +423,10 @@ public partial class MoveFigureDataToRows : Migration
             INSERT INTO `figure_migration_moved_colors` (`palette`, `id`, `new_id`)
             SELECT c.`palette`, c.`id`, highest.`id` + ROW_NUMBER() OVER (ORDER BY c.`palette`, c.`id`)
             FROM `figure_migration_colors` c
-            CROSS JOIN (SELECT MAX(`id`) AS `id` FROM `figure_migration_colors`) highest
+            CROSS JOIN (
+                SELECT COALESCE(MAX(`id`), 4999) AS `id` FROM `figure_migration_colors`
+                WHERE `id` BETWEEN 5000 AND 9999
+            ) highest
             WHERE EXISTS (
                 SELECT 1 FROM `figure_migration_colors` earlier
                 WHERE earlier.`id` = c.`id` AND earlier.`palette` < c.`palette`

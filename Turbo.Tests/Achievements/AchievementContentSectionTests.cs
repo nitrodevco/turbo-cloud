@@ -37,7 +37,7 @@ public sealed class AchievementContentSectionTests : IDisposable
         (await _hotel.StoredAsync(Ct))
             .Select(x => (x.Id, x.Key, x.Revision))
             .Should()
-            .Equal((1500, "own", 1), (1501, "walker", 1), (1502, "talker", 1));
+            .Equal((1500, "own", 1), (50_000, "walker", 1), (50_001, "talker", 1));
 
         var update = await _hotel.InstallAsync(
             Pack(Hidden("walker", requirement: 5), Hidden("talker")),
@@ -49,7 +49,7 @@ public sealed class AchievementContentSectionTests : IDisposable
         (await _hotel.StoredAsync(Ct))
             .Select(x => (x.Id, x.Revision, x.Levels[0].Requirement))
             .Should()
-            .Equal((1500, 1, 1), (1501, 2, 5), (1502, 1, 1));
+            .Equal((1500, 1, 1), (50_000, 2, 5), (50_001, 1, 1));
 
         // Each write is one audited batch under the plugin's name, as staff's are under theirs.
         await using var db = await _hotel.Db.CreateDbContextAsync(Ct);
@@ -177,7 +177,7 @@ public sealed class AchievementContentSectionTests : IDisposable
         (await _hotel.StoredAsync(Ct))
             .Select(x => (x.Id, x.Key))
             .Should()
-            .Equal((1, "first"), (2, "third"));
+            .Equal((50_000, "first"), (50_001, "third"));
     }
 
     [Fact]

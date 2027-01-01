@@ -97,6 +97,32 @@ public sealed class ChatStyleServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task a_new_style_is_offered_a_number_of_the_hotels_own_until_none_is_left()
+    {
+        // From 1000 the client reads a bubble as an NFT one.
+        (await _styles.ListAsync(Ct)).NextId.Should().Be(500);
+
+        Add(500);
+        Add(999);
+        (await _styles.ListAsync(Ct)).NextId.Should().Be(501);
+
+        foreach (var number in Enumerable.Range(501, 498))
+            Add(number);
+
+        (await _styles.ListAsync(Ct)).NextId.Should().BeNull();
+
+        void Add(int number) =>
+            _db.Insert(
+                new PlayerChatStyleEntity
+                {
+                    Id = number,
+                    ClientStyleId = number,
+                    Name = $"own_{number}",
+                }
+            );
+    }
+
+    [Fact]
     public async Task a_bundle_taken_in_gives_each_style_its_look_and_the_hotel_keeps_who_may_use_it()
     {
         var result = await _styles.ImportBundleAsync(Bundle(), STAFF, Ct);

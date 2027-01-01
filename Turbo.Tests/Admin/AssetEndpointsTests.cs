@@ -602,9 +602,11 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         )
             .Should()
             .Be("figure");
-        (await KindAsync("Duck.swf", Fixture("Duck.swf"))).Should().Be("effect");
 
-        // An effect is converted as one: its shadows dropped, as the studio's converter does.
+        // An effect is converted as one: its shadows dropped, as the studio's converter does. One
+        // Habbo lists keeps the number its file has.
+        await _folder.EffectLibraries.ListHabboAsync([(170, "Duck")], Ct);
+        (await KindAsync("Duck.swf", Fixture("Duck.swf"))).Should().Be("effect");
         var duck = await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/effect/Duck/file");
         NitroBundle
             .Read(await duck.Content.ReadAsByteArrayAsync(Ct))

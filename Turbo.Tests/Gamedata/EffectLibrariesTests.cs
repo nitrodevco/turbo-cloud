@@ -99,7 +99,7 @@ public sealed class EffectLibrariesTests : IDisposable
     }
 
     [Fact]
-    public async Task an_upload_whose_number_another_effect_has_takes_the_next_free_one_and_is_stored_renamed()
+    public async Task an_upload_drawn_under_one_of_habbos_numbers_takes_one_of_the_hotels_own_and_is_stored_renamed()
     {
         await HabboListsAsync((33, "Spotlight"), (34, "Hover"));
         await HabboShipsAsync("Spotlight", 33);
@@ -109,81 +109,84 @@ public sealed class EffectLibrariesTests : IDisposable
         var mine = EffectBundles.Effect("MyGlow", 33);
         var uploaded = await UploadAsync("MyGlow", mine);
 
-        uploaded.Ids.Should().Equal(35);
-        (await StoredNumberAsync("MyGlow")).Should().Be(35);
+        uploaded.Ids.Should().Equal(500);
+        (await StoredNumberAsync("MyGlow")).Should().Be(500);
         (await StoredNumberAsync("Spotlight")).Should().Be(33);
         (await MapAsync())
             .Should()
-            .Equal(("33", "Spotlight", "fx"), ("34", "Hover", "fx"), ("35", "MyGlow", "fx"));
+            .Equal(("33", "Spotlight", "fx"), ("34", "Hover", "fx"), ("500", "MyGlow", "fx"));
 
         // The same file again is the same effect: the number it was given, not a newer one.
-        (await UploadAsync("MyGlow", mine)).Ids.Should().Equal(35);
+        (await UploadAsync("MyGlow", mine)).Ids.Should().Equal(500);
         // And so is the hotel's copy of it, taken out and put back.
-        (await UploadAsync("MyGlow", EffectBundles.Effect("MyGlow", 35))).Ids.Should().Equal(35);
+        (await UploadAsync("MyGlow", EffectBundles.Effect("MyGlow", 500))).Ids.Should().Equal(500);
         (await EffectRowsAsync()).Should().HaveCount(3);
+
+        // One no effect has is Habbo's to give all the same: a later release may use it.
+        (await UploadAsync("MyHalo", EffectBundles.Effect("MyHalo", 249))).Ids.Should().Equal(501);
     }
 
     [Fact]
     public async Task habbos_effect_whose_number_the_hotel_took_gets_the_next_free_one_everywhere()
     {
-        // The hotel drew an effect of its own as 300, before Habbo had one.
-        await UploadAsync("MyGlow", EffectBundles.Effect("MyGlow", 300));
+        // The hotel drew an effect of its own as 500, before Habbo had one.
+        await UploadAsync("MyGlow", EffectBundles.Effect("MyGlow", 500));
 
-        // Habbo's next map has a 300 of its own, a 301, and a 303 drawn from 300's pictures.
-        await HabboListsAsync((300, "Sparkle"), (301, "Rain"), (303, "SparkleBlue"));
+        // Habbo's next map has a 500 of its own, a 501, and a 503 drawn from 500's pictures.
+        await HabboListsAsync((500, "Sparkle"), (501, "Rain"), (503, "SparkleBlue"));
 
         // Sparkle gives way past Habbo's own numbers, so Rain keeps Habbo's.
         (await EffectRowsAsync())
             .Should()
             .Equal(
-                (300, "MyGlow", null),
-                (301, "Rain", 301),
-                (302, "Sparkle", 300),
-                (303, "SparkleBlue", 303)
+                (500, "MyGlow", null),
+                (501, "Rain", 501),
+                (502, "Sparkle", 500),
+                (503, "SparkleBlue", 503)
             );
 
         // Habbo's libraries come named for Habbo's numbers, and are stored named for the hotel's.
-        var rain = EffectBundles.Effect("Rain", 301);
+        var rain = EffectBundles.Effect("Rain", 501);
 
-        await HabboShipsAsync("Sparkle", 300);
-        (await HabboShipsAsync("Rain", 301)).Should().Equal(rain);
-        await HabboShipsAsync("SparkleBlue", EffectBundles.Borrowing("SparkleBlue", 303, 300));
+        await HabboShipsAsync("Sparkle", 500);
+        (await HabboShipsAsync("Rain", 501)).Should().Equal(rain);
+        await HabboShipsAsync("SparkleBlue", EffectBundles.Borrowing("SparkleBlue", 503, 500));
 
-        (await StoredNumberAsync("Sparkle")).Should().Be(302);
-        (await StoredNumberAsync("MyGlow")).Should().Be(300);
+        (await StoredNumberAsync("Sparkle")).Should().Be(502);
+        (await StoredNumberAsync("MyGlow")).Should().Be(500);
         (await StoredAsync("SparkleBlue")).AssetData("SparkleBlue")!["animations"]![0]!["sprites"]![
             1
         ]!["member"]!
             .GetValue<string>()
             .Should()
-            .Be("std_fx302_1");
+            .Be("std_fx502_1");
         (await MapAsync())
             .Should()
             .Equal(
-                ("300", "MyGlow", "fx"),
-                ("301", "Rain", "fx"),
-                ("302", "Sparkle", "fx"),
-                ("303", "SparkleBlue", "fx")
+                ("500", "MyGlow", "fx"),
+                ("501", "Rain", "fx"),
+                ("502", "Sparkle", "fx"),
+                ("503", "SparkleBlue", "fx")
             );
-        _folder.Effects.Ids.Should().Equal(300, 301, 302, 303);
+        _folder.Effects.Ids.Should().Equal(500, 501, 502, 503);
 
-        // What Habbo's files say of its 300 is read as the hotel's 302.
+        // What Habbo's files say of its 500 is read as the hotel's 502.
         await using (var dbCtx = await _db.CreateDbContextAsync(Ct))
             (await HabboEffectNumbers.MovedAsync(dbCtx, Ct))
                 .Should()
-                .Equal(new Dictionary<int, int> { [300] = 302 });
+                .Equal(new Dictionary<int, int> { [500] = 502 });
 
         // The next sync finds each by Habbo's number, and moves nothing.
-        await HabboListsAsync((300, "Sparkle"), (301, "Rain"), (303, "SparkleBlue"));
+        await HabboListsAsync((500, "Sparkle"), (501, "Rain"), (503, "SparkleBlue"));
         (await EffectRowsAsync()).Should().HaveCount(4);
-        (await EffectRowsAsync()).Should().Contain((302, "Sparkle", 300));
+        (await EffectRowsAsync()).Should().Contain((502, "Sparkle", 500));
 
         // Staff replace Habbo's library with a redrawn copy of Habbo's file: its number is read
         // as Habbo's, so it is the same effect.
-        (await UploadAsync("Sparkle", EffectBundles.Effect("Sparkle", 300)))
+        (await UploadAsync("Sparkle", EffectBundles.Effect("Sparkle", 500)))
             .Ids.Should()
-            .Equal(302);
-        (await StoredNumberAsync("Sparkle")).Should().Be(302);
+            .Equal(502);
+        (await StoredNumberAsync("Sparkle")).Should().Be(502);
     }
 
     [Fact]
@@ -197,12 +200,12 @@ public sealed class EffectLibrariesTests : IDisposable
 
         // The hotel has it no more: the map does not list it, and the server gives it to nobody.
         (await MapAsync()).Should().Equal(("33", "Spotlight", "fx"));
-        _folder.Effects.Has(34).Should().BeFalse();
+        _folder.Effects.Has(500).Should().BeFalse();
 
         // Its number stays its own: a new effect does not take it, and it comes back under it.
-        (await UploadAsync("Other", EffectBundles.Effect("Other", 34))).Ids.Should().Equal(35);
-        (await UploadAsync("MyGlow", EffectBundles.Effect("MyGlow", 33))).Ids.Should().Equal(34);
-        _folder.Effects.Has(34).Should().BeTrue();
+        (await UploadAsync("Other", EffectBundles.Effect("Other", 500))).Ids.Should().Equal(501);
+        (await UploadAsync("MyGlow", EffectBundles.Effect("MyGlow", 33))).Ids.Should().Equal(500);
+        _folder.Effects.Has(500).Should().BeTrue();
     }
 
     [Fact]
@@ -227,12 +230,12 @@ public sealed class EffectLibrariesTests : IDisposable
 
         (await EffectRowsAsync())
             .Should()
-            .Equal((33, "Spotlight", 33), (77, "Old", null), (78, "Clash", null));
-        _folder.Effects.Ids.Should().Equal(33, 77, 78);
+            .Equal((33, "Spotlight", 33), (77, "Old", null), (500, "Clash", null));
+        _folder.Effects.Ids.Should().Equal(33, 77, 500);
 
         // The one that could not have its number is stored named for the one it got, and its
         // bundle's row says what the file is now.
-        (await StoredNumberAsync("Clash")).Should().Be(78);
+        (await StoredNumberAsync("Clash")).Should().Be(500);
         (await StoredNumberAsync("Old")).Should().Be(77);
 
         await using var dbCtx = await _db.CreateDbContextAsync(Ct);

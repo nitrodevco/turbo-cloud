@@ -441,7 +441,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
             "3",
             """{"palette":3,"id":10,"index":0,"club":0,"selectable":true,"hex":"FFFFFF"}"""
         ),
-        // A number two palettes have a colour of: the second gets the next no colour has.
+        // A number two palettes have a colour of: the second gets one of the hotel's own.
         (
             FigureRecordKind.Color,
             "3/2",
@@ -586,8 +586,8 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         );
 
         expected.Remove((FigureRecordKind.Color, "3/2"));
-        expected[(FigureRecordKind.Color, "3/11")] =
-            """{"palette":3,"id":11,"index":1,"club":0,"selectable":true,"hex":"112233"}""";
+        expected[(FigureRecordKind.Color, "3/5000")] =
+            """{"palette":3,"id":5000,"index":1,"club":0,"selectable":true,"hex":"112233"}""";
 
         var rows = await FigureRows.ReadAllAsync(db, Ct);
 
@@ -660,7 +660,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
             .Should()
             .Equal(
                 ("1/1", 1),
-                ("3/2", 11),
+                ("3/2", 5000),
                 ("hd", null),
                 ("180", 180),
                 ("210", 210),

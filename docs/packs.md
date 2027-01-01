@@ -102,7 +102,7 @@ category takes its number when the hotel has none there, and a pack that adds on
 ships the text for its number in `gamedata/external_texts.txt`. A room category with a
 `globalCategory` is titled by `navigator.flatcategory.global.<key>`; one without, by its name.
 
-An achievement names no number: the hotel gives a new one its next free ID. It is never changed
+An achievement names no number: the hotel gives a new one its next free ID, from 50,000. It is never changed
 in place either. A change is published as the achievement's next revision, through the catalog's
 own audited import, and one that names a currency, a source, a badge image or a badge text the
 hotel lacks waits for it ([Achievements](achievements.md#adding-your-own-achievements-without-code)).

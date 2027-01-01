@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Primitives.Gamedata;
 
 namespace Turbo.Gamedata.Figures;
 
@@ -13,16 +14,19 @@ namespace Turbo.Gamedata.Figures;
 /// The clothing parts' numbers (<c>figure_parts</c>) for one unit of work: which row a number
 /// means to who names it, and the number a part new to the hotel gets.
 /// <list type="bullet">
-/// <item>A part keeps the number it arrives with while that number is there for the taking: no
-/// part has it, or one that nothing draws and Habbo doesn't name (a piece of the hotel's own named
-/// it before any library drew it).</item>
+/// <item>Habbo's parts keep Habbo's number while that is there for the taking: no part has it, or
+/// one that nothing draws and Habbo doesn't name.</item>
+/// <item>A part of a library of the hotel's own gets a number of the hotel's own range
+/// (<see cref="CustomNumbers.CLOTHING_PARTS"/>), so a later release of Habbo's finds its numbers
+/// free. It keeps the one its file has when that is a free one of the range, or the number of a
+/// part a piece of the hotel's own named before any library drew it.</item>
 /// <item>Habbo's parts are found by Habbo's number, whatever number the hotel gave them; a
 /// library's by the number its file had when it was taken in.</item>
-/// <item>A part whose number is taken gets the next no part has, and the library it came in is
-/// renamed to it as it is kept (<see cref="KeepUpload"/>). The parts of one number that arrive together
+/// <item>A part that can't keep its number gets the next of that range no part has, and the
+/// library it came in is renamed to it as it is kept (<see cref="KeepUpload"/>). The parts of one number that arrive together
 /// move together: the client draws a left sleeve from the right one's pictures of the same
-/// number. That next number is past every number arriving with it (<see cref="Expect"/>): a
-/// part that moved onto its neighbour's would move the neighbour, and so on down the file.</item>
+/// number. That next number is none arriving with it (<see cref="Expect"/>): a part that moved
+/// onto its neighbour's would move the neighbour, and so on down the file.</item>
 /// <item>A part has at most one library. The first to draw it keeps it; Habbo ships a few parts
 /// in two libraries, and the second is not listed for them.</item>
 /// </list>
@@ -43,12 +47,12 @@ internal sealed class FigurePartBook
     private readonly Dictionary<string, HashSet<FigurePartEntity>> _byLibrary = new(
         StringComparer.OrdinalIgnoreCase
     );
-    private int _highest;
+    private readonly RowNumbers _numbers;
 
-    private FigurePartBook(TurboDbContext? dbCtx, int highest)
+    private FigurePartBook(TurboDbContext? dbCtx, IEnumerable<int> given)
     {
         _dbCtx = dbCtx;
-        _highest = highest;
+        _numbers = new RowNumbers(CustomNumbers.CLOTHING_PARTS, given);
     }
 
     /// <summary>
@@ -120,12 +124,17 @@ internal sealed class FigurePartBook
                 );
         }
 
-        var highest = await dbCtx
+        var given = await dbCtx
             .FigureParts.AsNoTracking()
-            .MaxAsync(x => (int?)x.Number, ct)
-            .ConfigureAwait(false)
-            ?? 0;
-        var book = new FigurePartBook(tracked ? dbCtx : null, highest);
+            .Where(x =>
+                x.Number >= CustomNumbers.CLOTHING_PARTS.First
+                && x.Number <= CustomNumbers.CLOTHING_PARTS.Last
+            )
+            .Select(x => x.Number)
+            .Distinct()
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var book = new FigurePartBook(tracked ? dbCtx : null, given);
 
         foreach (var row in rows)
             book.Index(row);
@@ -138,11 +147,7 @@ internal sealed class FigurePartBook
     /// clear of. Each call below expects its own; whoever asks for a whole file's parts over
     /// several calls (a release's pieces, a figure map's libraries) says them all first.
     /// </summary>
-    public void Expect(IEnumerable<int> numbers)
-    {
-        foreach (var number in numbers)
-            _highest = Math.Max(_highest, number);
-    }
+    public void Expect(IEnumerable<int> numbers) => _numbers.SetAside(numbers);
 
     /// <summary>Whether Habbo lists the library: one of its parts is Habbo's.</summary>
     public bool IsHabbo(string library) =>
@@ -170,7 +175,12 @@ internal sealed class FigurePartBook
             if (unknown.Count == 0)
                 continue;
 
-            var rows = Settle(group.Key, unknown, _habboNumbers.GetValueOrDefault(group.Key) ?? []);
+            var rows = Settle(
+                group.Key,
+                unknown,
+                _habboNumbers.GetValueOrDefault(group.Key) ?? [],
+                own: false
+            );
 
             foreach (var row in rows)
             {
@@ -238,13 +248,13 @@ internal sealed class FigurePartBook
 
     /// <summary>
     /// An uploaded library's file kept: every part it holds is drawn by it, unless another
-    /// library drew that part first. One of the hotel's own lists every part it holds and never
-    /// takes a number Habbo names; one uploaded under the name of a library Habbo lists is that
+    /// library drew that part first. One of the hotel's own lists every part it holds, and its
+    /// parts get numbers of the hotel's own range; one uploaded under the name of a library Habbo lists is that
     /// library replaced, and its numbers are read as Habbo's. The parts whose number here is not
     /// the file's, each by the type and number the file has: what to rename in it.
     /// </summary>
     /// <param name="move">
-    /// Whether a part whose number is taken gets another. False for a file the hotel already had,
+    /// Whether a part can get another number than its file's. False for a file the hotel already had,
     /// which can't be renamed now: it draws every part of its that no library does, and a part
     /// another library draws is left to that one.
     /// </param>
@@ -290,7 +300,7 @@ internal sealed class FigurePartBook
         {
             var types = group.Select(x => x.Type).ToList();
             var rows = move
-                ? Settle(group.Key, types, NumbersOf(library, group.Key))
+                ? Settle(group.Key, types, NumbersOf(library, group.Key), own: true)
                 : [.. types.Select(type => Named(type, group.Key)).Where(x => x.Library is null)];
 
             foreach (var row in rows)
@@ -320,11 +330,24 @@ internal sealed class FigurePartBook
     /// one their siblings have, when each is there for the taking; else of the next number no
     /// part has.
     /// </summary>
-    private List<FigurePartEntity> Settle(int wanted, List<string> types, IEnumerable<int> siblings)
+    /// <param name="own">
+    /// Whether they are the hotel's own, which keep the number they came with only when it is one
+    /// of the hotel's range, or when a piece named a part by it already.
+    /// </param>
+    private List<FigurePartEntity> Settle(
+        int wanted,
+        List<string> types,
+        IEnumerable<int> siblings,
+        bool own
+    )
     {
         int? free = null;
+        var keeps =
+            !own
+            || CustomNumbers.CLOTHING_PARTS.Contains(wanted)
+            || types.Exists(type => _byNumber.ContainsKey((type, wanted)));
 
-        foreach (var number in siblings.Append(wanted))
+        foreach (var number in keeps ? siblings.Append(wanted) : siblings)
         {
             if (!types.TrueForAll(type => Open((type, number))))
                 continue;
@@ -334,7 +357,7 @@ internal sealed class FigurePartBook
             break;
         }
 
-        var chosen = free ?? ++_highest;
+        var chosen = free ?? _numbers.TakeNext();
 
         return [.. types.Select(type => Named(type, chosen))];
     }
@@ -373,7 +396,7 @@ internal sealed class FigurePartBook
     private FigurePartEntity Add(FigurePartEntity row)
     {
         _dbCtx?.FigureParts.Add(row);
-        _highest = Math.Max(_highest, row.Number);
+        _numbers.Occupy(row.Number);
         Index(row);
 
         return row;

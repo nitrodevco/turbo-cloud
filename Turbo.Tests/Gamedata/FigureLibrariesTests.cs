@@ -52,8 +52,8 @@ public sealed class FigureLibrariesTests : IDisposable
         </figuredata>
         """;
 
-    private const string HABBOS_900 =
-        """<set id="900" gender="F" club="2" colorable="0" selectable="1" preselectable="0"><part id="900" type="ch" colorable="0" index="0" colorindex="0"/></set>""";
+    private const string HABBOS_20900 =
+        """<set id="20900" gender="F" club="2" colorable="0" selectable="1" preselectable="0"><part id="20900" type="ch" colorable="0" index="0" colorindex="0"/></set>""";
 
     private readonly SqliteDb _db = new();
     private readonly Fakes _fakes = new();
@@ -115,39 +115,81 @@ public sealed class FigureLibrariesTests : IDisposable
     }
 
     [Fact]
-    public async Task an_upload_whose_parts_number_another_library_draws_is_stored_under_the_next_free_one()
+    public async Task an_uploads_parts_are_stored_under_numbers_of_the_hotels_own()
     {
         await HabboShipsAsync("shirt_U_habbo", ("ch", 77), ("ls", 77));
 
-        // The hotel's own shirt was drawn under 77 too, and under 78, which nothing has.
+        // The hotel's own shirt was drawn under 77 too, and under 78, which nothing has yet: a later
+        // release of Habbo's may use it.
         var mine = Library("shirt_U_mine", ("ch", 77), ("ls", 77), ("ch", 78));
 
         await UploadAsync("shirt_U_mine", mine);
 
-        // 77's two parts move together, past every number the file names; 78 stays.
+        // 77's two parts move together.
         (await StoredPartsAsync("shirt_U_mine"))
             .Should()
-            .Equal(("ch", 79), ("ls", 79), ("ch", 78));
-        (await MapAsync())["shirt_U_mine"].Should().BeEquivalentTo(["ch 79", "ls 79", "ch 78"]);
+            .Equal(("ch", 20_000), ("ls", 20_000), ("ch", 20_001));
+        (await MapAsync())["shirt_U_mine"]
+            .Should()
+            .BeEquivalentTo(["ch 20000", "ls 20000", "ch 20001"]);
         (await MapAsync())["shirt_U_habbo"].Should().BeEquivalentTo(["ch 77", "ls 77"]);
 
         // The same file again is the same parts: the numbers they were given, not newer ones.
         await UploadAsync("shirt_U_mine", mine);
-        (await StoredPartsAsync("shirt_U_mine")).Should().Equal(("ch", 79), ("ls", 79), ("ch", 78));
+        (await StoredPartsAsync("shirt_U_mine"))
+            .Should()
+            .Equal(("ch", 20_000), ("ls", 20_000), ("ch", 20_001));
 
         // And so is the hotel's copy of it, taken out and put back.
         await UploadAsync(
             "shirt_U_mine",
-            Library("shirt_U_mine", ("ch", 79), ("ls", 79), ("ch", 78))
+            Library("shirt_U_mine", ("ch", 20_000), ("ls", 20_000), ("ch", 20_001))
         );
-        (await StoredPartsAsync("shirt_U_mine")).Should().Equal(("ch", 79), ("ls", 79), ("ch", 78));
+        (await StoredPartsAsync("shirt_U_mine"))
+            .Should()
+            .Equal(("ch", 20_000), ("ls", 20_000), ("ch", 20_001));
         (await PartRowsAsync()).Should().HaveCount(5);
 
         // Taken away, the library leaves the map and keeps its rows, so it comes back the same.
         await _assets.DeleteAsync(AssetBundleKind.Figure, "shirt_U_mine", STAFF, Ct);
         (await MapAsync()).Should().NotContainKey("shirt_U_mine");
         await UploadAsync("shirt_U_mine", mine);
-        (await MapAsync())["shirt_U_mine"].Should().BeEquivalentTo(["ch 79", "ls 79", "ch 78"]);
+        (await MapAsync())["shirt_U_mine"]
+            .Should()
+            .BeEquivalentTo(["ch 20000", "ls 20000", "ch 20001"]);
+    }
+
+    [Fact]
+    public async Task an_uploads_parts_keep_numbers_of_the_hotels_own_that_are_free()
+    {
+        // Habbo's SnowWar jackets have two numbers of the hotel's range.
+        await HabboShipsAsync("jacket_U_snowwar", ("ch", 20_000), ("ch", 20_001));
+
+        // 77 moves past Habbo's two and past 20002, which the file names itself.
+        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 77), ("ch", 20_002)));
+        (await StoredPartsAsync("shirt_U_mine")).Should().Equal(("ch", 20_003), ("ch", 20_002));
+
+        // Another hotel's file with the same numbers is another shirt.
+        await UploadAsync("shirt_U_other", Library("shirt_U_other", ("ch", 20_002)));
+        (await StoredPartsAsync("shirt_U_other")).Should().Equal(("ch", 20_004));
+        (await StoredPartsAsync("jacket_U_snowwar")).Should().Equal(("ch", 20_000), ("ch", 20_001));
+    }
+
+    [Fact]
+    public async Task an_upload_draws_the_part_a_piece_of_the_hotels_own_named_before_it()
+    {
+        await _figures.ImportAsync(Version(1, string.Empty), STAFF, Ct);
+        await _figures.SaveAsync(
+            FigureRecordKind.Set,
+            """{"id":20000,"type":"ch","gender":"U","club":0,"colorable":false,"selectable":true,"preselectable":false,"sellable":false,"parts":[{"id":900,"type":"ch","colorable":false,"index":0,"colorindex":0}],"hiddenlayers":[]}""",
+            STAFF,
+            Ct
+        );
+
+        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 900)));
+
+        (await StoredPartsAsync("shirt_U_mine")).Should().Equal(("ch", 900));
+        (await MapAsync())["shirt_U_mine"].Should().Equal("ch 900");
     }
 
     [Fact]
@@ -155,85 +197,85 @@ public sealed class FigureLibrariesTests : IDisposable
     {
         await _figures.ImportAsync(Version(1, string.Empty), STAFF, Ct);
 
-        // The hotel draws a shirt of its own as part 900 and makes it piece 900.
-        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 900)));
+        // The hotel draws a shirt of its own as part 20900 and makes it piece 20900.
+        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 20900)));
         await _figures.SaveAsync(
             FigureRecordKind.Set,
-            """{"id":900,"type":"ch","gender":"U","club":0,"colorable":false,"selectable":true,"preselectable":false,"sellable":false,"parts":[{"id":900,"type":"ch","colorable":false,"index":0,"colorindex":0}],"hiddenlayers":[]}""",
+            """{"id":20900,"type":"ch","gender":"U","club":0,"colorable":false,"selectable":true,"preselectable":false,"sellable":false,"parts":[{"id":20900,"type":"ch","colorable":false,"index":0,"colorindex":0}],"hiddenlayers":[]}""",
             STAFF,
             Ct
         );
 
-        var mine = await SetAsync(900);
+        var mine = await SetAsync(20900);
 
-        // Habbo's next release has a piece 900 drawn from a part 900 of its own.
-        await _figures.ImportAsync(Version(2, HABBOS_900), STAFF, Ct);
+        // Habbo's next release has a piece 20900 drawn from a part 20900 of its own.
+        await _figures.ImportAsync(Version(2, HABBOS_20900), STAFF, Ct);
 
-        // The hotel's piece is as it was; Habbo's is piece 901, and its part is 901 too.
-        (await SetAsync(900))!.ToJsonString().Should().Be(mine!.ToJsonString());
+        // The hotel's piece is as it was; Habbo's is piece 20901, and its part is 20901 too.
+        (await SetAsync(20900))!.ToJsonString().Should().Be(mine!.ToJsonString());
 
-        var theirs = await SetAsync(901);
+        var theirs = await SetAsync(20901);
 
         theirs!["gender"]!.GetValue<string>().Should().Be("F");
-        theirs["parts"]![0]!["id"]!.GetValue<int>().Should().Be(901);
+        theirs["parts"]![0]!["id"]!.GetValue<int>().Should().Be(20901);
 
-        // Habbo's library comes with its pictures named for 900, and is stored named for 901.
-        var kept = await HabboShipsAsync("shirt_U_habbo", ("ch", 900));
+        // Habbo's library comes with its pictures named for 20900, and is stored named for 20901.
+        var kept = await HabboShipsAsync("shirt_U_habbo", ("ch", 20900));
 
-        FigureLibraryParts.Read(kept, "shirt_U_habbo").Should().Equal(("ch", 901));
-        (await StoredPartsAsync("shirt_U_habbo")).Should().Equal(("ch", 901));
-        (await StoredPartsAsync("shirt_U_mine")).Should().Equal(("ch", 900));
+        FigureLibraryParts.Read(kept, "shirt_U_habbo").Should().Equal(("ch", 20901));
+        (await StoredPartsAsync("shirt_U_habbo")).Should().Equal(("ch", 20901));
+        (await StoredPartsAsync("shirt_U_mine")).Should().Equal(("ch", 20900));
 
         var map = await MapAsync();
 
-        map["shirt_U_habbo"].Should().Equal("ch 901");
-        map["shirt_U_mine"].Should().Equal("ch 900");
+        map["shirt_U_habbo"].Should().Equal("ch 20901");
+        map["shirt_U_mine"].Should().Equal("ch 20900");
 
         // The client is sent Habbo's piece under the hotel's numbers.
         var sent = await FileAsync(GamedataFiles.FIGURE_DATA);
 
-        sent.Should().Contain("\"id\":901");
+        sent.Should().Contain("\"id\":20901");
         JsonNode.Parse(sent)!["setTypes"]!.AsArray().Single()!["sets"]!
             .AsArray()
             .Select(x => x!["id"]!.GetValue<int>())
             .Should()
-            .BeEquivalentTo([210, 900, 901]);
+            .BeEquivalentTo([210, 20900, 20901]);
 
         // The next release changes Habbo's piece: its own row follows, by Habbo's number.
         await _figures.ImportAsync(
-            Version(3, HABBOS_900.Replace("club=\"2\"", "club=\"0\"", StringComparison.Ordinal)),
+            Version(3, HABBOS_20900.Replace("club=\"2\"", "club=\"0\"", StringComparison.Ordinal)),
             STAFF,
             Ct
         );
-        (await SetAsync(900))!.ToJsonString().Should().Be(mine.ToJsonString());
-        (await SetAsync(901))!["club"]!.GetValue<int>().Should().Be(0);
-        (await SetAsync(902)).Should().BeNull();
+        (await SetAsync(20900))!.ToJsonString().Should().Be(mine.ToJsonString());
+        (await SetAsync(20901))!["club"]!.GetValue<int>().Should().Be(0);
+        (await SetAsync(20902)).Should().BeNull();
 
         // Staff replace Habbo's library with a redrawn copy of Habbo's file: its numbers are
         // read as Habbo's, so it is the same part.
-        await UploadAsync("shirt_U_habbo", Library("shirt_U_habbo", ("ch", 900)));
-        (await StoredPartsAsync("shirt_U_habbo")).Should().Equal(("ch", 901));
-        (await MapAsync())["shirt_U_habbo"].Should().Equal("ch 901");
+        await UploadAsync("shirt_U_habbo", Library("shirt_U_habbo", ("ch", 20900)));
+        (await StoredPartsAsync("shirt_U_habbo")).Should().Equal(("ch", 20901));
+        (await MapAsync())["shirt_U_habbo"].Should().Equal("ch 20901");
     }
 
     [Fact]
     public async Task a_part_that_moves_never_takes_a_number_the_same_release_names()
     {
         await _figures.ImportAsync(Version(1, string.Empty), STAFF, Ct);
-        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 900)));
+        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 20900)));
 
-        // Habbo ships parts 900 and 901 together: 900 moves, and must not push 901 along.
+        // Habbo ships parts 20900 and 20901 together: 20900 moves, and must not push 20901 along.
         await _figures.ImportAsync(
             Version(
                 2,
-                """<set id="900" gender="F" club="0" colorable="0" selectable="1" preselectable="0"><part id="900" type="ch" colorable="0" index="0" colorindex="0"/></set><set id="901" gender="F" club="0" colorable="0" selectable="1" preselectable="0"><part id="901" type="ch" colorable="0" index="0" colorindex="0"/></set>"""
+                """<set id="20900" gender="F" club="0" colorable="0" selectable="1" preselectable="0"><part id="20900" type="ch" colorable="0" index="0" colorindex="0"/></set><set id="20901" gender="F" club="0" colorable="0" selectable="1" preselectable="0"><part id="20901" type="ch" colorable="0" index="0" colorindex="0"/></set>"""
             ),
             STAFF,
             Ct
         );
 
-        (await SetAsync(900))!["parts"]![0]!["id"]!.GetValue<int>().Should().Be(902);
-        (await SetAsync(901))!["parts"]![0]!["id"]!.GetValue<int>().Should().Be(901);
+        (await SetAsync(20900))!["parts"]![0]!["id"]!.GetValue<int>().Should().Be(20902);
+        (await SetAsync(20901))!["parts"]![0]!["id"]!.GetValue<int>().Should().Be(20901);
     }
 
     [Fact]

@@ -11,11 +11,13 @@ public sealed record FigurePalettesSnapshot
     public required ImmutableArray<FigurePaletteSnapshot> Palettes { get; init; }
 
     /// <summary>
-    /// The next free colour id, above every colour's: free in every palette, as a colour's id is,
+    /// The next free colour id of the hotel's own range
+    /// (<see cref="CustomNumbers.CLOTHING_COLORS"/>): free in every palette, as a colour's id is,
     /// and neither given to a colour of Habbo's the hotel removed nor one of the client's own.
+    /// Null when the range is full.
     /// </summary>
     [Id(1)]
-    public required int NextColorId { get; init; }
+    public required int? NextColorId { get; init; }
 
     /// <summary>The next free palette id, above every palette's.</summary>
     [Id(2)]

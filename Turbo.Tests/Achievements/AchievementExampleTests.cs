@@ -69,8 +69,8 @@ public sealed class AchievementExampleTests : IDisposable
             .Select(x => (x.Id, x.Key, x.Revision, x.Category, x.State))
             .Should()
             .Equal(
-                (1, "twelve-days-of-christmas", 1, "christmas", AchievementState.Enabled),
-                (2, "visit-the-christmas-rooms", 1, "christmas", AchievementState.Enabled)
+                (50_000, "twelve-days-of-christmas", 1, "christmas", AchievementState.Enabled),
+                (50_001, "visit-the-christmas-rooms", 1, "christmas", AchievementState.Enabled)
             );
         stored[0]
             .Match.Should()

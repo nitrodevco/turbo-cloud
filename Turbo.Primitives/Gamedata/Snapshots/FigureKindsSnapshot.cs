@@ -11,11 +11,12 @@ public sealed record FigureKindsSnapshot
     public required ImmutableArray<FigureKindSnapshot> Kinds { get; init; }
 
     /// <summary>
-    /// The next free piece id, above every piece's: free in every kind, as a piece's id is, and
-    /// neither given to a piece of Habbo's the hotel removed nor one of the client's own.
+    /// The next free piece id of the hotel's own range (<see cref="CustomNumbers.CLOTHING"/>):
+    /// free in every kind, as a piece's id is, and neither given to a piece of Habbo's the hotel
+    /// removed nor one of the client's own. Null when the range is full.
     /// </summary>
     [Id(1)]
-    public required int NextSetId { get; init; }
+    public required int? NextSetId { get; init; }
 }
 
 /// <summary>A kind of clothing, and how many pieces it has.</summary>

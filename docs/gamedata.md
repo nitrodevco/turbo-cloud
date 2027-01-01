@@ -176,7 +176,8 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
     must be. `POST /api/admin/gamedata/habbo/import/{releaseId}` takes the ticked definitions as
     `takeAsHabbo`.
   - An item the hotel has no definition of is added under Habbo's sprite id. If one of the
-    hotel's own definitions holds that id, it gets the next free one. It arrives doing what an
+    hotel's own definitions holds that id, it gets the next of the hotel's own
+    ([below](#the-hotels-own-numbers)). It arrives doing what an
     installed pack says a furni of its classname does ([below](#what-a-pack-says-a-furni-does));
     existing definitions retain their saved configuration on later imports.
   - Definitions Habbo dropped are left alone.
@@ -389,6 +390,30 @@ Each check of Habbo also downloads its `figuredata` (XML), and keeps a new versi
   client's `figuredata.url` there. It was checked against the studio's converter on
   Habbo's own file: the same 3,311 pieces and every colour, field for field.
 
+### The hotel's own numbers
+
+What comes from Habbo keeps Habbo's number. What staff make and what packs bring is numbered from
+where Habbo is not, so a later release of Habbo's finds its numbers free (`CustomNumbers`):
+
+| What | From | To |
+|---|---|---|
+| Floor furni, and wall furni apart | 50000 | |
+| Clothing pieces, and clothing parts apart | 20000 | 99998: the client has a piece 99999 of its own |
+| Clothing colours | 5000 | 9999: the client has its own from 10001 up, for swimwear |
+| Avatar effects | 500 | 9999 |
+| Achievements | 50000 | |
+| Pet types | 100 | 999: a type's number is its place in a list every client loads |
+| Chat bubbles | 500 | 999: the client reads one from 1000 up as an NFT bubble |
+
+- **The next number** is the lowest above every one given in the range, so the number of something
+  removed is not given again, until nothing is left above: then it is the lowest free one. The few
+  numbers Habbo itself has in a range (the SnowWar jackets' parts, 20000 and 20001) are skipped.
+- **A full range refuses** what needs a number, and says so. It never goes past its end.
+- **A number once given stays.** What a hotel had before the ranges keeps the number it has, and an
+  update of it finds it by its name.
+- **One of Habbo's whose number the hotel already gave to something else** gets one of the hotel's
+  own.
+
 ### Numbers
 
 The number the client knows a colour, a piece or a part by is the number of the hotel's row for
@@ -397,23 +422,23 @@ release is matched by.
 
 - **A row keeps the number it arrives with while no row has it.** Every colour, piece and part a
   hotel had before they were rows kept its number, so no saved figure changed. The one exception:
-  a colour whose number another palette's colour had too got the next free one, because a figure
-  names a colour by its number alone.
+  a colour whose number another palette's colour had too got one of the hotel's own, because a
+  figure names a colour by its number alone.
 - **A record of Habbo's whose number the hotel took** for a piece or a colour of its own becomes a
-  row under the next free number. It is never laid over the hotel's row, and later releases change
+  row under the next of the hotel's own. It is never laid over the hotel's row, and later releases change
   Habbo's row, found by Habbo's number (`habbo_figure_records.figure_id`). The review shows both
   numbers. Habbo's record keeps its number after the hotel removes the row, so the number is not
   handed out again. A row the hotel has under Habbo's number that is the very record Habbo ships
   is taken as Habbo's.
-- **The next free number** is the lowest above every row's that nothing has taken and that the
-  client's avatar render library does not use for the placeholder figure it has built in (its
-  `figure-data.json`, read from the hotel's copy of `habbo-avatar-render-lib`). It is what the
-  panel offers for a new piece, colour or palette. A new colour can't take a number a colour of
-  another palette has.
+- **The panel offers** the next of [the hotel's own](#the-hotels-own-numbers) for a new piece or
+  colour, never one the client's avatar render library uses for the placeholder figure it has built
+  in (its `figure-data.json`, read from the hotel's copy of `habbo-avatar-render-lib`). A new colour
+  can't take a number a colour of another palette has. A new palette gets the next number after the
+  highest.
 - **A part** is known by its type and number. One of Habbo's is found by Habbo's number
-  (`figure_parts.habbo_id`), whatever number the hotel gave it. A part that arrives under a number
-  another library draws gets the next number no part has, past every number arriving with it, and
-  the parts of one number that arrive together move together: the client draws a left sleeve from
+  (`figure_parts.habbo_id`), whatever number the hotel gave it. A part of an uploaded library gets
+  one of the hotel's own, none arriving with it, unless its file already has a free one of those or
+  a piece of the hotel's own named the part before the library came. The parts of one number that arrive together move together: the client draws a left sleeve from
   the right one's pictures of the same number. The library it comes in is stored with its pictures
   renamed to the new number (`docs/asset-bundles.md`, *Uploading*), and the pieces and the figure
   map name the part by it.
@@ -465,14 +490,14 @@ An avatar effect and a pet type are rows too (`avatar_effects`, `pet_types`), ea
 library that draws it: one library is one effect, or one pet type. The client keys its effect map
 by library, so a library can't be two effects.
 
-- **An effect's number** is the one its library's file is drawn for (its animation's name,
-  `fx.33`), unless another effect has that number, when it is the next free one. A library that
+- **An effect's number** is Habbo's for one of Habbo's, which its library's file is drawn for (its
+  animation's name, `fx.33`), and else one of [the hotel's own](#the-hotels-own-numbers). A library that
   is no numbered effect (a dance) has no row.
   - **Habbo's** is found by Habbo's number (`avatar_effects.habbo_id`): the first number Habbo's
     `effectmap.xml` lists its library under. Each asset sync reads the map into the rows before
     it downloads a file. A row keeps both numbers once it has them.
-  - **Habbo's effect whose number the hotel gave one of its own first** gets the next number no
-    effect has, past every number Habbo's map lists. Its library is stored renamed to it: the
+  - **Habbo's effect whose number the hotel gave one of its own first** gets one of the
+    hotel's own. Its library is stored renamed to it: the
     animation's name, its sprites, and its pictures' names, in the library itself and in any
     library that draws from its pictures (`EffectLibraryNumbers`; Habbo's blue Freeze shield is
     drawn from the red one's).
@@ -483,26 +508,27 @@ by library, so a library can't be two effects.
     values, so an effect that only has another number here is no change. A furni names an effect
     when the stock table gives its classname a logic that reads one from its params
     (`StockFurnitureLogics`; `EffectCustomParams` lists those logics and which fields).
-  - **An uploaded library** is the effect its file is drawn for, or the next free number when
-    that is taken, stored renamed. Uploaded under the name of one of Habbo's, it is that effect
+  - **An uploaded library** is the effect its file is drawn for when that is a free one of the
+    hotel's own, and else the next of those, stored renamed. Uploaded under the name of one of Habbo's, it is that effect
     replaced, and its number is read as Habbo's.
   - **A library taken away keeps its row**, so its number is never handed out again and the same
     file uploaded later is the same effect.
   - A library kept before effects were rows is given its row when the server first starts after
-    the upgrade (`EffectLibraries.AdoptAsync`).
+    the upgrade (`EffectLibraries.AdoptAsync`), under its file's number unless an effect has that.
 - **An effect the hotel has** is a row whose library has a file. Only such an effect is given to
   a player, sold in the catalogue or saved in a wired box (`IAvatarEffectProvider`,
   `docs/avatar-effects.md`). The server reads the rows as it starts and whenever a library is
-  kept or removed; `:reload effects` reads them again on a silo that did not make the change.
+  kept or removed; `:refresh effects` reads them again on a silo that did not make the change.
 - **How long one use of an effect lasts** is on its row (`duration_seconds`), set on the bundle's
   page under **Assets**; empty is the hotel's usual length
   (`Turbo:Effects:DefaultDurationSeconds`).
 - **A pet type's number** is its place in the client's list of pet types (`pet_types.id`,
   `renderer.petTypes`), which pets in the database are numbered by.
   - **Habbo's** has the place Habbo's `pet.configuration` gives it (`habbo_id`; `gnome` is both
-    26 and 27, two rows), unless a pet of the hotel's has that place, when it takes the next free
-    one.
-  - **The hotel's own** takes the next free place as it is uploaded.
+    26 and 27, two rows), unless a pet of the hotel's has that place, when it takes one of
+    the hotel's own.
+  - **The hotel's own** takes the next place of [its own](#the-hotels-own-numbers) as it is
+    uploaded. The places between Habbo's and those have an empty name in the published list.
   - **A place is never given twice.** A pet whose library is taken away keeps its row, and a
     publish writes an empty name at its place, so no type after it moves. A place the hotel's
     published list names another pet at is held for that pet.
@@ -918,7 +944,7 @@ loading the old build after a change.
   (`pet.type.<n>`, `pet.breed.<n>.<breed>`), products (`a0 pet<n>`) and in the pet behaviour the
   server keys by type.
 - The effects the server will give are read per silo. A library uploaded on one silo is known on
-  another after `:reload effects` there, or its next start.
+  another after `:refresh effects` there, or its next start.
 - A part Habbo's figure map lists under an id that is no number (`s03` and `s04` in
   `hh_people_pool`) is no row and is left out of the figure map: a piece names its parts by
   number, so no piece can name one.

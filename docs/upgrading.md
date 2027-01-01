@@ -254,7 +254,9 @@ number (`docs/gamedata.md`, *Effect and pet numbers*).
 8. A hotel that sold an effect it has no library of syncs it from Habbo or uploads it: until
    then the catalogue editor and a purchase refuse it. Effects players already own stay theirs.
 9. An effect library uploaded before this release is given its row as the server first starts.
-   One drawn under a number another effect has gets the next free number, and is stored renamed.
+   One drawn under a number another effect has gets one of the hotel's own, and is stored renamed.
+10. An effect library uploaded from now on is numbered from 500, and a pet from 100, whatever number
+   its file is drawn for (`docs/gamedata.md`, *The hotel's own numbers*).
 
 ## Figure data is rows (2027-01-01)
 
@@ -282,12 +284,15 @@ number (`docs/gamedata.md`, *Numbers*).
 5. The migration (`MoveFigureDataToRows`) drops a table, so the server stops and asks before it
    runs: back the database up, then `Turbo.Main migrate --allow-destructive`
    (`docs/database.md`).
-6. A colour whose number a colour of another palette had too gets a new number. Habbo's figure
+6. A colour whose number a colour of another palette had too gets a new number, from 5000. Habbo's figure
    data has none, so this is a hotel's own colours only; a saved look that wore one loses that
    colour at its next fitting.
 7. A clothing library the hotel uploaded is given the parts its file holds as the server first
    starts. One that redrew a part another library also draws no longer takes that part over:
    upload it again under the other library's name to replace it.
+8. The parts of a clothing library uploaded from now on are numbered from 20000, and the panel
+   offers 20000 and up for a new piece and 5000 and up for a new colour (`docs/gamedata.md`, *The
+   hotel's own numbers*). What the hotel has keeps its numbers.
 
 ## Catalog pictures and badges (2027-01-01)
 

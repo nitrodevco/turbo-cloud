@@ -21,9 +21,8 @@ namespace Turbo.Gamedata.Effects;
 
 /// <summary>
 /// The effect libraries and the effects they are (<c>avatar_effects</c>). One library is one
-/// effect, under the number its row has: the number it arrives with - Habbo's for Habbo's, its
-/// file's for one of the hotel's own - unless an effect had that number already, when it gets
-/// the next free one. A library is given here before it is written to the bundle folder, by a
+/// effect, under the number its row has: Habbo's for Habbo's, unless an effect had that number
+/// already, and else one of the hotel's own range (<see cref="CustomNumbers.EFFECTS"/>). A library is given here before it is written to the bundle folder, by a
 /// sync or an upload alike, and is renamed to the hotel's numbers where they differ from its
 /// file's (<see cref="EffectLibraryNumbers"/>), so the folder holds every library as the client
 /// is to load it and can be served or published as it is. A dance library is no numbered effect
@@ -84,8 +83,9 @@ internal sealed class EffectLibraries(
             // The next free number passes over those Habbo lists, so one of Habbo's that gives
             // way does not take another of Habbo's in turn.
             var numbers = new RowNumbers(
+                CustomNumbers.EFFECTS,
                 rows.Select(x => x.Id),
-                aside: habbo.Select(x => x.Number).ToHashSet()
+                aside: habbo.Select(x => x.Number)
             );
 
             foreach (var (number, library) in habbo)
@@ -183,8 +183,8 @@ internal sealed class EffectLibraries(
     }
 
     /// <summary>
-    /// An uploaded library: it is an effect under the number its row has, or - new - the number
-    /// its file has unless that is taken. The bundle to keep: the one given, or it renamed to
+    /// An uploaded library: it is an effect under the number its row has, or - new - one of the
+    /// hotel's own range, its file's when that is a free one of it. The bundle to keep: the one given, or it renamed to
     /// the effect's number. A library that is no numbered effect (a dance) is kept as it is,
     /// and a copy of Habbo's own file, in Habbo's number, is read as Habbo ships it
     /// (<see cref="KeepHabboAsync"/>).
@@ -208,7 +208,8 @@ internal sealed class EffectLibraries(
             var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
             await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-            (number, habbo) = await GiveAsync(dbCtx, name, had, ct).ConfigureAwait(false);
+            (number, habbo) = await GiveAsync(dbCtx, name, numbers => numbers.TakeOwn(had), ct)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -222,7 +223,7 @@ internal sealed class EffectLibraries(
             return bundle;
 
         logger.LogInformation(
-            "The effect library {Name} is effect {Number}: its file's number {Had} is another effect's, so it was renamed",
+            "The effect library {Name} is effect {Number} here, and {Had} in its file, so it was renamed",
             name,
             number,
             had
@@ -270,8 +271,8 @@ internal sealed class EffectLibraries(
 
     /// <summary>
     /// Gives the effect libraries the hotel had before effects were rows theirs, from their
-    /// files: the first start after the migration, and before any number is given out. One
-    /// whose number an effect has gets the next free one, and its file is renamed to it: such a
+    /// files: the first start after the migration, and before any number is given out. Each
+    /// keeps its file's number; one whose number an effect has gets the next free one, and its file is renamed to it: such a
     /// library was in no effect map, so nothing wore it under the number it had.
     /// </summary>
     public async Task AdoptAsync(CancellationToken ct)
@@ -318,7 +319,8 @@ internal sealed class EffectLibraries(
             if (EffectLibraryNumbers.Read(library, bundle.Name) is not { } had || had <= 0)
                 continue;
 
-            var (number, _) = await GiveAsync(dbCtx, bundle.Name, had, ct).ConfigureAwait(false);
+            var (number, _) = await GiveAsync(dbCtx, bundle.Name, numbers => numbers.Take(had), ct)
+                .ConfigureAwait(false);
 
             adopted++;
 
@@ -356,13 +358,12 @@ internal sealed class EffectLibraries(
 
     /// <summary>
     /// The number the library's effect has, and Habbo's for it when it is one of Habbo's: its
-    /// row's, or - a new row - the one wanted unless an effect has it, when it is the next free
-    /// one. Under the gate.
+    /// row's, or - a new row - the one <paramref name="take"/> takes. Under the gate.
     /// </summary>
     private static async Task<(int Number, int? HabboId)> GiveAsync(
         TurboDbContext dbCtx,
         string name,
-        int wanted,
+        Func<RowNumbers, int> take,
         CancellationToken ct
     )
     {
@@ -380,7 +381,7 @@ internal sealed class EffectLibraries(
         if (rows.FirstOrDefault(x => AssetBundleNumbers.NAMES.Equals(x.Library, name)) is { } row)
             return (row.Id, row.HabboId);
 
-        var number = new RowNumbers(rows.Select(x => x.Id)).Take(wanted);
+        var number = take(new RowNumbers(CustomNumbers.EFFECTS, rows.Select(x => x.Id)));
 
         dbCtx.AvatarEffects.Add(new AvatarEffectEntity { Id = number, Library = name });
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);

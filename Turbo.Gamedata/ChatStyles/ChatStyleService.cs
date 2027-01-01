@@ -98,7 +98,7 @@ internal sealed partial class ChatStyleService(
             .ChatStyleLibraryBitmaps.AsNoTracking()
             .CountAsync(ct)
             .ConfigureAwait(false);
-        var taken = rows.Select(x => x.ClientStyleId).ToHashSet();
+        var taken = rows.Select(x => x.ClientStyleId);
         var looks = await ClientLookStatesAsync(dbCtx, rows, ct).ConfigureAwait(false);
 
         return new ChatStyleList
@@ -132,9 +132,7 @@ internal sealed partial class ChatStyleService(
                     };
                 }),
             ],
-            NextId = Enumerable
-                .Range(1, STATIC_ID_LIMIT - 1)
-                .FirstOrDefault(x => !taken.Contains(x)),
+            NextId = new RowNumbers(CustomNumbers.CHAT_STYLES, taken).Peek(),
             Bundle = bundle?.ToSnapshot(true, []),
             LibraryBitmaps = library,
         };

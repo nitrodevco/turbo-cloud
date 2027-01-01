@@ -127,7 +127,7 @@ public sealed class ContentSectionsTests : IDisposable
         given
             .Select(x => (x.Key, x.Id, x.Revision))
             .Should()
-            .Equal(("explorer", 2, 1), ("regular", 1, 1));
+            .Equal(("explorer", 50_001, 1), ("regular", 50_000, 1));
         given.Select(x => x.Definition).Should().Equal(source.Select(x => x.Definition));
 
         // Installed again, every row is as the plugin gave it.

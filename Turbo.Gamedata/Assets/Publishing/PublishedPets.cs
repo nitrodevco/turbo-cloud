@@ -94,13 +94,16 @@ internal sealed class PublishedPets(
         if (changedTypes || added > 0)
             logger.LogInformation(
                 "Publishing pets: {Types} pet types ({Added} new), {Breeds} breeds added",
-                types.Count,
-                types.Count - before.Count,
+                Named(types),
+                Named(types) - Named(before),
                 added
             );
 
-        return $"Pets: {types.Count} types{(changedTypes ? $", {PET_TYPES_VARIABLE} changed" : "")}, {added} breeds added.";
+        return $"Pets: {Named(types)} types{(changedTypes ? $", {PET_TYPES_VARIABLE} changed" : "")}, {added} breeds added.";
     }
+
+    /// <summary>How many pet types a list has: the places between Habbo's and the hotel's own name none.</summary>
+    private static int Named(IReadOnlyList<string> types) => types.Count(x => x.Length > 0);
 
     /// <summary>
     /// The client's pet types from the hotel's list and the pet types' rows: the list as it is,
