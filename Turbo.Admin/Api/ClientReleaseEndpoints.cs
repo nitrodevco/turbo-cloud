@@ -376,24 +376,14 @@ internal sealed class ClientReleaseEndpoints(
         CancellationToken ct
     )
     {
-        // One byte more, so that the service says in words what the server would only refuse.
+        // The service counts for itself and says in words when it is too large. The server's own limit
+        // closes the connection on a build that is still sending, which then never reads that answer.
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
-            limit.MaxRequestBodySize = client.UploadMaxBytes + 1;
+            limit.MaxRequestBodySize = null;
 
-        try
-        {
-            return await client
-                .AddReleaseAsync(http.Request.Body, source, player, ct)
-                .ConfigureAwait(false);
-        }
-        catch (BadHttpRequestException ex)
-            when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
-        {
-            throw new ArgumentException(
-                $"The client is larger than {client.UploadMaxBytes / (1024 * 1024)} MB.",
-                ex
-            );
-        }
+        return await client
+            .AddReleaseAsync(http.Request.Body, source, player, ct)
+            .ConfigureAwait(false);
     }
 
     private bool HasBuildToken(HttpContext http)
