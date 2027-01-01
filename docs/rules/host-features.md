@@ -74,6 +74,13 @@ AI continuations.
   nothing at all while `image.library.url` was Habbo's.
 - A name is checked as its kind's (`IAssetBundleStore.IsValidName(kind, name)`): an image library
   picture's has folders in it, which the check for a name alone refuses, and a sync then skips it.
+- A picture another host has is taken into the image library through `IImageLibraryCopies`, and the
+  hotel's own address for the library comes from its `GetAddressAsync`, never from
+  `image.library.url` alone: that names Habbo's until a publish moves it, and a picture written as
+  Habbo's address plus the hotel's own path is at neither. The client fills in no
+  `${image.library.url}` in a furni's map data, so a furni is given the full address.
+- What names a library picture is listed in `MediaLibrary.UsesAsync`, or the media library calls the
+  picture unused and staff can delete it from under what shows it.
 - A furniture file's address at Habbo is the one the client builds (`RoomContentLoader`), from the
   name it loads the item by: `FurnitureAssetNames.BundleNameOf`, never furnidata's classname, at the
   highest revision of every item loaded under that name. The sync, the furniture status and its

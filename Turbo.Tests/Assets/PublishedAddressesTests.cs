@@ -3,6 +3,7 @@ using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -32,6 +33,65 @@ public sealed class PublishedAddressesTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public void Dispose() => _hotel.Dispose();
+
+    [Theory]
+    // Habbo's own is never the hotel's, in any country.
+    [InlineData(HABBO_LIBRARY, null, null, null)]
+    [InlineData("https://images.habbo.com.br/c_images/", null, null, null)]
+    [InlineData("https://own.example/library", null, null, "https://own.example/library/")]
+    // The library's variable still names Habbo's, but the hotel's other pictures are on its host.
+    [InlineData(
+        HABBO_LIBRARY,
+        "https://pictures.example/images/catalog-icons/icon_%name%.png",
+        null,
+        "https://pictures.example/c_images/"
+    )]
+    // Laid out some other way, a host says nothing of where its library would be.
+    [InlineData(HABBO_LIBRARY, "https://pictures.example/icons/%name%.png", null, null)]
+    // What is published is where the pictures go, whatever the client uses today.
+    [InlineData(
+        "https://own.example/library/",
+        null,
+        PUBLIC_URL,
+        "https://assets.example/c_images/"
+    )]
+    [InlineData(null, null, "http://localhost:8080", null)]
+    [InlineData(null, null, "", null)]
+    public void The_hotels_own_image_library_is_where_its_pictures_are_published_or_already_are(
+        string? library,
+        string? icons,
+        string? target,
+        string? expected
+    )
+    {
+        var variables = new Dictionary<string, string>();
+
+        if (library is not null)
+            variables[ClientImageVariables.IMAGE_LIBRARY] = library;
+
+        if (icons is not null)
+            variables[ClientImageVariables.CATALOG_ICON] = icons;
+
+        PublishedAddresses
+            .LibraryOf(target is null ? [] : [target], variables)
+            .Should()
+            .Be(expected);
+    }
+
+    [Fact]
+    public void Of_several_targets_the_image_library_is_the_one_the_client_uses()
+    {
+        PublishedAddresses
+            .LibraryOf(
+                ["https://test.example", PUBLIC_URL],
+                new Dictionary<string, string>
+                {
+                    [ClientImageVariables.IMAGE_LIBRARY] = $"{PUBLIC_URL}/c_images/",
+                }
+            )
+            .Should()
+            .Be($"{PUBLIC_URL}/c_images/");
+    }
 
     [Fact]
     public async Task A_publish_points_the_clients_pictures_at_its_target_for_the_kinds_it_holds()

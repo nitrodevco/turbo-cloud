@@ -52,7 +52,10 @@ internal sealed class AssetBundleService(
     // Habbo's are well under a kilobyte; anything this big is not an icon.
     private const long EFFECT_ICON_MAX_BYTES = 256 * 1024;
 
-    public long UploadMaxBytes => Math.Max(1L, config.Value.UploadMaxMegabytes) * 1024 * 1024;
+    public long UploadMaxBytes => UploadMaxBytesOf(config.Value);
+
+    internal static long UploadMaxBytesOf(AssetBundleConfig config) =>
+        Math.Max(1L, config.UploadMaxMegabytes) * 1024 * 1024;
 
     public async Task<AssetOverview> GetOverviewAsync(CancellationToken ct)
     {
@@ -470,7 +473,7 @@ internal sealed class AssetBundleService(
     }
 
     /// <summary>Writes the bundle and keeps its row as an upload.</summary>
-    private async Task<AssetBundleSnapshot> KeepAsync(
+    internal async Task<AssetBundleSnapshot> KeepAsync(
         AssetBundleKind kind,
         string name,
         byte[] bundle,

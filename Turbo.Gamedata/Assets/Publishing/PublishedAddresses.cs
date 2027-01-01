@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
+using Turbo.Habbo;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -31,6 +32,11 @@ internal sealed class PublishedAddresses(
 )
 {
     private const string BUNDLE_NAME = "%libname%.nitro";
+
+    /// <summary>What Habbo's own pictures' addresses start with, in every one of its countries.</summary>
+    private static readonly string HABBO_PICTURES = HabboUrls.LIBRARY_FILE[
+        ..HabboUrls.LIBRARY_FILE.IndexOf("{domain}", StringComparison.Ordinal)
+    ];
 
     /// <summary>
     /// The bundle kinds a sync takes all of Habbo's of. Not the client's own (templates, room):
@@ -73,6 +79,56 @@ internal sealed class PublishedAddresses(
                 x => AddressOf(publicUrl, x.Kind, x.Name),
                 StringComparer.Ordinal
             );
+
+    /// <summary>
+    /// Where players load the hotel's own image library from, by where it publishes
+    /// (<paramref name="targets"/>, each a public URL) and the client's picture addresses
+    /// (<paramref name="variables"/>, by variable): the published one the client uses, else the
+    /// first published, else the one the client uses though the hotel sends its files there some
+    /// other way. The library's own variable may still name Habbo's while the other pictures are
+    /// the hotel's, and then the library is beside them, as the asset folder is laid out. Null when
+    /// every one is Habbo's or not https.
+    /// </summary>
+    internal static string? LibraryOf(
+        IEnumerable<string> targets,
+        IReadOnlyDictionary<string, string> variables
+    )
+    {
+        var used = ADDRESSES
+            .Select(x =>
+            {
+                if (!variables.TryGetValue(x.Variable, out var address))
+                    return null;
+
+                if (x.Kind == AssetBundleKind.LibraryImage)
+                    return Secure(address) is { } library ? $"{library.TrimEnd('/')}/" : null;
+
+                var ending = $"/{AssetBundleStore.FolderOf(x.Kind)}/{x.Name}";
+
+                return address.EndsWith(ending, StringComparison.Ordinal)
+                    ? LibraryAt(address[..^ending.Length])
+                    : null;
+            })
+            .OfType<string>()
+            .Where(x => !x.StartsWith(HABBO_PICTURES, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var published = targets.Select(LibraryAt).OfType<string>().ToList();
+
+        return used.FirstOrDefault(x => published.Contains(x, StringComparer.OrdinalIgnoreCase))
+            ?? published.FirstOrDefault()
+            ?? used.FirstOrDefault();
+
+        static string? LibraryAt(string publicUrl) =>
+            Secure(publicUrl) is { } root
+                ? AddressOf(root, AssetBundleKind.LibraryImage, "")
+                : null;
+
+        // The client asks for these over https whatever they say, which a host of http alone has not.
+        static string? Secure(string address) =>
+            address.TrimStart().StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : HttpsAddress.Of(address);
+    }
 
     /// <summary>
     /// Points the addresses of the kinds the hotel holds at the target, in one change set by the

@@ -55,7 +55,8 @@ Each image gives the values the kinds of fields store for it, under `values`:
 
 An image's `usedOn` lists what shows it: notices (`notifications.new_feature.image.<key>`), other
 external variables, hotel view articles, catalog pages (pictures and icon), catalog front page
-items, campaign calendars and their gift images, and theme values. A value matches an image by its
+items, campaign calendars and their gift images, room backgrounds and billboards (`ads_background`,
+`ads_mpu_*`, in a room or in someone's inventory), and theme values. A value matches an image by its
 path where it is kept, so a relative path, `${image.library.url}...` and a full address on any host
 ending in the image's path all count.
 

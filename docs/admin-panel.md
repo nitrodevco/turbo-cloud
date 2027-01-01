@@ -651,6 +651,25 @@ nothing, so the node is worth as much as giving furni out.
    themselves. Each build makes another room, and each is in the [command log](#command-log) as
    `room copy <owner id> <name> as <room id>`, a refused one without the `as`.
 
+**Backgrounds and billboards.** A room background (`ads_background`, Arcturus' `ads_bg`) and the
+`ads_mpu_*` billboards name their picture by its full address, most often on Habbo's host. The build
+downloads each into the hotel's own image library, as
+`c_images/ads_bg/<its name>-<a hash of its content>.png`, and the furni show it from the hotel's
+address for that library:
+
+- **Players see them once the assets are [published](asset-bundles.md#publishing)**, like any picture
+  staff upload. Until then the furni show nothing.
+- **The hotel's address** is `<public URL>/c_images/` of a publish target. A hotel with no target
+  uses `image.library.url` when that is not Habbo's, or else the host its catalog pictures, icons or
+  badges come from. Only an https address counts, as the client asks for these pictures over https
+  whatever the address says. With none, the pictures keep the address they came with and the page
+  says so.
+- **A picture that can't be downloaded** (gone, not a PNG, GIF, JPEG or WebP, over
+  `Turbo:Assets:UploadMaxMegabytes`, or too slow) keeps its address too. The room is built all the
+  same, the page says how many after the build, and the server's log names each.
+- The address is written in the furni, so it does not follow when the hotel's pictures move to
+  another host. Rooms imported before this keep the addresses they have.
+
 `IRoomCopyService` (`Turbo.Rooms/Copies`) writes the file an export saves, and drafts the room from
 a file for both the preview and the build, so the preview says what the build does. Furni are found
 by class name. The room, its furni, bots and pets are written in one transaction, recorded as
@@ -664,6 +683,7 @@ again.
 | A door with a password | A doorbell: the password is not sent to anyone |
 | Floor and wall furni, with their place and state; post-its, moodlight presets, rotating labels | The same, owned by the room's owner |
 | `model.wallScale`: what the wall furni's `l=` offsets count in, 32 or 64 (the scale the room's floor plan came with: FloorHeightMap's first boolean is 32). Habbo sends some rooms at 32 and others at 64; a file without it counts in 64, and an export writes this hotel's `Turbo:Rooms:DefaultRoomScale` | Each wall furni's offset and height recounted at this hotel's scale, so it hangs where it did: at 32 they are doubled for 64. A match box's remembered wall furni the same. Any other scale is refused |
+| Room backgrounds and billboards, with their picture, offsets and link | The same, the picture copied to `c_images/ads_bg` and shown from there (*Backgrounds and billboards* above) |
 | Wired boxes: settings, picked furni, snapshots, delays, variables and the values kept on furni | The same, with the picks and variables pointing at the new furni. Teleporters and room linkers whose two halves are both in the room are linked |
 | Bots, with their look, motto, dance and chat lines; pets, with their look, level and stats | The same, owned by the room's owner |
 | Wired chests, highscore boards, music discs, limited editions, group furni | The furni alone, without contents, scores, song, number or group |

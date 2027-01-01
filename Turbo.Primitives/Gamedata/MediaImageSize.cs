@@ -2,7 +2,7 @@ using System;
 using System.Buffers.Binary;
 using System.IO;
 
-namespace Turbo.Admin.Media;
+namespace Turbo.Primitives.Gamedata;
 
 /// <summary>
 /// An image's type and size, read from the first bytes of its file as each format writes them:

@@ -25,7 +25,8 @@ public interface IRoomCopyService
 
     /// <summary>
     /// Makes the room. Its furni, bots and pets are made for the owner and written with the room's
-    /// look and settings in one save; a room whose save fails is taken away again.
+    /// look and settings in one save; a room whose save fails is taken away again. The pictures its
+    /// background and billboards show are taken into the hotel's own image library first.
     /// </summary>
     public Task<RoomCopyOutcome<BuiltRoomCopy>> BuildAsync(
         RoomCopy copy,

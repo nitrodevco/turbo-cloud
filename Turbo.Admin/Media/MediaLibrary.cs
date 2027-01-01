@@ -16,6 +16,7 @@ using Turbo.Admin.Catalog;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Primitives.ClientModules;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -30,8 +31,9 @@ namespace Turbo.Admin.Media;
 /// (the window manager's, which notices name), and each plugin's <c>wwwroot/src/styles/</c> images.
 /// Each image says what each kind of field stores to show it, and where the hotel shows it:
 /// notices and other variables, hotel view articles, catalog pages, icons and front page,
-/// campaigns and theme values. An image anything shows can't be deleted or renamed. Uploads go
-/// into the asset folder with a record, so a publish sends them where the client loads them.
+/// campaigns, room backgrounds and billboards, and theme values. An image anything shows can't be
+/// deleted or renamed. Uploads go into the asset folder with a record, so a publish sends them
+/// where the client loads them.
 /// </summary>
 public sealed class MediaLibrary(
     IDbContextFactory<TurboDbContext> database,
@@ -1073,6 +1075,40 @@ public sealed class MediaLibrary(
                     "gift image",
                     "/campaigns"
                 )
+            );
+
+        foreach (
+            var furni in await db
+                .Furnitures.AsNoTracking()
+                .Where(x =>
+                    x.FurnitureDefinitionEntity!.Logic == RoomBrandingFurniture.LOGIC_NAME
+                    && x.ExtraData != null
+                    && x.ExtraData.Contains(RoomBrandingFurniture.IMAGE_URL)
+                )
+                .Select(x => new
+                {
+                    x.PlayerEntityId,
+                    x.RoomEntityId,
+                    Room = x.RoomEntity!.Name,
+                    Furni = x.FurnitureDefinitionEntity!.Name,
+                    x.ExtraData,
+                })
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+        // One lying in an inventory shows it again when it is put down.
+        foreach (var text in StringsOf(furni.ExtraData!))
+            Use(
+                KeysOf(text),
+                furni.RoomEntityId is { } room
+                    ? new("room", room.ToString(), furni.Room, furni.Furni, $"/rooms/{room}")
+                    : new(
+                        "inventory",
+                        furni.PlayerEntityId.ToString(),
+                        furni.Furni,
+                        "picture",
+                        $"/players/{furni.PlayerEntityId}"
+                    )
             );
 
         foreach (
