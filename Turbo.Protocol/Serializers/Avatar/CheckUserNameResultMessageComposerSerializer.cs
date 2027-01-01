@@ -17,5 +17,8 @@ internal class CheckUserNameResultMessageComposerSerializer(int header)
 
         foreach (var suggestion in message.Suggestions)
             packet.WriteString(suggestion);
+
+        if (message.IsPaidChange)
+            packet.WriteBoolean(true);
     }
 }
