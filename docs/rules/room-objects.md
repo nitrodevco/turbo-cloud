@@ -168,19 +168,19 @@ plugin authors.
   it is placed next; a wheel is reset (unspun) by both.
 
 ## Furni that gives, rents or plays something
-- **A crafting table's recipes are its definition's `crafting` section, and Habbo's are in the
-  `habbo-furniture` pack** (generated from a published list, never typed in:
-  [Crafting](../crafting.md)). A new table of Habbo's is a new item there, with its recipes; the
-  achievement its badge text names goes on the item. Do not mark one of its recipes secret or
-  give a table recipes from another emulator's data: what the source does not say stays unsaid.
-  The tables had the logic and the packets and no recipes, so every one of them opened nothing.
-- **What a furni does that Habbo's files do not say is a pack's item, never a table in the
-  server.** A crackable's contents, a vending furni's hand items and a crafting table's recipes
-  were three compiled-in tables keyed by classname; a hotel could not see, change or leave out
-  what they held, and a new box of Habbo's needed a server release. They are the
-  `furniture-behaviours` section now ([Content packs](../packs.md#furniture-behaviours)). A
-  logic that needs such data reads its definition's section, and a furni whose data Habbo keeps
-  to itself gets an item in the pack.
+- **A crafting table's recipes are its definition's `crafting` section, and Habbo's are a stock
+  table** (`FurnitureCraftingDefaults`, generated from a published list, never typed in:
+  [Crafting](../crafting.md)). A new table of Habbo's is a new entry there, with its recipes; the
+  achievement its badge text names goes on the entry. Do not mark a stock recipe secret or give a
+  table recipes from another emulator's data: what the source does not say stays unsaid. The
+  tables had the logic and the packets and no recipes, so every one of them opened nothing.
+- **What Habbo's furni do that Habbo's files do not say is in the server's lists, and what any
+  other furni does is a pack's item.** A crackable's contents, a vending furni's hand items and a
+  crafting table's recipes are `Turbo.Database/Furniture/Defaults/`, keyed by classname, so
+  Habbo's furni work as they are taken in. They were moved to a pack of their own for a while: a
+  hotel without it had fridges with nothing in them. A pack's `furniture-behaviours` come before
+  them ([Content packs](../packs.md#furniture-behaviours)). Either way the logic reads only its
+  definition's section, never the lists.
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a
   video display) are ordinary `[RoomObjectLogic]` classes whose client packets arrive as
   `FurnitureInteraction` records, like the dice and the dimmer.

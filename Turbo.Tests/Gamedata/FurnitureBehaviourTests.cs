@@ -19,7 +19,8 @@ namespace Turbo.Tests.Gamedata;
 /// What a pack's item says a furni does (<c>content/furniture-behaviours.json</c>): the example
 /// pack's items read as the room logics read them, an item and the definition that holds it
 /// compare as text however either was spelled, and the furni library gives a definition its
-/// behaviour once.
+/// behaviour once. What the server knows of Habbo's furni is there without a pack, beneath what a
+/// pack says.
 /// </summary>
 public sealed class FurnitureBehaviourTests
 {
@@ -248,9 +249,10 @@ public sealed class FurnitureBehaviourTests
     [InlineData("bc_gift_14days", null, "crackable")]
     // A table of the hotel's own no pack knows: by the client logic its asset names.
     [InlineData("a_hotels_own_table", "furniture_crafting_gizmo", "crafting")]
-    // Exactly the classname a pack lists: another colour of it is another furni.
-    [InlineData("rare_icecream*2", null, "default_floor")]
-    public async Task A_new_definition_gets_the_logic_of_the_behaviour_a_pack_has_for_it(
+    // A colour no pack lists: the server knows its furni.
+    [InlineData("rare_icecream*2", null, "vending_machine")]
+    [InlineData("a_hotels_own_chair", null, "default_floor")]
+    public async Task A_new_definition_gets_the_logic_of_the_behaviour_it_has(
         string className,
         string? clientLogic,
         string logic
@@ -276,10 +278,77 @@ public sealed class FurnitureBehaviourTests
         (await library.GetAsync(Ct)).Should().BeSameAs(await library.GetAsync(Ct));
         installed.Reads.Should().Be(1);
 
+        installed.Install(FurnitureBehaviourContentSection.NAME, OWN, "furni");
+
+        HandItemsOf(await library.GetAsync(Ct), "my_fridge").Should().Equal(7);
+
         installed.Install(FurnitureBehaviourContentSection.NAME, "[]", "furni");
 
-        (await library.GetAsync(Ct)).Find("fridge").Should().BeNull();
-        // A hotel without the plugin system has no pack, and so no behaviours.
-        (await new FurnitureBehaviourLibrary().GetAsync(Ct)).Find("fridge").Should().BeNull();
+        (await library.GetAsync(Ct)).Find("my_fridge").Should().BeNull();
+    }
+
+    private const string OWN = """
+        [{"furni":"my_fridge","vending":{"handItems":[7]}},
+         {"furni":"fridge","vending":{"handItems":[99]}},
+         {"furni":"rare_icecream*3","vending":{"handItems":[98]}}]
+        """;
+
+    private static IEnumerable<int> HandItemsOf(FurnitureBehaviourSet set, string furni) =>
+        Read<VendingMachineData>(set.Find(furni)!).HandItems;
+
+    [Fact]
+    public async Task What_a_pack_says_comes_before_what_the_server_knows()
+    {
+        // A hotel without the plugin system has no pack: it has the server's.
+        var alone = await new FurnitureBehaviourLibrary().GetAsync(Ct);
+
+        HandItemsOf(alone, "fridge").Should().Equal(3, 4, 5, 6);
+        HandItemsOf(alone, "rare_icecream*3").Should().Equal(4);
+        alone.Find("my_fridge").Should().BeNull();
+
+        var installed = new InstalledContent();
+
+        installed.Install(FurnitureBehaviourContentSection.NAME, OWN, "furni");
+
+        var packs = await new FurnitureBehaviourLibrary(installed).GetAsync(Ct);
+
+        HandItemsOf(packs, "my_fridge").Should().Equal(7);
+        HandItemsOf(packs, "fridge").Should().Equal(99);
+        HandItemsOf(packs, "rare_icecream*3").Should().Equal(98);
+        // What the pack does not name stays the server's: another colour, and every other furni.
+        HandItemsOf(packs, "rare_icecream*2").Should().Equal(4);
+        packs.LogicOf("bc_gift_14days").Should().Be(FurnitureBehaviours.CRACKABLE);
+        packs
+            .On(FurnitureBehaviours.VENDING_MACHINE)
+            .Should()
+            .Contain(["my_fridge", "fridge", "rare_icecream*3", "rare_icecream", "ads_711"])
+            .And.OnlyHaveUniqueItems();
+    }
+
+    // Each of the server's lists is read as a pack's item is, so a mistake in one is found here
+    // and not as the first furni is made.
+    [Fact]
+    public void Every_furni_of_the_servers_lists_has_its_behaviour()
+    {
+        var lists = new Dictionary<string, IReadOnlyCollection<string>>
+        {
+            [FurnitureBehaviours.CRACKABLE] = FurnitureBehaviours.CrackablesByName.Keys,
+            [FurnitureBehaviours.VENDING_MACHINE] = FurnitureBehaviours.VendingByName.Keys,
+            [FurnitureBehaviours.CRAFTING] = FurnitureBehaviours.CraftingByName.Keys,
+        };
+
+        foreach (var (logic, names) in lists)
+            FurnitureBehaviourSet.BuiltIn.On(logic).Should().BeEquivalentTo(names);
+
+        var pinata = FurnitureRecords.Blank(
+            ProductType.Floor,
+            1,
+            "hblooza_pinata1",
+            FurnitureBehaviours.CRACKABLE
+        );
+
+        FurnitureBehaviourApplier.Apply(pinata, FurnitureBehaviourSet.BuiltIn).Should().BeTrue();
+        pinata.CanWalk.Should().BeTrue("it is hit by walking under it");
+        pinata.UsagePolicy.Should().Be(FurnitureUsageType.Everybody);
     }
 }

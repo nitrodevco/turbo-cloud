@@ -47,7 +47,6 @@ What is left:
 | `player_chat_styles` | The server itself, once it has downloaded Habbo's client ([Asset bundles](asset-bundles.md)) | Everyone talks in the normal bubble |
 | `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop: a root page, with no furniture or club membership to buy |
 | `achievement_definitions` | [The `habbo-achievements` pack](#achievements) | An empty achievements window, and nothing earned |
-| The `crackable`, `vending` and `crafting` sections of `furniture_definitions.extra_data` | [The `habbo-furniture` pack](#furniture-that-does-something) | Fridges that hand nothing out, boxes with nothing in them, crafting tables without recipes |
 | `recycler_levels`, `recycler_prizes` | [The `habbo-recycler` pack](#the-recycler) | A recycler that says it is closed |
 
 ## Getting In
@@ -256,11 +255,8 @@ furni's file names (`furniture_dice` is `dice`), and the furnidata's category (`
 `gate`, `teleport`, `roller`, which the file calls `furniture_multistate` like any other).
 
 What a fridge hands out, what a present box holds and what a crafting table makes is in none of
-Habbo's files. It is the `habbo-furniture` pack: [install it](#installing-a-pack),
-from the folder `habbo-furniture` of `nitrodevco/turbo-packs`, before or after Habbo's furniture
-is in. Installed before, each furni arrives with what the pack says it does; installed after,
-the install gives it to the furni the hotel has. Without the pack a fridge is a vending machine
-with nothing in it ([Gamedata](gamedata.md#what-a-pack-says-a-furni-does)).
+Habbo's files. The server knows it for Habbo's own furni, and gives it to each as the definition
+is made ([Gamedata](gamedata.md#what-a-furni-does)).
 
 Two groups it cannot place, because nothing in Habbo's data says what they are:
 
@@ -273,8 +269,8 @@ A hotel that imported before the import read the category or the behaviours (bef
 has its fridges and gates on `default_floor`. In the furniture list, filter by **Wrong logic**,
 **Select all** and **Set logic** to each its matching logic (or call
 `POST /api/admin/gamedata/furniture/logic` with `{}`); **Repair vending**, on the same selection,
-gives the machines the `habbo-furniture` pack lists their items ([Gamedata](gamedata.md)). Rooms load the
-new logic as they load again.
+gives the known machines their items ([Gamedata](gamedata.md)). Rooms load the new logic as they
+load again.
 
 ## The Recycler
 

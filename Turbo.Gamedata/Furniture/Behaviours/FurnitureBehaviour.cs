@@ -18,7 +18,8 @@ namespace Turbo.Gamedata.Furniture.Behaviours;
 /// the extra data section that logic reads (<see cref="Data"/>, written as
 /// <see cref="FurnitureExtraDataSections.ToDefinitionNode"/> writes it, so two that read the same
 /// are the same text), who may use it and, for a crackable, how many states it draws. It is what
-/// a pack's item says (<see cref="Of"/>) and what a definition holds (<see cref="Held"/>).
+/// a pack's item says (<see cref="Of"/>), what the server knows of Habbo's furni
+/// (<see cref="FurnitureBehaviourSet"/>) and what a definition holds (<see cref="Held"/>).
 /// </summary>
 internal sealed record FurnitureBehaviour(
     string Furni,
@@ -29,6 +30,12 @@ internal sealed record FurnitureBehaviour(
     int? States
 )
 {
+    /// <summary>
+    /// Whether a crackable is walked on, where the server's own list says so. A pack's item does
+    /// not say: its furni is as walkable as its definition.
+    /// </summary>
+    public bool Walkable { get; init; }
+
     /// <summary>A pack names every member a section has; one it has not is a typing mistake.</summary>
     private static readonly JsonSerializerOptions STRICT = new()
     {

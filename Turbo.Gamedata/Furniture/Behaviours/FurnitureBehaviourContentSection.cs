@@ -46,6 +46,11 @@ internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService 
     protected override FurnitureBehaviourItem Normalize(FurnitureBehaviourItem item) =>
         FurnitureBehaviour.Of(item).ToItem();
 
+    /// <summary>A furni that does what the server knows Habbo's to do, with nothing of it changed.</summary>
+    public override bool IsBuiltIn(ContentRow row) =>
+        FurnitureBehaviourSet.HabbosOf(row.Key) is { } habbos
+        && ValueOf(habbos.ToItem()) == row.Value;
+
     public override async Task<ImmutableArray<ContentRow>> ReadAsync(
         ContentLookup? lookup,
         CancellationToken ct

@@ -69,11 +69,16 @@ internal static class PluginContentRules
                 : new(PluginContentOutcome.Kept, false, given.TargetId, STAFF_CHANGED);
         }
 
-        // A row under the item's key that the plugin did not give is the hotel's own.
+        // A row under the item's key that the plugin did not give is the hotel's own, unless the
+        // server gave it.
         if (named is not null)
         {
             if (HashOf(section, named.Value) == hash)
                 return new(PluginContentOutcome.Adopted, false, named.TargetId, null);
+
+            // Given, not adopted, so that it goes with the plugin and the server's comes back.
+            if (section.IsBuiltIn(named))
+                return Write(PluginContentOutcome.Given, named.TargetId, missing);
 
             return overwrite
                 ? Write(PluginContentOutcome.Updated, named.TargetId, missing)

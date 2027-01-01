@@ -334,10 +334,9 @@ public class MorningstarImportFurnitureTests
     }
 
     /// <summary>
-    /// A hotel's own crafting table comes across with its recipes by classname. One of Habbo's
-    /// with none of the hotel's comes across as a crafting table without recipes: Habbo's are in
-    /// the habbo-furniture pack, which gives them once it is installed. A disabled recipe and one
-    /// whose ingredient is no furni (a badge) are left out.
+    /// A hotel's own crafting table comes across with its recipes by classname; one of Habbo's
+    /// with none of the hotel's gets Habbo's. A disabled recipe and one whose ingredient is no
+    /// furni (a badge) are left out.
     /// </summary>
     [Fact]
     public async Task A_trap_is_created_with_its_effect_and_how_long_it_holds()
@@ -401,7 +400,10 @@ public class MorningstarImportFurnitureTests
             report.NotesOf("crafting recipe left out: its reward or an ingredient is no furni")
         );
         Assert.Equal(CraftingData.LOGIC_NAME, workbench.Logic);
-        Assert.Null(workbench.ExtraData);
+        Assert.Equal(
+            21,
+            JsonNode.Parse(workbench.ExtraData!)![CraftingData.SECTION]!["recipes"]!.AsArray().Count
+        );
     }
 
     private static void Recipe(

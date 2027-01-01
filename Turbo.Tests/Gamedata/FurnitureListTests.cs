@@ -14,7 +14,6 @@ using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
-using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Habbo;
 using Turbo.Primitives.Catalog.Enums;
@@ -58,12 +57,7 @@ public sealed class FurnitureListTests : IDisposable
         _db = new SqliteDb(_sent);
 
         _fakes.RegisterLogics([]);
-        // The hotel has the example pack of furniture behaviours installed.
-        _furniture = TestFurniLibrary.Create(
-            _db,
-            _fakes,
-            behaviours: new FurnitureBehaviourLibrary(FurnitureBehaviourExamplePack.Installed())
-        );
+        _furniture = TestFurniLibrary.Create(_db, _fakes);
     }
 
     public void Dispose() => _db.Dispose();

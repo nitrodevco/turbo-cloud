@@ -143,6 +143,15 @@ public interface IContentSection
     public string Compared(string value) => value;
 
     /// <summary>
+    /// Whether <paramref name="row"/> is what the server itself gives the hotel, as it gave it (a
+    /// fridge with Habbo's drinks): nobody at the hotel chose it, so an install gives the
+    /// plugin's over it without being asked to replace the hotel's own, and
+    /// <see cref="RemoveAsync"/> puts the server's back. False for most sections, whose rows all
+    /// come from staff or a plugin.
+    /// </summary>
+    public bool IsBuiltIn(ContentRow row) => false;
+
+    /// <summary>
     /// What <see cref="RemoveAsync"/> would answer for <paramref name="rows"/> once the rows
     /// <paramref name="leaving"/> names are gone, with nothing removed: the rows of the plugin's
     /// later sections that the same uninstall takes back first, each named as

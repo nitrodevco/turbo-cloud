@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using FluentAssertions;
+using Turbo.Database.Furniture.Defaults;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Plugins.Enums;
 using Turbo.Primitives.Rooms.Enums;
@@ -190,18 +191,26 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
     [Fact]
     public async Task Deleting_the_plugins_data_takes_the_behaviour_back_and_leaves_the_logic()
     {
-        _hotel.Add(1, "fridge", extraData: """{"staff":{"note":"kept"}}""");
-        _hotel.Add(2, "bc_gift_14days");
-        await _hotel.InstallAsync(PACK, Example, Ct);
+        _hotel.Add(1, "my_fridge", extraData: """{"staff":{"note":"kept"}}""");
+        _hotel.Add(2, "my_box");
+        await _hotel.InstallAsync(
+            PACK,
+            """
+            [{"furni":"my_fridge","vending":{"handItems":[7]}},
+             {"furni":"my_box","states":3,"crackable":{"rewards":[{"subscription":"HabboClub","subscriptionDays":1}]}},
+             {"furni":"spa_c20_bath","crafting":{"recipes":[]}}]
+            """,
+            Ct
+        );
 
         await _hotel.UninstallAsync(PACK, Ct);
 
         var definitions = await _hotel.DefinitionsAsync(Ct);
 
-        definitions["fridge"].Logic.Should().Be("vending_machine");
-        definitions["fridge"].ExtraData.Should().Be("""{"staff":{"note":"kept"}}""");
-        definitions["bc_gift_14days"].Logic.Should().Be("crackable");
-        definitions["bc_gift_14days"].ExtraData.Should().BeNull();
+        definitions["my_fridge"].Logic.Should().Be("vending_machine");
+        definitions["my_fridge"].ExtraData.Should().Be("""{"staff":{"note":"kept"}}""");
+        definitions["my_box"].Logic.Should().Be("crackable");
+        definitions["my_box"].ExtraData.Should().BeNull();
         (await _hotel.HistoryAsync(Ct))
             .Should()
             .Equal(
@@ -209,7 +218,7 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
                 "Behaviours of 2 furniture taken back with the data of the plugin furni-pack"
             );
 
-        // The pack is gone, so a furni made now is plain furniture.
+        // The pack is gone, so a furni made now does what the server knows of it.
         await _hotel.Furniture.CreateDefinitionsAsync(
             ProductType.Floor,
             new JsonObject { ["classname"] = "spa_c20_bath" },
@@ -218,7 +227,76 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
             Ct
         );
 
-        (await _hotel.DefinitionsAsync(Ct))["spa_c20_bath"].Logic.Should().Be("default_floor");
+        var bath = (await _hotel.DefinitionsAsync(Ct))["spa_c20_bath"];
+
+        bath.Logic.Should().Be("crafting");
+        JsonNode.Parse(bath.ExtraData!)!["crafting"]!["recipes"]!
+            .AsArray()
+            .Should()
+            .HaveCount(
+                FurnitureCraftingDefaults.Entries.Single(x => x.Name == bath.Name).Recipes.Length
+            );
+    }
+
+    // Habbo's furni arrive with what the server knows of them, which nobody at the hotel chose.
+    [Fact]
+    public async Task A_pack_replaces_what_the_server_gave_and_keeps_what_staff_changed()
+    {
+        foreach (
+            var (name, colours) in new (string, int[])[] { ("fridge", []), ("rare_icecream", [3]) }
+        )
+            await _hotel.Furniture.CreateDefinitionsAsync(
+                ProductType.Floor,
+                new JsonObject { ["classname"] = name },
+                colours,
+                FurnitureBehaviourHotel.STAFF,
+                Ct
+            );
+
+        // The same drinks for those with rights alone: staff's choice.
+        _hotel.Add(
+            90,
+            "ads_711",
+            "vending_machine",
+            """{"vending":{"handItems":[33]}}""",
+            FurnitureUsageType.Controller
+        );
+
+        (await _hotel.DefinitionsAsync(Ct))["fridge"]
+            .ExtraData.Should()
+            .Be("""{"vending":{"handItems":[3,4,5,6]}}""");
+
+        const string PACKS = """
+            [{"furni":"fridge","vending":{"handItems":[99]}},
+             {"furni":"rare_icecream*3","vending":{"handItems":[98]}},
+             {"furni":"ads_711","vending":{"handItems":[97]}}]
+            """;
+
+        (await OutcomesAsync(PACKS))
+            .Should()
+            .BeEquivalentTo(
+                new Dictionary<string, PluginContentOutcome>
+                {
+                    ["fridge"] = Given,
+                    ["rare_icecream*3"] = Given,
+                    ["ads_711"] = Kept,
+                }
+            );
+
+        var definitions = await _hotel.DefinitionsAsync(Ct);
+
+        definitions["fridge"].ExtraData.Should().Be("""{"vending":{"handItems":[99]}}""");
+        definitions["rare_icecream*3"].ExtraData.Should().Be("""{"vending":{"handItems":[98]}}""");
+        definitions["ads_711"].ExtraData.Should().Be("""{"vending":{"handItems":[33]}}""");
+
+        // The plugin's data deleted, they hand out what the server knows again.
+        await _hotel.UninstallAsync(PACK, Ct);
+
+        definitions = await _hotel.DefinitionsAsync(Ct);
+
+        definitions["fridge"].ExtraData.Should().Be("""{"vending":{"handItems":[3,4,5,6]}}""");
+        definitions["rare_icecream*3"].ExtraData.Should().Be("""{"vending":{"handItems":[4]}}""");
+        definitions["ads_711"].ExtraData.Should().Be("""{"vending":{"handItems":[33]}}""");
     }
 
     [Fact]

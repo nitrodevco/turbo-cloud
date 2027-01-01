@@ -5,7 +5,6 @@
 - [Reward tracks can come in packs (2027-01-01)](#reward-tracks-can-come-in-packs-2027-01-01)
 - [Rooms are exported as packs (2027-01-01)](#rooms-are-exported-as-packs-2027-01-01)
 - [The recycler's prizes are rows (2027-01-01)](#the-recyclers-prizes-are-rows-2027-01-01)
-- [Furniture behaviours come from packs (2027-01-01)](#furniture-behaviours-come-from-packs-2027-01-01)
 - [Achievements come from packs (2027-01-01)](#achievements-come-from-packs-2027-01-01)
 - [Effects and pet types are rows (2027-01-01)](#effects-and-pet-types-are-rows-2027-01-01)
 - [Figure data is rows (2027-01-01)](#figure-data-is-rows-2027-01-01)
@@ -147,40 +146,6 @@ config any more.
    which a plan counts in for the plugin's later sections. A section that extends
    `JsonContentSection<TItem>` brings nothing unless it overrides `Brings(TItem)`; one that
    implements the interface itself answers `[]`.
-
-## Furniture behaviours come from packs (2027-01-01)
-
-What a crackable holds, which hand items a vending furni gives and a crafting table's recipes are
-no longer tables in the server. They are the `furniture-behaviours` section of a pack, and
-Habbo's are the `habbo-furniture` pack (`docs/packs.md`, *Furniture behaviours*).
-
-**A plugin's code:**
-
-1. `FurnitureBehaviours.CrackablesByName`, `VendingByName`, `CraftingByName` and `LogicOf`, and the
-   `Turbo.Database.Furniture.Defaults` tables (`FurnitureBehaviourDefaults`,
-   `FurnitureVendingDefaults`, `FurnitureCraftingDefaults`), are removed. A plugin that gave its
-   own furni a behaviour through them ships a `content/furniture-behaviours.json` instead: one
-   item per classname, with the section its logic reads.
-2. `FurnitureBehaviours` keeps the names of the logics (`CRACKABLE`, `VENDING_MACHINE`,
-   `EFFECT_PROVIDER`, `CRAFTING`), `BaseName` and `MayTake`.
-
-**The hotel:**
-
-3. Every furni keeps the behaviour its definition holds: nothing is taken away, and no migration
-   runs.
-4. Install the `habbo-furniture` pack from the Plugins page. It adopts the furni whose section
-   equals the pack's, keeps the ones that differ as the hotel's own, and gives the rest theirs.
-   A furni that runs another logic than the pack says is refused, naming that logic.
-5. Until the pack is installed, a furni taken in from Habbo arrives without a behaviour: a new
-   crafting table has no recipes, a new box nothing in it. The pack's install gives them theirs.
-   **Repair vending** lists nothing without a pack that names vending furni.
-6. A behaviour is for one classname. The tables also matched a colour (`fridge*2`) by its base
-   name; the pack lists each colour Habbo has. A hotel's own recolour of a vending furni gets its
-   items on the **Behaviour** editor, or an item of its own in a pack.
-7. The Morningstar import gives a crafting table only the recipes the source holds. Install the
-   pack after the import for Habbo's.
-8. A crackable whose prize names a furni the hotel lacks is no longer destroyed for nothing: the
-   cracking hit does not count until the hotel has the furni, and the server log names it.
 
 ## Achievements come from packs (2027-01-01)
 

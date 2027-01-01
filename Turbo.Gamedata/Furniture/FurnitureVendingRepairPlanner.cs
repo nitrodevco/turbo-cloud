@@ -17,7 +17,7 @@ using Turbo.Primitives.Rooms.Enums;
 namespace Turbo.Gamedata.Furniture;
 
 /// <summary>
-/// Proposes only missing vending fields, from the behaviour an installed pack has for the furni;
+/// Proposes only missing vending fields, from the behaviour a pack or the server has for the furni;
 /// existing definitions never use the import applier.
 /// </summary>
 internal static class FurnitureVendingRepairPlanner

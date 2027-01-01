@@ -107,6 +107,9 @@ public abstract class JsonContentSection<TItem> : IContentSection
     /// <summary>The whole value: a section whose rows staff may move or place overrides it.</summary>
     public virtual string Compared(string value) => value;
 
+    /// <summary>Never, unless the server gives rows of the section by itself.</summary>
+    public virtual bool IsBuiltIn(ContentRow row) => false;
+
     /// <summary>Nothing, unless the section ends an install with something (a publish).</summary>
     public virtual Task InstalledAsync(
         ContentActor actor,

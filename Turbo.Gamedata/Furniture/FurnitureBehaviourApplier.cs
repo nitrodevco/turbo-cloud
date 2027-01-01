@@ -10,11 +10,11 @@ namespace Turbo.Gamedata.Furniture;
 
 /// <summary>
 /// Gives a definition what its logic needs, by its classname: from the behaviour an installed
-/// pack has for it (<see cref="FurnitureBehaviourSet"/>: a crackable its states, usage and
-/// contents, a vending furni its hand items, a crafting table its recipes), else from the stock
-/// table (<see cref="StockFurnitureLogics"/>: an effect provider everyone's use, a rare seed or
-/// rebreed product the rarities it reaches). The furni library applies it to each definition it
-/// imports from Habbo and each whose logic it sets, so a fridge arrives handing drinks out and a
+/// pack or else the server has for it (<see cref="FurnitureBehaviourSet"/>: a crackable its
+/// states, usage and contents, a vending furni its hand items, a crafting table its recipes),
+/// else from the stock table (<see cref="StockFurnitureLogics"/>: an effect provider everyone's
+/// use, a rare seed or rebreed product the rarities it reaches). The furni library applies it to
+/// each definition it imports from Habbo and each whose logic it sets, so a fridge arrives handing drinks out and a
 /// crackable knowing what it holds. The logic itself is decided before
 /// (<see cref="FurnitureDrafts"/>).
 /// </summary>
@@ -29,7 +29,12 @@ internal static class FurnitureBehaviourApplier
         if (definition.ProductType != ProductType.Floor)
             return false;
 
-        var before = (definition.TotalStates, definition.UsagePolicy, definition.ExtraData);
+        var before = (
+            definition.TotalStates,
+            definition.UsagePolicy,
+            definition.CanWalk,
+            definition.ExtraData
+        );
 
         if (
             behaviours.Find(definition.Name) is { } behaviour
@@ -50,7 +55,13 @@ internal static class FurnitureBehaviourApplier
                 definition.ExtraData = extraData;
         }
 
-        return before != (definition.TotalStates, definition.UsagePolicy, definition.ExtraData);
+        return before
+            != (
+                definition.TotalStates,
+                definition.UsagePolicy,
+                definition.CanWalk,
+                definition.ExtraData
+            );
     }
 
     /// <summary>
@@ -72,6 +83,9 @@ internal static class FurnitureBehaviourApplier
         if (behaviour.Usage is { } usage)
             definition.UsagePolicy = usage;
 
+        if (behaviour.Walkable)
+            definition.CanWalk = true;
+
         var data = Sections(definition.ExtraData);
 
         if (!replace && data.ContainsKey(behaviour.Section))
@@ -83,7 +97,8 @@ internal static class FurnitureBehaviourApplier
 
     /// <summary>
     /// Takes the section of the definition's own logic out of its extra data, and leaves the rest
-    /// of it, its logic, usage and states as they are. Whether it held one.
+    /// of it, its logic, usage and states as they are. One of Habbo's furni gets back what the
+    /// server knows of it on that logic. Whether it held a section.
     /// </summary>
     public static bool Take(FurnitureDefinitionEntity definition)
     {
@@ -96,6 +111,12 @@ internal static class FurnitureBehaviourApplier
             return false;
 
         definition.ExtraData = data.Count == 0 ? null : data.ToJsonString();
+
+        if (
+            FurnitureBehaviourSet.HabbosOf(definition.Name) is { } habbos
+            && habbos.Logic == definition.Logic
+        )
+            Give(definition, habbos, replace: true);
 
         return true;
     }

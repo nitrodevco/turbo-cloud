@@ -147,10 +147,8 @@ logics, `guild_gate` the group gate's, `pressureplate` the plates', the totem's 
 it by (`StockFurnitureLogics`: its classname, a building block's step down, the clothing and song
 disc categories). Its vending items become a `vending` section, its crackable rewards
 (`items_crackable`) a `crackable` section and a crafting table's recipes (`crafting_recipes`) a
-`crafting` section ([Crafting](crafting.md)). Only what the source holds comes across: a furni
-it has no vending items, rewards or recipes for gets Habbo's from the `habbo-furniture` pack,
-installed after the import ([Content packs](packs.md#furniture-behaviours)). If its sprite id is
-taken, it is given the next free one.
+`crafting` section ([Crafting](crafting.md)); one of Habbo's crafting tables the source has no
+recipes for gets Habbo's. If its sprite id is taken, it is given the next free one.
 
 The logic an item's state is written for is the one its room will run: its definition's `logic`
 column, as it is. A definition Turbo already had keeps its own, so a hotel on an older version

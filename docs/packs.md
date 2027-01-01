@@ -14,7 +14,7 @@
 
 ## Introduction
 
-A new hotel has no achievements, no furni that hand anything out and no prizes in the recycler
+A new hotel has no achievements and no prizes in the recycler
 ([The First Hotel](first-hotel.md)). A **pack** brings such data, and furni, catalog pages, chat
 bubbles and rooms beside. It is a plugin with
 a `content/` folder, installed, updated, rolled back and uninstalled from the Plugins page as any
@@ -193,8 +193,9 @@ A chat style is the bubble a line is said in: `content/chat-styles.json` lists t
 
 A furniture behaviour says what one furni does that Habbo's furni data does not: what a crackable
 holds, which hand items a vending furni gives, a crafting table's recipes. It is stored on the
-furni's definition, as the section its logic reads
-([Gamedata](gamedata.md#what-a-pack-says-a-furni-does)).
+furni's definition, as the section its logic reads ([Gamedata](gamedata.md#what-a-furni-does)).
+The server knows what Habbo's own furni do, so a pack says it for furni of its own, or to have one
+of Habbo's do something else.
 
 ```json
 // content/furniture-behaviours.json
@@ -215,8 +216,9 @@ furni's definition, as the section its logic reads
   that runs another logic is refused, naming that logic: staff chose it, or Habbo's files name
   it.
 - **The hotel's row is the section on the definition.** A furni that holds one already is
-  adopted when it is equal and kept when it differs, as any row. The furni's other extra data is
-  never touched.
+  adopted when it is equal and kept when it differs, as any row. What the server itself gave one
+  of Habbo's furni is nobody's choice, and is replaced. The furni's other extra data is never
+  touched.
 - **It waits for its furni.** On a hotel that has no furni of that classname the item waits, and
   is given when the furni arrives (below). It does not wait for what it names inside: a reward,
   an ingredient or a product is looked up when the box is cracked or the recipe is mixed, and one
@@ -414,6 +416,7 @@ section:
 | No row under the key | **Given**: written through the section's editor. **Refused**, with the editor's reason, when it does not take the item. **Waiting** when the item names something the hotel lacks: it is given when the content is installed again once the hotel has it, and a furni it waits for gives it as the furni is made. |
 | A row of its own, equal to the item | **Adopted**: nothing is written, and the ledger records the row. |
 | A row of its own that differs | **Kept**: the hotel's row stays. |
+| A row that differs, as the server itself gave it (what one of Habbo's furni does) | **Given**: nobody at the hotel chose it. |
 | The row the plugin gave, still as given, and the pack has a new value | **Updated** |
 | The row the plugin gave, equal to the pack | **Unchanged** |
 | The row the plugin gave, changed by staff since | **Kept**: staff's change stays. |
@@ -534,8 +537,9 @@ A plugin's content is listed in the uninstall's dry run with the rest of its dat
   rolling it back makes them again.
 
   A furniture behaviour is taken out of its furni's extra data, in one change set of the gamedata
-  history. The furni keeps the logic, usage and states the behaviour gave it, so a crackable
-  stays a crackable with nothing in it, and installing the pack again fills it. A furni that
+  history. One of Habbo's furni does again what the server knows of it. Any other keeps the
+  logic, usage and states the behaviour gave it, so a crackable stays a crackable with nothing in
+  it, and installing the pack again fills it. A furni that
   was made while the pack was installed took its behaviour as its own, so it is adopted, and
   stays.
 
@@ -577,11 +581,6 @@ new hotel starts with (room layouts, the navigator, currencies, the catalog's ro
 `habbo-achievements` is Habbo's achievement catalog
 ([Achievements](achievements.md#the-habbo-pack)). Its level rewards are paid in duckets.
 
-`habbo-furniture` is what Habbo's furni do that its furni data does not say: 320 crackables with
-their contents, 453 vending furni with their hand items and 53 crafting tables with 767 recipes
-([Crafting](crafting.md#habbos-recipes)), each under its classname. Install it at any time: what
-it has for a furni the hotel lacks waits for the furni.
-
 `habbo-reward-tracks` is Habbo's two reward tracks, Introduction and Habboween 2026, as its
 client was sent them on 2026-10-18 ([Reward tracks](reward-tracks.md#tracks-in-a-pack)). Install
 it at any time: a track is given once the hotel has the furni its prizes name.
@@ -621,6 +620,8 @@ hotel reads, saves and removes its rows.
 - **What the hotel reads back is what the pack says.** An untouched row's value must equal the
   pack's item, or the item is updated again on every install. A part of the row another
   section gives (a furni's behaviour section) is left out of the value, and kept by the write.
+- **A row the server itself gives is not the hotel's own.** A section that has such rows says
+  which they are (`IsBuiltIn`), and puts the server's back when it removes a plugin's.
 - **The hotel numbers its rows.** An item holds no id, and a new row takes the next the hotel
   has free. The ledger ties the item's key to the row it became.
 - **What the hotel can be given later is waited for; what is wrong with the item is refused.**

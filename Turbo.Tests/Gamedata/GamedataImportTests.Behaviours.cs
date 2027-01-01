@@ -10,7 +10,8 @@ namespace Turbo.Tests.Gamedata;
 
 /// <summary>
 /// What an import does with the furniture behaviours of an installed pack (the example pack of
-/// <c>docs/examples/furniture-behaviours</c>), and what it tells the plugin content it made.
+/// <c>docs/examples/furniture-behaviours</c>) and with those the server knows, and what it tells
+/// the plugin content it made.
 /// </summary>
 public sealed partial class GamedataImportTests
 {
@@ -45,24 +46,36 @@ public sealed partial class GamedataImportTests
             );
     }
 
-    // No pack has the other colours of the ice cream machine, and none is guessed from the one
-    // it has: a pack lists each furni it means.
+    // None of these is in the pack the hotel has: the server knows what Habbo's own do, and a
+    // colour does what the furni it is a colour of does.
     [Fact]
-    public async Task a_colour_variant_no_pack_lists_arrives_plain()
+    public async Task habbos_furni_arrive_doing_what_the_server_knows_without_a_pack_for_them()
     {
-        _fakes.RegisterLogics([.. LOGICS, "vending_machine"]);
+        _fakes.RegisterLogics([.. LOGICS, "vending_machine", "crackable", "crafting"]);
 
         await _furniture.ImportAsync(
-            Release(1, Item(Chair(xdim: 1), 40, "rare_icecream*2")),
+            Release(
+                1,
+                Item(Chair(xdim: 1), 40, "rare_icecream*2"),
+                Item(Chair(xdim: 1), 41, "hc_gift_14days"),
+                Item(Chair(xdim: 1), 42, "ranch_c26_workbench"),
+                Item(Chair(xdim: 1), 43, "a_hotels_own_chair")
+            ),
             [],
             STAFF,
             Ct
         );
 
-        var machine = (await DefinitionsAsync()).Single();
+        var furni = (await DefinitionsAsync()).ToDictionary(x => x.Name);
 
-        machine.Logic.Should().Be("default_floor");
-        machine.ExtraData.Should().BeNull();
+        furni["rare_icecream*2"].Logic.Should().Be("vending_machine");
+        furni["rare_icecream*2"].ExtraData.Should().Be("""{"vending":{"handItems":[4]}}""");
+        furni["hc_gift_14days"].Logic.Should().Be("crackable");
+        furni["hc_gift_14days"].ExtraData.Should().Contain("HabboClub");
+        furni["ranch_c26_workbench"].Logic.Should().Be("crafting");
+        furni["ranch_c26_workbench"].ExtraData.Should().Contain("ranch_c26_plotsmall");
+        furni["a_hotels_own_chair"].Logic.Should().Be("default_floor");
+        furni["a_hotels_own_chair"].ExtraData.Should().BeNull();
     }
 
     // Content that waited for a furni is given through the furni library, which the write that

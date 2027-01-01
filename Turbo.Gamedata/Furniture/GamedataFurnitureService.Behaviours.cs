@@ -201,9 +201,10 @@ internal sealed partial class GamedataFurnitureService
     }
 
     /// <summary>
-    /// Takes the behaviour section back out of each definition, and leaves its logic, usage and
-    /// states as they are: a crackable with no contents is never opened, a vending furni with
-    /// no hand items hands nothing out. Each answers in <paramref name="rows"/>' order; a
+    /// Takes the behaviour section back out of each definition. One of Habbo's furni does again
+    /// what the server knows of it; any other keeps its logic, usage and states as they are: a
+    /// crackable with no contents is never opened, a vending furni with no hand items hands
+    /// nothing out. Each answers in <paramref name="rows"/>' order; a
     /// definition that is gone holds nothing to take. On a dry run nothing is written.
     /// </summary>
     internal Task<ImmutableArray<ContentWritten>> TakeBehavioursAsync(

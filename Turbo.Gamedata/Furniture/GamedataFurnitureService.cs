@@ -44,7 +44,7 @@ namespace Turbo.Gamedata.Furniture;
 /// longer has a match for are added; the hotel's definitions Habbo dropped are left alone. Every
 /// write reloads the definition provider and has the files built again. A definition made for a
 /// new item gets the logic the server registers under its classname, if there is one, and what
-/// an installed pack says that furni does (<see cref="FurnitureBehaviourLibrary"/>). Plugin
+/// an installed pack or the server says that furni does (<see cref="FurnitureBehaviourLibrary"/>). Plugin
 /// content that waited for a furni is given once a write has made it (<paramref name="retry"/>).
 /// </summary>
 internal sealed partial class GamedataFurnitureService(
@@ -80,6 +80,7 @@ internal sealed partial class GamedataFurnitureService(
         FurnitureRecords.LOGIC_KEY,
         "states",
         "usagepolicy",
+        "canstandon",
         "extradata",
     ];
 
@@ -129,8 +130,16 @@ internal sealed partial class GamedataFurnitureService(
             return null;
 
         var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
-        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
-        var (_, planned) = await PlanAsync(dbCtx, release, files, [], packs, tracked: false, ct)
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var (_, planned) = await PlanAsync(
+                dbCtx,
+                release,
+                files,
+                [],
+                behaviourSet,
+                tracked: false,
+                ct
+            )
             .ConfigureAwait(false);
 
         // Of each item only what the preview says is kept: the parsed release would be 100 MB.
@@ -193,13 +202,13 @@ internal sealed partial class GamedataFurnitureService(
             return null;
 
         var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
-        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var (hotels, planned) = await PlanAsync(
                 dbCtx,
                 release,
                 files,
                 takeAsHabbo,
-                packs,
+                behaviourSet,
                 tracked: true,
                 ct
             )
@@ -234,7 +243,7 @@ internal sealed partial class GamedataFurnitureService(
                 // What its logic needs that Habbo's furni data does not say: a fridge's drinks,
                 // a crackable's contents. Habbo's fields were written first, so a state count
                 // or usage the behaviour knows better replaces them.
-                FurnitureBehaviourApplier.Apply(definition, packs);
+                FurnitureBehaviourApplier.Apply(definition, behaviourSet);
 
                 dbCtx.FurnitureDefinitions.Add(definition);
                 changes.Add(
@@ -678,7 +687,7 @@ internal sealed partial class GamedataFurnitureService(
         values.Remove(FurnitureRecords.LOGIC_KEY, out var givenLogic);
 
         var registered = logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal);
-        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -704,9 +713,14 @@ internal sealed partial class GamedataFurnitureService(
 
             // No logic given: the one the server knows it by, over the fields it was given.
             if (givenLogic is null)
-                definition.Logic = FurnitureDrafts.LogicOf(definition, null, registered, packs);
+                definition.Logic = FurnitureDrafts.LogicOf(
+                    definition,
+                    null,
+                    registered,
+                    behaviourSet
+                );
 
-            FurnitureBehaviourApplier.Apply(definition, packs);
+            FurnitureBehaviourApplier.Apply(definition, behaviourSet);
 
             await CheckIdentityAsync(
                     dbCtx,
@@ -937,8 +951,8 @@ internal sealed partial class GamedataFurnitureService(
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
-        var names = packs.On(FurnitureBehaviours.VENDING_MACHINE).Select(x => x.Furni).ToArray();
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var names = behaviourSet.On(FurnitureBehaviours.VENDING_MACHINE).ToArray();
         var candidates = await Among(dbCtx.FurnitureDefinitions.AsNoTracking(), ids)
             .Where(x =>
                 x.ProductType == ProductType.Floor
@@ -948,7 +962,7 @@ internal sealed partial class GamedataFurnitureService(
                     || x.Logic == "none"
                     || x.Logic == ""
                 )
-                && names.Contains(x.Name)
+                && (names.Contains(x.Name) || x.Name.Contains("*"))
             )
             .OrderBy(x => x.Name)
             .ThenBy(x => x.Id)
@@ -956,7 +970,7 @@ internal sealed partial class GamedataFurnitureService(
             .ConfigureAwait(false);
         var registered = logics.LogicTypesFor(ProductType.Floor).ToHashSet(StringComparer.Ordinal);
         var items = candidates
-            .Select(x => FurnitureVendingRepairPlanner.Plan(x, registered, packs))
+            .Select(x => FurnitureVendingRepairPlanner.Plan(x, registered, behaviourSet))
             .OfType<VendingRepairItemSnapshot>()
             .ToList();
         var pageSize = Math.Clamp(_config.FurniturePageSize, 1, 100);
@@ -992,7 +1006,7 @@ internal sealed partial class GamedataFurnitureService(
                 nameof(items)
             );
 
-        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
         // InnoDB serializable reads retain locks until commit, so another process cannot edit
@@ -1012,7 +1026,7 @@ internal sealed partial class GamedataFurnitureService(
         foreach (var item in items.OrderBy(x => x.Id))
         {
             var plan = selected.TryGetValue(item.Id, out var definition)
-                ? FurnitureVendingRepairPlanner.Plan(definition, registered, packs)
+                ? FurnitureVendingRepairPlanner.Plan(definition, registered, behaviourSet)
                 : null;
             if (
                 plan?.After is null
@@ -1102,7 +1116,7 @@ internal sealed partial class GamedataFurnitureService(
             .Select(x => (x.Id, Logic: logic ?? x.MatchingLogic))
             .Where(x => x.Logic is not null && x.Logic.Length > 0)
             .ToDictionary(x => x.Id, x => x.Logic!);
-        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -1136,9 +1150,9 @@ internal sealed partial class GamedataFurnitureService(
 
             field.Write(definition, field.Normalize(JsonValue.Create(wanted[definition.Id])));
 
-            // What the new logic needs that an installed pack says: a crackable's contents, a
+            // What the new logic needs that a pack or the server says: a crackable's contents, a
             // vending furni's hand items. Each field it changed goes in the history with the logic.
-            FurnitureBehaviourApplier.Apply(definition, packs);
+            FurnitureBehaviourApplier.Apply(definition, behaviourSet);
 
             if (LogicChange(definition, before) is { } change)
                 changes.Add(change);
@@ -1380,7 +1394,7 @@ internal sealed partial class GamedataFurnitureService(
         HabboReleaseEntity release,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> files,
         IReadOnlyCollection<int> takeAsHabbo,
-        FurnitureBehaviourSet packs,
+        FurnitureBehaviourSet behaviourSet,
         bool tracked,
         CancellationToken ct
     )
@@ -1472,7 +1486,7 @@ internal sealed partial class GamedataFurnitureService(
                         ),
                         HabboFurnitureFiles.ClientLogicOf(habbo, files),
                         registered[type],
-                        packs
+                        behaviourSet
                     )
                     : null
             );

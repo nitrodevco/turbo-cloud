@@ -296,7 +296,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
     [Fact]
     public async Task A_hotel_with_no_owner_is_asked_whose_the_rooms_become()
     {
-        await using (var db = _copies.World.Db.CreateDbContext())
+        await using (var db = await _copies.World.Db.CreateDbContextAsync(Ct))
             await db.PlayerPermissionNodes.ExecuteDeleteAsync(Ct);
 
         var install = await InstallAsync("1.0.0", ("lobby", await FileAsync(LAMP)));

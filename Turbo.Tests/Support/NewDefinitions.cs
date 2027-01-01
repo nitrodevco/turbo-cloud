@@ -26,7 +26,7 @@ internal static class NewDefinitions
     /// The logic a new floor definition of this classname gets, its asset file naming
     /// <paramref name="clientLogic"/> and its furnidata the client category
     /// <paramref name="clientCategory"/>, on a hotel whose installed packs have
-    /// <paramref name="behaviours"/> (none unless given).
+    /// <paramref name="behaviours"/> (no packs unless given).
     /// </summary>
     public static string LogicOf(
         string className,
@@ -48,7 +48,7 @@ internal static class NewDefinitions
             definition,
             clientLogic,
             registered,
-            behaviours ?? FurnitureBehaviourSet.Empty
+            behaviours ?? FurnitureBehaviourSet.BuiltIn
         );
     }
 
@@ -69,7 +69,12 @@ internal static class NewDefinitions
         );
         definition.FurniCategory = category;
 
-        return FurnitureDrafts.LogicOf(definition, null, FloorLogics, FurnitureBehaviourSet.Empty);
+        return FurnitureDrafts.LogicOf(
+            definition,
+            null,
+            FloorLogics,
+            FurnitureBehaviourSet.BuiltIn
+        );
     }
 
     /// <summary>The key a logic class registers under.</summary>

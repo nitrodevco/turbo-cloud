@@ -94,7 +94,7 @@ internal static class FurnitureDrafts
 
     /// <summary>
     /// The server logic a definition gets: the one registered under its classname, else the one
-    /// of the behaviour an installed pack has for it (<paramref name="behaviours"/>: a crackable,
+    /// of the behaviour a pack or the server has for it (<paramref name="behaviours"/>: a crackable,
     /// a vending furni, a crafting table), else the one
     /// the server knows it by (<see cref="StockFurnitureLogics"/>: by its classname, its custom
     /// params or its special type), else the one of the client logic its asset file names

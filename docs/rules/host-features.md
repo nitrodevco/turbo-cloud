@@ -25,7 +25,7 @@ plugin content, and AI continuations.
   the tests passed while every real hand item showed "Asset missing". A fixture for client art is
   named as a real bundle names it: open one (`assets/bundled/figures/hh_human_item.nitro` is a
   zip) before writing it.
-- A furniture write gives a definition the behaviour an installed pack has for it only as it
+- A furniture write gives a definition the behaviour a pack or the server has for it only as it
   makes the definition or sets its logic (`FurnitureBehaviourApplier.Apply`), and only when the
   definition holds none. Preserve existing server fields.
 - Vending repairs require an explicit versioned preview selection. Revalidate after beginning the
@@ -357,10 +357,15 @@ hotel reads, saves and removes its rows.
   a later item whose every missing name is on its way as given, without asking its editor: the
   editor checks against rows a plan has not written. Before, a pack with a currency and an
   achievement that pays in it planned the achievement as waiting and installed it as given.
-- **An item names exactly one row.** A furniture behaviour is for the classname it says and no
-  colour variant of it. The compiled-in tables matched `fridge*2` by its base name, which a
+- **An item names exactly one row.** A pack's furniture behaviour is for the classname it says and
+  no colour variant of it. The server's own lists do match `fridge*2` by its base name, which a
   ledger can't follow: one item would stand for rows it does not list, and nothing could say
   which of them it gave.
+- **What the server gives by itself is not the hotel's own** (`IContentSection.IsBuiltIn`). A
+  fridge taken in from Habbo holds the server's drinks, which nobody at the hotel chose, so an
+  install gives a pack's over them without being asked to replace the hotel's own rows. The
+  ledger has that row as given, never adopted: an adopted row stays when the plugin's data is
+  deleted, so the fridge would have kept the pack's drinks for good.
 - **What players come to own is made once** (`IContentSection.Updates` false). A room is its
   owner's once built, so the orchestrator answers unchanged for a row the plugin gave that still
   exists, without reading, hashing or comparing it, and the section refuses to take any back.

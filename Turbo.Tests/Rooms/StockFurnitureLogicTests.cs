@@ -52,22 +52,6 @@ public sealed class StockFurnitureLogicTests
     public void A_logic_staff_gave_a_stock_furni_is_kept() =>
         LogicOf("petfood1", "pet_toy").Should().BeOfType<FurniturePetToyLogic>();
 
-    /// <summary>Furni whose data says nothing of what stepping on them does.</summary>
-    [Theory]
-    [InlineData("olympics_c16_crosstrainer", "effect_area_directional")]
-    [InlineData("olympics_c16_treadmill", "effect_area_directional")]
-    [InlineData("olympics_c16_trampoline", "effect_area")]
-    [InlineData("pirate_sandtrap", "effect_trap")]
-    [InlineData("attic15_mousetrap", "effect_trap")]
-    [InlineData("circus_c24_clowncar", "effect_trap")]
-    [InlineData("xmas_c24_brokenbaubles", "effect_trap")]
-    [InlineData("xmas_c24_baubletrap", "effect_tile")]
-    [InlineData("sunsetcafe_c20_shallow", "furniture_water_area")]
-    public void A_stock_furni_that_acts_on_who_steps_on_it_gets_that_logic(
-        string classname,
-        string expected
-    ) => NewDefinitions.LogicOf(classname).Should().Be(expected);
-
     private static object LogicOf(string classname, string definitionLogic)
     {
         var room = new WiredRoom();

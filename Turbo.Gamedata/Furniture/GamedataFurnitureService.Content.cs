@@ -75,7 +75,7 @@ internal sealed partial class GamedataFurnitureService
 
     /// <summary>
     /// Makes or changes each definition as its item says (<see cref="FurnitureContentItems"/>):
-    /// an item without an id is a new definition, which takes what an installed pack says that
+    /// an item without an id is a new definition, which takes what a pack or the server says that
     /// furni does as any new definition; one with an id changes that definition to the item,
     /// every field the item leaves out back to a plain definition's. Each answers the
     /// definition it is, or why not, in <paramref name="items"/>' order: Habbo has a furni of
@@ -96,7 +96,7 @@ internal sealed partial class GamedataFurnitureService
         CancellationToken ct
     )
     {
-        var packs = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -172,7 +172,7 @@ internal sealed partial class GamedataFurnitureService
                 }
 
                 wanted.SpriteId = numbers.TakeNext(wanted.ProductType);
-                FurnitureBehaviourApplier.Apply(wanted, packs);
+                FurnitureBehaviourApplier.Apply(wanted, behaviourSet);
                 made.Add((i, wanted));
                 // A dry run has no id for a definition it would make.
                 answers[i] = ContentWritten.Done(key, string.Empty);
@@ -199,7 +199,7 @@ internal sealed partial class GamedataFurnitureService
             }
 
             if (
-                Change(definition, wanted, FurnitureContentItems.ExtraDataOf(item), packs) is
+                Change(definition, wanted, FurnitureContentItems.ExtraDataOf(item), behaviourSet) is
                 { } change
             )
                 changes.Add(change);
@@ -336,7 +336,7 @@ internal sealed partial class GamedataFurnitureService
     /// <summary>
     /// Gives <paramref name="definition"/> every field of <paramref name="wanted"/> that
     /// differs, and the extra data <paramref name="extraData"/> says beside its behaviour's
-    /// section; a logic it comes to run brings what an installed pack says that furni does. Its
+    /// section; a logic it comes to run brings what a pack or the server says that furni does. Its
     /// sprite id stays: the hotel gave it, and no item says one.
     /// The change for the history, of the fields that differed; null when none did.
     /// </summary>
@@ -344,7 +344,7 @@ internal sealed partial class GamedataFurnitureService
         FurnitureDefinitionEntity definition,
         FurnitureDefinitionEntity wanted,
         JsonObject? extraData,
-        FurnitureBehaviourSet packs
+        FurnitureBehaviourSet behaviourSet
     )
     {
         var isWall = definition.ProductType == ProductType.Wall;
@@ -367,7 +367,7 @@ internal sealed partial class GamedataFurnitureService
             definition.ExtraData = held;
 
         if (definition.Logic != logic)
-            FurnitureBehaviourApplier.Apply(definition, packs);
+            FurnitureBehaviourApplier.Apply(definition, behaviourSet);
 
         var after = FurnitureRecords.Fields(definition, keys);
 
