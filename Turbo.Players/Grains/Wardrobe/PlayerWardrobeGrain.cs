@@ -12,6 +12,7 @@ using Turbo.Database.Entities.Players;
 using Turbo.Database.Extensions;
 using Turbo.Players.Configuration;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Grains.Wardrobe;
 using Turbo.Primitives.Players.Snapshots.Wardrobe;
 using Turbo.Primitives.Rooms.Enums;
@@ -83,16 +84,13 @@ internal sealed class PlayerWardrobeGrain : Grain, IPlayerWardrobeGrain
             return false;
         }
 
-        if (
-            string.IsNullOrWhiteSpace(figure)
-            || figure.Length > PlayerOutfitEntity.FIGURE_MAX_LENGTH
-        )
+        if (string.IsNullOrWhiteSpace(figure) || figure.Length > PlayerFigures.MAX_LENGTH)
         {
             _logger.LogWarning(
                 "Rejected wardrobe figure for player {PlayerId} slot {SlotId}: empty or longer than {MaxLength}",
                 _state.PlayerId,
                 slotId,
-                PlayerOutfitEntity.FIGURE_MAX_LENGTH
+                PlayerFigures.MAX_LENGTH
             );
 
             return false;

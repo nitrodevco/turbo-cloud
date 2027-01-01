@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Turbo.Database.Entities.Messenger;
 using Turbo.Database.Entities.Players;
 using Turbo.Import.Morningstar.Formats;
+using Turbo.Primitives.Players;
 
 namespace Turbo.Import.Morningstar.Steps;
 
@@ -16,8 +17,6 @@ namespace Turbo.Import.Morningstar.Steps;
 /// </summary>
 internal sealed class PlayerCollectionsStep : IImportStep
 {
-    private const int OUTFIT_FIGURE_MAX_LENGTH = PlayerOutfitEntity.FIGURE_MAX_LENGTH;
-
     public string Name => "badges, outfits, effects, clothing";
 
     public async Task RunAsync(ImportContext ctx, CancellationToken ct)
@@ -85,10 +84,10 @@ internal sealed class PlayerCollectionsStep : IImportStep
             if (!ctx.Players.Contains(player) || figure.Length == 0 || !slots.Add((player, slot)))
                 continue;
 
-            if (figure.Length > OUTFIT_FIGURE_MAX_LENGTH)
+            if (figure.Length > PlayerFigures.MAX_LENGTH)
             {
                 ctx.Report.Note(
-                    $"saved outfit left out: longer than the {OUTFIT_FIGURE_MAX_LENGTH} characters Turbo keeps",
+                    $"saved outfit left out: longer than the {PlayerFigures.MAX_LENGTH} characters Turbo keeps",
                     $"user {player} slot {slot}"
                 );
 
