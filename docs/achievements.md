@@ -183,7 +183,31 @@ await facts.RecordAsync(
 - **Register a source** the plugin records, with `IAchievementCatalog.RegisterSources`, and tell hotel owners what definitions can use it. Code that changes the database itself should record the fact in the same unit of work with `IAchievementFactRecorder` instead, so it commits or rolls back with the change.
 - **Ship definitions** as a pack (`IAchievementPackRegistry.Register`, then `achievement reload`), claiming a range of IDs below 100000 that no other pack uses, or just give hotel owners a JSON file to `achievement sync`.
 
-Reward handlers and observers are described below.
+Reward handlers and observers are described above.
+
+### Hearing every fact
+
+A plugin that counts what players do itself (quests, streaks, a season pass) declares an `IAchievementFactListener`, as core's quests and reward tracks do. There is nothing to register: the class is found as the plugin loads, built with the plugin's services, and removed as it unloads. It must be public, concrete and top level. It hears every valid fact any part of the hotel records, whether or not an achievement counts it; `AchievementSources` lists core's.
+
+```csharp
+public sealed class QuestListener(IGrainFactory grains, ILogger<QuestListener> logger) : IAchievementFactListener
+{
+    public void OnFactRecorded(PlayerId playerId, AchievementFact fact)
+    {
+        if (fact.Source != AchievementSources.BADGE_WORN)
+            return;
+
+        // The plugin's own grain (docs/grains.md). Not awaited: whoever recorded the fact is waiting.
+        grains.GetGrain<IQuestGrain>(playerId.Value)
+            .CountAsync(fact.OperationId, fact.Value, CancellationToken.None)
+            .LogAndForget(logger, "count a badge of player {PlayerId}", playerId);
+    }
+}
+```
+
+- It runs in the turn of whoever recorded the fact (a room, a wallet, an inventory). Hand the fact on and return: no waiting, no database.
+- It hears the fact before the caller saves, so a save that fails has still been heard. Use the fact's `OperationId` to count an action once.
+- One that throws is logged at error level and skipped: the fact is recorded and the other listeners hear it.
 
 ## Achievement resolution furni
 

@@ -77,7 +77,7 @@ public sealed class AchievementProgressionTests : IDisposable
         GrainHarness.Replace<IIncomeRewardService>(
             grain,
             new IncomeRewardService(
-                [],
+                new IncomeRewardSourceRegistry(),
                 _database,
                 _fakes.Create<IGrainFactory>(),
                 _clock,
@@ -205,7 +205,7 @@ public sealed class AchievementProgressionTests : IDisposable
                 .OfType<IncomeRewardNotificationMessageComposer>()
         );
         var vault = new IncomeRewardService(
-            [],
+            new IncomeRewardSourceRegistry(),
             _database,
             _fakes.Create<IGrainFactory>(),
             _clock,

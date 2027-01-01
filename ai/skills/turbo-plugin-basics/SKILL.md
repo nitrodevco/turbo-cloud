@@ -184,9 +184,19 @@ public sealed class WeeklyReset : IScheduledTask
 - `IRoomEventListener.OnRoomEventAsync(RoomEvent evt, ct)` hears every room's events
   (`PlayerEnterEvent`, `AvatarMovedEvent`, `RoomItemUsedEvent`... in `Turbo.Primitives.Rooms.Events`)
   in the room's turn: return at once, hand slow work to a task.
+- `IAchievementFactListener.OnFactRecorded(PlayerId, AchievementFact)` hears every action the hotel
+  counts (`AchievementSources`: a badge worn, a pet fed, a room visited...), for quests and the like.
+  Same rule: return at once. It runs before the caller saves; count each `OperationId` once.
 - `IEventHandler<T>` (`Turbo.Events.Registry`) hears post-commit events off the turn, once the change
   is saved: `PurchaseCompletedEvent`, `PlayerLoggedInEvent`, `PlayerRegisteredEvent`,
   `RoomEnteredEvent`... Use `EventId` to act once. See the turbo-policies skill.
+
+## Earnings a player claims
+
+`IIncomeRewardService.DepositAsync` puts an earning into the client's earnings window; the hotel keeps
+and pays it. A public `IIncomeRewardSource` instead lists and pays earnings the plugin keeps itself:
+it is found by the scan, and pays each under a reference of its own, as a claim can come twice. Guide:
+`hotel-api.md` ("Earnings a player collects").
 
 ## Tables
 

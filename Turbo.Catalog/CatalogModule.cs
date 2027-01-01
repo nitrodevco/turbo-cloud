@@ -22,6 +22,7 @@ using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Hotel;
 using Turbo.Primitives.Vault;
+using Turbo.Runtime.AssemblyProcessing;
 
 namespace Turbo.Catalog;
 
@@ -66,7 +67,9 @@ public sealed class CatalogModule : IHostPluginModule
         services.AddSingleton<IExpiringPageService, ExpiringPageService>();
         services.AddSingleton<IVoucherService, VoucherService>();
         services.AddSingleton<IMarketplaceService, MarketplaceService>();
-        services.AddSingleton<IIncomeRewardSource, MarketplaceIncomeRewardSource>();
+        // The sources themselves (the marketplace's sales, a plugin's) are found by the scan.
+        services.AddSingleton<IIncomeRewardSourceRegistry, IncomeRewardSourceRegistry>();
+        services.AddSingleton<IAssemblyFeatureProcessor, IncomeRewardSourceFeatureProcessor>();
         services.AddSingleton<IIncomeRewardService, IncomeRewardService>();
         services.AddSingleton<IPromoArticleService, PromoArticleService>();
         services.AddSingleton<ICommunityGoalService, CommunityGoalService>();

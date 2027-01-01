@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Turbo.Achievements;
+using Turbo.Catalog.Vault;
 using Turbo.Commands;
 using Turbo.Contracts.Hotel;
 using Turbo.Database.Configuration;
@@ -40,7 +42,7 @@ namespace Turbo.Tests.Support;
 
 /// <summary>
 /// A hotel's plugin host with the registries a plugin's pieces go to: modules, messages, texts,
-/// settings, web routes, MCP tools, approval handlers, commands, permission nodes, furni logic, room listeners, scheduled tasks
+/// settings, web routes, MCP tools, approval handlers, commands, permission nodes, furni logic, room and achievement fact listeners, income reward sources, scheduled tasks
 /// (<see cref="Schedules"/>, reaching the scheduler grain through the fake grain factory), and a migrator
 /// with migrations off (asked for each context, touching no database).
 /// </summary>
@@ -87,6 +89,7 @@ internal sealed class PluginTestHost
             NullLogger<ScheduledTaskHost>.Instance
         );
         Reports = new ClientExtensionReports(ReportsLog, TimeProvider.System);
+        FactListeners = new AchievementFactListenerRegistry(FactListenersLog);
         var services = new ServiceCollection()
             .AddSingleton<IHotel>(Hotel)
             .AddSingleton<IPluginStopping>(Schedules)
@@ -156,6 +159,8 @@ internal sealed class PluginTestHost
                 fakes.Create<IRoomObjectLogicProvider>()
             ),
             new RoomEventListenerFeatureProcessor(fakes.Create<IRoomEventListenerRegistry>()),
+            new AchievementFactListenerFeatureProcessor(FactListeners),
+            new IncomeRewardSourceFeatureProcessor(IncomeSources),
             new ScheduledTaskFeatureProcessor(Schedules),
             new GamePolicyFeatureProcessor(Policies),
         ];
@@ -168,6 +173,15 @@ internal sealed class PluginTestHost
 
     /// <summary>The game policies the plugin's classes registered.</summary>
     public GamePolicies Policies { get; } = GamePolicies.None;
+
+    /// <summary>The achievement fact listeners the plugin's classes registered, and what they logged.</summary>
+    public AchievementFactListenerRegistry FactListeners { get; }
+
+    public CapturingLogger<AchievementFactListenerRegistry> FactListenersLog { get; } =
+        new(keepExceptions: false);
+
+    /// <summary>The earnings vault's sources the plugin's classes registered.</summary>
+    public IncomeRewardSourceRegistry IncomeSources { get; } = new();
 
     public GamedataTextService Texts { get; }
 

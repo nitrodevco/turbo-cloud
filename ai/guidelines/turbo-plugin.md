@@ -52,7 +52,7 @@ when the plugin unloads. Write against the plugin surface only; never against th
 | Need | Use | Skill |
 | --- | --- | --- |
 | everyday hotel actions (players, rooms, wallet, furni, badges, notices, clock) | `IHotel` by constructor; `FakeHotel` in tests | turbo-plugin-basics |
-| a chat command, a permission node, a setting, a scheduled task, a room listener, tables | `ICommand<TArgs>`, `IPermissionNodeSource`, `[PluginSettings]`, `IScheduledTask`, `IRoomEventListener`, `PluginDbContextBase<T>` | turbo-plugin-basics |
+| a chat command, a permission node, a setting, a scheduled task, a room or achievement fact listener, tables | `ICommand<TArgs>`, `IPermissionNodeSource`, `[PluginSettings]`, `IScheduledTask`, `IRoomEventListener`, `IAchievementFactListener`, `PluginDbContextBase<T>` | turbo-plugin-basics |
 | furni that does something | `FurniLogic` + `[FurniLogic("key")]`, `IFurniContext`/`IRoomTurn` | turbo-furni-logic |
 | wired boxes | `WiredEffect`/`WiredTrigger<T>`/`WiredCondition`/`WiredSelector` + `[WiredBox]` | turbo-wired-boxes |
 | allow, refuse or change a hotel action | `IPurchasePolicy`, `IRoomEntryPolicy`, `IRoomArrivalPolicy`, `IPlacementPolicy`, ...; `IEventHandler<T>` after it | turbo-policies |

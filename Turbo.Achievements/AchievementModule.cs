@@ -9,6 +9,7 @@ using Turbo.Database.Achievements;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Campaigns;
 using Turbo.Primitives.Quests.RewardTracks;
+using Turbo.Runtime.AssemblyProcessing;
 
 namespace Turbo.Achievements;
 
@@ -64,8 +65,6 @@ public sealed class AchievementModule : IHostPluginModule
         services.AddSingleton<RewardTrackStore>();
         services.AddSingleton<IRewardTrackStore>(x => x.GetRequiredService<RewardTrackStore>());
         services.AddReplaceable<ICampaignCalendarService, CampaignCalendarService>();
-        services.AddSingleton<IAchievementFactListener, RewardTrackFactListener>();
-        services.AddSingleton<IAchievementFactListener, QuestFactListener>();
         services.TryAddSingleton(TimeProvider.System);
         // Installing the Habbo pack is on unless the hotel turns it off.
         if (
@@ -80,6 +79,9 @@ public sealed class AchievementModule : IHostPluginModule
         services.AddSingleton<IAchievementPackRegistry, AchievementPackRegistry>();
         services.AddSingleton<AchievementBadgeAssets>();
         services.AddSingleton<IAchievementCatalog, AchievementCatalog>();
+        // The listeners themselves (quests, reward tracks, a plugin's) are found by the scan.
+        services.AddSingleton<IAchievementFactListenerRegistry, AchievementFactListenerRegistry>();
+        services.AddSingleton<IAssemblyFeatureProcessor, AchievementFactListenerFeatureProcessor>();
         services.AddSingleton<IAchievementFactRecorder, AchievementFactRecorder>();
         services.AddSingleton<IAchievementFacts, AchievementFacts>();
         services.AddSingleton<AchievementSync>();

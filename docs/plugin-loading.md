@@ -169,7 +169,8 @@ above apply to it as well, except where it does the same itself.
 When a plugin loads, Turbo Cloud scans its assembly and builds every public, concrete, top-level
 class it declares of these kinds: packet handlers and behaviours, chat commands, suggestion sources
 and argument parsers, permission node sources, room object logic (furni logic and wired boxes),
-wired variables, room event listeners, room games, game reward handlers and access policies.
+wired variables, room event listeners, achievement fact listeners, income reward sources, room games,
+game reward handlers and access policies.
 
 Each is built by constructor from, in order (and so is every class the plugin registers itself by
 type in `Services`/`ConfigureServices`, `AddSingleton<SkillBook>()` or `AddHostedService<T>()`: no
@@ -226,7 +227,7 @@ runs, in this order:
    the gamedata it brings, its `BindExportsAsync`;
 4. its migrations, its hosted services, its `StartAsync`; its admin pages go live;
 5. what its assembly declares (the classes above): commands, permission nodes, packet handlers,
-   room object logic, wired, room event listeners, games...
+   room object logic, wired, room event and achievement fact listeners, income reward sources, games...
 
 The plugin is **Loaded** once all five are done.
 

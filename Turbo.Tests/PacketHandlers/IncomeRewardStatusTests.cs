@@ -27,7 +27,7 @@ public sealed class IncomeRewardStatusTests : IDisposable
 
     private IncomeRewardService NewVault(Fakes fakes) =>
         new(
-            [],
+            new IncomeRewardSourceRegistry(),
             _db,
             fakes.Create<IGrainFactory>(),
             TimeProvider.System,

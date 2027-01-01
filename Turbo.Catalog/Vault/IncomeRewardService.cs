@@ -26,10 +26,11 @@ namespace Turbo.Catalog.Vault;
 /// <summary>
 /// The earnings vault (<see cref="IIncomeRewardService"/>): the rows of every registered source
 /// and the earnings paid into the vault itself (<c>player_income_rewards</c>), and a claim paid
-/// out by the sources of its category and from the vault's own rows into the purse.
+/// out by the sources of its category and from the vault's own rows into the purse. A source may
+/// be a plugin's, so one that fails is logged and keeps nobody from their other earnings.
 /// </summary>
 public sealed class IncomeRewardService(
-    IEnumerable<IIncomeRewardSource> sources,
+    IIncomeRewardSourceRegistry registry,
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IGrainFactory grainFactory,
     TimeProvider time,
@@ -37,8 +38,6 @@ public sealed class IncomeRewardService(
     ILogger<IncomeRewardService> logger
 ) : IIncomeRewardService
 {
-    private readonly ImmutableArray<IIncomeRewardSource> _sources = [.. sources];
-
     /// <summary>The players a status is about to be pushed to.</summary>
     private readonly ConcurrentDictionary<PlayerId, byte> _statusPushes = new();
 
@@ -49,8 +48,23 @@ public sealed class IncomeRewardService(
     {
         var rewards = new List<IncomeRewardSnapshot>();
 
-        foreach (var source in _sources)
-            rewards.AddRange(await source.GetRewardsAsync(player, ct).ConfigureAwait(false));
+        foreach (var source in registry.Sources)
+        {
+            try
+            {
+                rewards.AddRange(await source.GetRewardsAsync(player, ct).ConfigureAwait(false));
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogError(
+                    ex,
+                    "Income reward source {Source} failed to list the earnings of player {PlayerId}",
+                    source.GetType().Name,
+                    player.Value
+                );
+            }
+        }
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = dbCtx.ConfigureAwait(false);
@@ -83,8 +97,8 @@ public sealed class IncomeRewardService(
         CancellationToken ct
     )
     {
-        var claiming = _sources
-            .Where(x => category == VaultRewardCategoryType.All || x.Category == category)
+        var claiming = registry
+            .Sources.Where(x => category == VaultRewardCategoryType.All || x.Category == category)
             .ToList();
 
         var (held, claimed) = await ClaimHeldAsync(player, category, ct).ConfigureAwait(false);
@@ -95,7 +109,24 @@ public sealed class IncomeRewardService(
             return category == VaultRewardCategoryType.All;
 
         foreach (var source in claiming)
-            claimed &= await source.ClaimAsync(player, ct).ConfigureAwait(false);
+        {
+            try
+            {
+                claimed &= await source.ClaimAsync(player, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+                when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                claimed = false;
+
+                logger.LogError(
+                    ex,
+                    "Income reward source {Source} failed to pay the earnings of player {PlayerId}",
+                    source.GetType().Name,
+                    player.Value
+                );
+            }
+        }
 
         return claimed;
     }

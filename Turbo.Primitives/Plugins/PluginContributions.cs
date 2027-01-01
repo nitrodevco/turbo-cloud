@@ -52,6 +52,9 @@ public static class PluginContributionKinds
     public const string HANDLER = "handler";
     public const string BEHAVIOR = "behavior";
     public const string LISTENER = "listener";
+
+    /// <summary>Earnings the plugin keeps for players (<c>IIncomeRewardSource</c>): the class, its vault category.</summary>
+    public const string INCOME_REWARD_SOURCE = "income-reward-source";
     public const string FURNI_LOGIC = "furni-logic";
     public const string WIRED_BOX = "wired-box";
     public const string WIRED_VARIABLE = "wired-variable";

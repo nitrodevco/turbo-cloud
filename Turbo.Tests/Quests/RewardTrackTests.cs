@@ -793,10 +793,11 @@ public sealed class RewardTrackTests : IDisposable
         var heard = new List<string>();
         _fakes.Handlers["get_Current"] = _ =>
             System.Collections.Immutable.ImmutableArray<AchievementDefinition>.Empty;
-        var recorder = new AchievementFactRecorder(
-            _fakes.Create<IAchievementCatalog>(),
-            [new HeardListener(heard)]
+        var listeners = new AchievementFactListenerRegistry(
+            NullLogger<AchievementFactListenerRegistry>.Instance
         );
+        listeners.Register([new HeardListener(heard)]);
+        var recorder = new AchievementFactRecorder(_fakes.Create<IAchievementCatalog>(), listeners);
 
         using var db = _db.CreateDbContext();
         recorder.Record(db, 1, Fact(AchievementSources.FIGURE, ""));
