@@ -3,6 +3,7 @@ using System.Net.Http;
 using FluentAssertions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -16,7 +17,8 @@ namespace Turbo.Tests.WebApi;
 /// <summary>
 /// The hotel's one web host: every enabled route set is served on the one address, a set that is
 /// off is not there at all, what a set asks for itself (a CORS policy) does not reach another
-/// set's routes, and a route that throws is logged and answered a bare 500.
+/// set's routes, a route that throws is logged and answered a bare 500, and who sends an upload the
+/// host refuses still reads why.
 /// </summary>
 public sealed class WebApiHostTests : IAsyncDisposable
 {
@@ -108,6 +110,28 @@ public sealed class WebApiHostTests : IAsyncDisposable
             .Contain("/api/first/boom");
     }
 
+    /// <summary>
+    /// HttpClient writes the whole body before it reads, and this one is over what Kestrel takes by
+    /// itself (30 MB) and what the route takes: closing the connection on it would be a broken pipe.
+    /// </summary>
+    [Theory]
+    [InlineData("/api/first/upload", HttpStatusCode.BadRequest, "An upload is at most 1 MB.")]
+    [InlineData("/api/first/closed", HttpStatusCode.Unauthorized, "Sign in first.")]
+    public async Task WhoSendsARefusedUpload_ReadsWhy(
+        string path,
+        HttpStatusCode status,
+        string why
+    )
+    {
+        await StartAsync(new Routes("first", "/api/first"));
+
+        using var body = new ByteArrayContent(new byte[33 * 1024 * 1024]);
+        using var response = await _http.PostAsync(path, body, Ct);
+
+        response.StatusCode.Should().Be(status);
+        (await response.Content.ReadAsStringAsync(Ct)).Should().Be(why);
+    }
+
     private async Task StartAsync(params IWebApiRoutes[] routes)
     {
         _host = TestWebHost.Build(
@@ -136,7 +160,10 @@ public sealed class WebApiHostTests : IAsyncDisposable
             : null;
     }
 
-    /// <summary>A set of two routes under <paramref name="prefix"/>: one answers the set's name, one throws.</summary>
+    /// <summary>
+    /// A set of routes under <paramref name="prefix"/>: one answers the set's name, one throws, one
+    /// takes an upload of 1 MB at most and one refuses whatever it is sent.
+    /// </summary>
     private sealed class Routes(
         string name,
         string prefix,
@@ -167,6 +194,27 @@ public sealed class WebApiHostTests : IAsyncDisposable
 
             group.MapGet("/ping", () => name);
             group.MapGet("/boom", string () => throw new InvalidOperationException("boom"));
+            group.MapPost("/upload", TakeUploadAsync);
+            group.MapPost("/closed", () => Results.Text("Sign in first.", statusCode: 401));
+        }
+
+        /// <summary>Sets its own limit and answers in words what is over it, as the panel's uploads do.</summary>
+        private static async Task<IResult> TakeUploadAsync(HttpContext http, CancellationToken ct)
+        {
+            http.Features.GetRequiredFeature<IHttpMaxRequestBodySizeFeature>().MaxRequestBodySize =
+                1024 * 1024;
+
+            try
+            {
+                await http.Request.Body.CopyToAsync(Stream.Null, ct);
+
+                return Results.Text("taken");
+            }
+            catch (BadHttpRequestException ex)
+                when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+            {
+                return Results.Text("An upload is at most 1 MB.", statusCode: 400);
+            }
         }
     }
 }
