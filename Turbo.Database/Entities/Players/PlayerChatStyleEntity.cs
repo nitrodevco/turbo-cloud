@@ -49,9 +49,9 @@ public class PlayerChatStyleEntity : TurboEntity
 
     // How the client draws it: the rest of its chat-style-definitions.json entry, built into the
     // habbo-free-flow-chat-com bundle with the bitmaps below. The flags above are its
-    // hcOnly (club_only), ambassadorOnly, purchasable and systemStyle (system).
+    // hcOnly (club_only), ambassadorOnly, staffOnly, purchasable and systemStyle (system).
 
-    /// <summary>Staff may pick it whatever its other flags (the client's <c>staffOverrideable</c>).</summary>
+    /// <summary>Staff may pick it whatever club or ambassador say (the client's <c>staffOverrideable</c>).</summary>
     [Column("staff_overrideable")]
     [DefaultValue(false)]
     public bool StaffOverrideable { get; set; }

@@ -61,7 +61,10 @@ public static partial class ChatStyleLibrary
     /// <summary>The library in a release of the client.</summary>
     public const string CLIENT_LIBRARY = "generated/habbo-free-flow-chat-com.hab";
 
-    /// <summary>What a style's flags can be, as the client's file names them.</summary>
+    /// <summary>
+    /// What a style's flags can be, as the client's file names them; <c>staffOnly</c> is the
+    /// hotel's own, which Habbo's file never has.
+    /// </summary>
     public static readonly ImmutableArray<string> FLAGS =
     [
         "systemStyle",
@@ -70,6 +73,7 @@ public static partial class ChatStyleLibrary
         "staffOverrideable",
         "allowHTML",
         "ambassadorOnly",
+        "staffOnly",
         "notification",
     ];
 

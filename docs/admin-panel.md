@@ -1851,10 +1851,14 @@ It needs `admin.content.view` to look and `content.manage` to change anything.
 
 Appearance > Chat bubbles (`/appearance/chat-bubbles`). Each chat bubble is a row in `player_chat_styles`: the id the client draws it by, its asset id, who
 may speak with it (club members, owners of a bought or NFT style, ambassadors, staff, or no player
-for a system style; the server checks each line, and says one in a bubble its speaker may not use
-in the normal one), how it behaves (staff may pick it anyway, formatted text, notification), and
-how it is drawn: its reg points (`reg_points`, as `chat-style-definitions.json` has them) and its
+for a system style; **Staff may pick it anyway** lets staff past club and ambassadors, not past
+owners or system), how it behaves (formatted text, notification), and how it is drawn: its reg points (`reg_points`, as `chat-style-definitions.json` has them) and its
 bitmaps (`player_chat_style_bitmaps`, each kept untrimmed: the nine-slice counts from its edges).
+
+The client's style picker and the server go by the same flags (`canUseChatStyle` in nitro-react,
+`ChatStyles.CanSpeakWith` here): the picker offers what its user may speak with, and the server says a
+line in a bubble its speaker may not use in the normal one. The server takes a changed flag at once;
+the picker reads the flags from the chat bundle, so it follows once that is published.
 
 Under the stage the game draws it too: the client's preview host in a frame (`Turbo:Admin:ClientPreviewUrl`,
 its `preview.allowed_origins` naming the panel) is sent the draft on every change - each bitmap as saving

@@ -530,14 +530,17 @@ internal sealed partial class ChatStyleService(
         }
     }
 
-    /// <summary>Who may speak with a style, as the client's chat library says.</summary>
+    /// <summary>
+    /// Who may speak with a style, as the chat library says. Habbo's never says staff only, and has
+    /// its staff bubble off in the client's variables instead; a hotel's bundle does say it.
+    /// </summary>
     private static void ClientAccess(PlayerChatStyleEntity row, ChatStyle style)
     {
         row.ClubOnly = style.Flag("hcOnly");
         row.AmbassadorOnly = style.Flag("ambassadorOnly");
         row.Purchasable = style.Flag("purchasable") || style.Id is >= STATIC_ID_LIMIT and < 10000;
         row.System = style.Flag("systemStyle");
-        row.StaffOnly = style.AssetId == "staff";
+        row.StaffOnly = style.Flag("staffOnly") || style.AssetId == "staff";
     }
 
     public async Task<bool> RebuildAsync(CancellationToken ct)
@@ -648,6 +651,7 @@ internal sealed partial class ChatStyleService(
                 ["staffOverrideable"] = row.StaffOverrideable,
                 ["allowHTML"] = row.AllowHtml,
                 ["ambassadorOnly"] = row.AmbassadorOnly,
+                ["staffOnly"] = row.StaffOnly,
                 ["notification"] = row.Notification,
             },
             row.RegPoints!,

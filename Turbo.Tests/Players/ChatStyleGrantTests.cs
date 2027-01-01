@@ -27,6 +27,7 @@ public sealed class ChatStyleGrantTests : IDisposable
     private const int PLAIN = 5;
     private const int NFT = 1500;
     private const int PURCHASABLE = 10001;
+    private const int PURCHASABLE_LOW = 60;
 
     private readonly SqliteDb _db = new();
     private readonly Fakes _fakes = new();
@@ -52,6 +53,14 @@ public sealed class ChatStyleGrantTests : IDisposable
             {
                 Id = 3,
                 ClientStyleId = PURCHASABLE,
+                Purchasable = true,
+            }
+        );
+        _db.Insert(
+            new PlayerChatStyleEntity
+            {
+                Id = 4,
+                ClientStyleId = PURCHASABLE_LOW,
                 Purchasable = true,
             }
         );
@@ -81,6 +90,27 @@ public sealed class ChatStyleGrantTests : IDisposable
         (await (await SettingsAsync()).GetOwnedPurchasableChatStyleIdsAsync(Ct))
             .Should()
             .Equal(PURCHASABLE);
+    }
+
+    /// <summary>A hotel's own owners only bubble has any id: the client was told of none under 10000.</summary>
+    [Fact]
+    public async Task A_style_for_owners_only_is_told_to_the_client_whatever_its_id()
+    {
+        var settings = await SettingsAsync();
+
+        (await settings.GrantChatStyleAsync(PURCHASABLE_LOW, Ct)).Should().BeTrue();
+
+        Sent()
+            .Should()
+            .Equal(
+                new UserPurchasableChatStyleChangedMessageComposer
+                {
+                    Added = true,
+                    ChatStyleId = PURCHASABLE_LOW,
+                }
+            );
+        (await settings.GetOwnedPurchasableChatStyleIdsAsync(Ct)).Should().Equal(PURCHASABLE_LOW);
+        (await settings.GetOwnedNftChatStyleIdsAsync(Ct)).Should().BeEmpty();
     }
 
     [Fact]
