@@ -91,6 +91,7 @@ public sealed class StackHeightEncodingTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000 + objectId,
+                SpriteId = 1000 + objectId,
                 Name = "default_floor",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

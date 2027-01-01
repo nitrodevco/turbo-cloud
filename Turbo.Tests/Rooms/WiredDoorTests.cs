@@ -165,6 +165,7 @@ public sealed class WiredDoorTests
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000 + objectId,
+                SpriteId = 1000 + objectId,
                 Name = name,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

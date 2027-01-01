@@ -176,7 +176,7 @@ public sealed class PetPurchaseNamingTests : IDisposable
             OfferId = OFFER_ID,
             ProductType = ProductType.Pet,
             FurniDefinitionId = 0,
-            ClassId = 0,
+            SpriteId = 0,
             ExtraParam = PET_TYPE.ToString(),
             Quantity = 1,
             UniqueSize = 0,

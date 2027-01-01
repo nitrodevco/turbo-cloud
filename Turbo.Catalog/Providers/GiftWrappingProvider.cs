@@ -12,7 +12,7 @@ using Turbo.Primitives.Furniture.Providers;
 namespace Turbo.Catalog.Providers;
 
 /// <summary>
-/// Resolves the configured wrapping names to the ids the client draws, their definitions'. Read on every
+/// Resolves the configured wrapping names to the sprite ids the client draws. Read on every
 /// call, so a definitions reload is picked up; a name with no floor definition is logged and
 /// left out rather than offered as a box the client cannot draw.
 /// </summary>
@@ -31,14 +31,13 @@ internal sealed class GiftWrappingProvider(
         {
             Enabled = _config.Enabled,
             Price = _config.Price,
-            StuffTypes = StuffTypes(_config.WrapperNames),
+            StuffTypes = SpriteIds(_config.WrapperNames),
             BoxTypes = [.. _config.BoxTypes],
             RibbonTypes = [.. _config.RibbonTypes],
-            DefaultStuffTypes = StuffTypes(_config.DefaultNames),
+            DefaultStuffTypes = SpriteIds(_config.DefaultNames),
         };
 
-    /// <summary>The presents by the ids the client knows them by, their definitions'.</summary>
-    private ImmutableArray<int> StuffTypes(IEnumerable<string> names) =>
+    private ImmutableArray<int> SpriteIds(IEnumerable<string> names) =>
         [
             .. names
                 .Select(name =>
@@ -55,8 +54,8 @@ internal sealed class GiftWrappingProvider(
                         return -1;
                     }
 
-                    return definition.Id;
+                    return definition.SpriteId;
                 })
-                .Where(id => id >= 0),
+                .Where(spriteId => spriteId >= 0),
         ];
 }

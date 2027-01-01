@@ -1391,6 +1391,7 @@ public sealed class WiredWebApiTests : IAsyncDisposable
         new()
         {
             Id = 1,
+            SpriteId = 1,
             Name = "wf_xtra_var_web_api",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

@@ -461,6 +461,7 @@ public sealed class GamePolicyTests : IAsyncDisposable
                 new FurnitureItemSnapshot
                 {
                     ItemId = 50,
+                    SpriteId = chair.SpriteId,
                     OwnerId = PLAYER,
                     OwnerName = "buyer",
                     Definition = chair,

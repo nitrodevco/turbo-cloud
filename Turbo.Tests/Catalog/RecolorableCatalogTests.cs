@@ -117,6 +117,7 @@ public sealed class RecolorableCatalogTests : IAsyncDisposable
         new()
         {
             Id = 1000,
+            SpriteId = 1000,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

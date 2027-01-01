@@ -115,6 +115,7 @@ public sealed class FurnitureWorld : IDisposable
         var definition = new FurnitureDefinitionEntity
         {
             Id = id,
+            SpriteId = id,
             Name = name,
             ProductType = productType,
             FurniCategory = category,

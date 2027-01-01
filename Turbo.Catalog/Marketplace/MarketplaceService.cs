@@ -207,7 +207,7 @@ public sealed class MarketplaceService(
     )
     {
         var now = Now();
-        var definition = definitions.TryGetDefinition(
+        var definition = definitions.TryGetDefinitionBySprite(
             category == 2 ? ProductType.Wall : ProductType.Floor,
             furniTypeId
         );
@@ -1468,7 +1468,7 @@ public sealed class MarketplaceService(
         return new MarketplaceOfferSnapshot
         {
             OfferId = row.Id,
-            FurniTypeId = definition.Id,
+            FurniTypeId = definition.SpriteId,
             FurniType =
                 isWall ? MarketplaceFurniType.Wall
                 : stuff?.UniqueNumber > 0 ? MarketplaceFurniType.Unique

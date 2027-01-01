@@ -56,6 +56,8 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
                 (int Id, string Name, string Logic, FurnitureCategory Category)
             >();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var sprites = new HashSet<(int, ProductType, FurnitureCategory)>();
+        var maxSprite = new Dictionary<ProductType, int>();
 
         foreach (var def in existing.OrderBy(x => x.Id))
         {
@@ -64,6 +66,11 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
                 (def.Id, def.Name, def.Logic, def.FurniCategory)
             );
             names.Add(def.Name);
+            sprites.Add((def.SpriteId, def.ProductType, def.FurniCategory));
+            maxSprite[def.ProductType] = Math.Max(
+                maxSprite.GetValueOrDefault(def.ProductType),
+                def.SpriteId
+            );
         }
 
         var bases = await ReadBasesAsync(ctx, ct).ConfigureAwait(false);
@@ -104,6 +111,22 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
 
             var entity = Create(ctx, item, clothing, crackables, crafting);
 
+            if (!sprites.Add((entity.SpriteId, entity.ProductType, entity.FurniCategory)))
+            {
+                var free = maxSprite.GetValueOrDefault(entity.ProductType) + 1;
+
+                ctx.Report.Note(
+                    "furniture definition given another sprite id: Turbo has one with the same",
+                    $"'{item.Name}' sprite {entity.SpriteId} is now {free}"
+                );
+                entity.SpriteId = free;
+                sprites.Add((free, entity.ProductType, entity.FurniCategory));
+            }
+
+            maxSprite[entity.ProductType] = Math.Max(
+                maxSprite.GetValueOrDefault(entity.ProductType),
+                entity.SpriteId
+            );
             names.Add(entity.Name);
 
             var id = await ctx.AddSetupAsync(entity, TABLE, ct).ConfigureAwait(false);
@@ -230,9 +253,9 @@ internal sealed class FurnitureDefinitionsStep : IImportStep
         if (logic == FurnitureBehaviours.CRAFTING && crafting.TryGetValue(item.Id, out var recipes))
             sections[CraftingData.SECTION] = recipes;
 
-        // Its sprite id is not kept: the client knows the furni by the id of the row made here.
         return new FurnitureDefinitionEntity
         {
+            SpriteId = item.Sprite,
             Name = item.Name,
             PublicName = row.String("public_name") is { } publicName
                 ? ClientText.Truncate(publicName, FurnitureDefinitionEntity.PUBLIC_NAME_MAX_LENGTH)

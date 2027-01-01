@@ -126,6 +126,7 @@ public sealed class RoomHarness
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 1000 + id,
+                SpriteId = 1000 + id,
                 Name = name,
                 ProductType = ProductType.Floor,
                 FurniCategory = category,

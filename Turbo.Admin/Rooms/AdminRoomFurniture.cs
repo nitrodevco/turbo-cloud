@@ -39,6 +39,7 @@ public sealed class AdminRoomFurniture(
                 x.FurnitureDefinitionEntityId,
                 x.FurnitureDefinitionEntity!.Name,
                 x.FurnitureDefinitionEntity.PublicName,
+                x.FurnitureDefinitionEntity.SpriteId,
                 x.FurnitureDefinitionEntity.ProductType == ProductType.Wall,
                 x.FurnitureDefinitionEntity.Logic,
                 x.PlayerEntityId,

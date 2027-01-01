@@ -435,6 +435,7 @@ public sealed class RoomCopyServiceTests : IDisposable
                 new()
                 {
                     Id = 8,
+                    Sprite = 4711,
                     X = 1,
                     Y = 1,
                 },
@@ -450,7 +451,7 @@ public sealed class RoomCopyServiceTests : IDisposable
         plan.Missing.Should()
             .Equal(
                 new RoomCopyMissingFurni("only_there", 2),
-                new RoomCopyMissingFurni("a floor furni the copy has no class name for", 1)
+                new RoomCopyMissingFurni("floor sprite 4711", 1)
             );
         plan.Notes.Select(x => x.Text.Split(' ')[0] + " " + x.Text.Split(' ')[1])
             .Should()

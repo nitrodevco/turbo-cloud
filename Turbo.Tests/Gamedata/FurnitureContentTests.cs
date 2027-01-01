@@ -92,6 +92,8 @@ public sealed class FurnitureContentTests
         (throne.ProductType, throne.PublicName, throne.CanSit, throne.StackHeight)
             .Should()
             .Be((ProductType.Floor, "Throne", true, 1.1));
+        // The hotel's own numbers, floor and wall counted apart.
+        (throne.SpriteId, definitions["pack_poster"].SpriteId).Should().Be((50_000, 50_000));
         throne.Logic.Should().Be("default_floor");
         throne.ExtraData.Should().Be("""{"staff":{"note":"royal"}}""");
         (definitions["pack_poster"].ProductType, definitions["pack_poster"].Logic)
@@ -116,6 +118,45 @@ public sealed class FurnitureContentTests
             .Should()
             .Equal(("floor:pack_throne", Unchanged), ("wall:pack_poster", Unchanged));
         (await hotel.HistoryAsync()).Should().ContainSingle();
+    }
+
+    /// <summary>
+    /// The number the client knows a furni by is given once: a newer pack keeps it, and a furni
+    /// it adds gets the next one. A pack that names a number is refused, as two packs could
+    /// name the same.
+    /// </summary>
+    [Fact]
+    public async Task A_packs_furni_keep_the_number_the_hotel_gave_them_and_a_pack_names_none()
+    {
+        using var hotel = new Hotel();
+
+        await hotel.InstallAsync("1.0.0", Furniture("""[{ "classname": "pack_throne" }]"""));
+        var newer = await hotel.InstallAsync(
+            "1.1.0",
+            Furniture(
+                """
+                [
+                  { "classname": "pack_lamp" },
+                  { "classname": "pack_throne", "name": "Golden throne" },
+                  { "classname": "pack_rug", "id": 41 }
+                ]
+                """
+            )
+        );
+
+        Outcomes(newer, FurnitureContentSection.NAME)
+            .Should()
+            .BeEquivalentTo([("floor:pack_lamp", Given), ("floor:pack_throne", Updated)]);
+        SectionOf(newer, FurnitureContentSection.NAME)
+            .Faults.Should()
+            .ContainSingle()
+            .Which.Why.Should()
+            .Contain("numbers");
+
+        (await hotel.DefinitionsAsync())
+            .Select(x => (x.Key, x.Value.SpriteId))
+            .Should()
+            .BeEquivalentTo([("pack_throne", 50_000), ("pack_lamp", 50_001)]);
     }
 
     [Fact]
@@ -812,9 +853,14 @@ public sealed class FurnitureContentTests
             if (!definition)
                 return;
 
-            var made = FurnitureRecords.Blank(ProductType.Floor, className, "default_floor");
+            var made = FurnitureRecords.Blank(
+                ProductType.Floor,
+                ++_lastId,
+                className,
+                "default_floor"
+            );
 
-            made.Id = ++_lastId;
+            made.Id = _lastId;
             made.PublicName = name;
             Db.Insert(made);
 

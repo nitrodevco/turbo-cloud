@@ -19,12 +19,8 @@ public sealed record CatalogProductSnapshot
     [Id(3)]
     public required int FurniDefinitionId { get; init; }
 
-    /// <summary>
-    /// What the client reads as the product's class: a furni's definition id, an effect's id, or
-    /// -1 for a product that has neither.
-    /// </summary>
     [Id(4)]
-    public required int ClassId { get; init; }
+    public required int SpriteId { get; init; }
 
     [Id(5)]
     public required string? ExtraParam { get; init; }

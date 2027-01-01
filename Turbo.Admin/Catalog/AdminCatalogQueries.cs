@@ -267,6 +267,7 @@ public sealed class AdminCatalogQueries(
                                     TypeName(product.ProductType),
                                     product.FurnitureDefinitionEntityId,
                                     definition?.Name,
+                                    definition?.SpriteId,
                                     product.ExtraParam,
                                     product.Quantity,
                                     limited is null
@@ -344,7 +345,7 @@ public sealed class AdminCatalogQueries(
         ];
 
         static CatalogFurnitureItem Item(FurnitureDefinitionSnapshot x) =>
-            new(x.Id, x.Name, TypeName(x.ProductType));
+            new(x.Id, x.Name, x.SpriteId, TypeName(x.ProductType));
     }
 
     /// <summary>A product type as the panel names it: <c>floor</c>, <c>wall</c>, <c>badge</c>, ...</summary>

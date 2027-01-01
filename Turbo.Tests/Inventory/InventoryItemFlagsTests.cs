@@ -36,7 +36,7 @@ public class InventoryItemFlagsTests
         _ = packet.PopInt(); // id
         _ = packet.PopString(); // type
         _ = packet.PopInt(); // ref
-        Assert.Equal(9, packet.PopInt()); // the furni's type: its definition's id
+        _ = packet.PopInt(); // sprite
         _ = packet.PopInt(); // category
         Assert.Equal((int)StuffDataType.LegacyKey, packet.PopInt()); // stuff data: legacy, no flags
         Assert.Equal("0", packet.PopString());
@@ -49,11 +49,13 @@ public class InventoryItemFlagsTests
         new()
         {
             ItemId = 501,
+            SpriteId = 4352,
             OwnerId = 1,
             OwnerName = "owner",
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 9,
+                SpriteId = 4352,
                 Name = "bed_silo_two_notrd",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

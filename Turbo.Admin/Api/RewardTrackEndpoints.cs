@@ -52,6 +52,20 @@ internal sealed class RewardTrackEndpoints(AdminRewardTracks tracks)
                 ? Results.NoContent()
                 : Results.NotFound()
         );
+        group.MapPost("/import/preview", (RewardTrackImportRequest request) =>
+            Refusing(() => Results.Ok(tracks.Plan(request)))
+        );
+        group.MapPost(
+            "/import",
+            (RewardTrackImportRequest request, HttpContext http, CancellationToken ct) =>
+                RefusingAsync(async () =>
+                    Results.Ok(
+                        await tracks
+                            .ImportAsync(AdminIdentity.Of(http).PlayerId, request, ct)
+                            .ConfigureAwait(false)
+                    )
+                )
+        );
         group.MapPost(
             "/order",
             (RewardTrackOrderRequest request, HttpContext http, CancellationToken ct) =>
@@ -101,6 +115,18 @@ internal sealed class RewardTrackEndpoints(AdminRewardTracks tracks)
                 }
             );
         });
+
+    private static IResult Refusing(Func<IResult> change)
+    {
+        try
+        {
+            return change();
+        }
+        catch (ArgumentException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message);
+        }
+    }
 
     private static async Task<IResult> RefusingAsync(Func<Task<IResult>> change)
     {

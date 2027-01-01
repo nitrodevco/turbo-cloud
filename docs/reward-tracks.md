@@ -34,18 +34,6 @@ warning says so; remove it from the configuration then). `Turbo:RewardTracks` ke
 `PetPrizeName` and `BotPrizeName`. Progress is kept per player and track in
 `player_reward_tracks`, by track id, so it outlives a track removed and added again.
 
-A hotel made before 2026-12-20 has those two tracks without the pack: the migration that makes
-the tables put them in then, with their furni prizes named by Habbo's numbers (8 of
-Introduction's prizes, 15 of Habboween 2026's). A furni's number is its definition's id since
-that day, and the migration that made it so (`DropFurnitureSpriteId`) gave each prize the id of
-the hotel's furni that had Habbo's number. **A hotel that had no furniture then has those prizes
-naming no furni.** The Reward tracks page lists each as "it names no furni this hotel has", the
-client draws no furni for it and a claim is refused. Install the `habbo-reward-tracks` pack once
-Habbo's furniture is in, and tick **Replace the rows the hotel keeps as its own** in its plan:
-the pack names each furni by classname, and its two tracks take the place of the hotel's, whole
-(their dates and on/off switch too). Players keep their points and what they claimed, which are
-kept by track id.
-
 Habbo's protocol has no dates: the client has a track only from the list sent at login. A track
 is sent while it is on and within its dates; one that has ended counts and gives nothing more.
 A change made in the panel is sent to everyone online at once with `reload` set (AS3
@@ -98,6 +86,18 @@ A track, as `GET` returns it and `PUT` takes it (`productType` is the client's p
     ]
 }
 ```
+
+An import takes the `RewardTracks` message as its client read it, `{ "capture": { "tracks": [...] },
+"only": ["habboween2026"] }` (`only` optional): each track with `id`, `theme`, `hasPremiumConfig`,
+`taskPointsBoost`, `instantPoints`, `costDiamonds`, `costCredits`, `tasks` (`id`, `actionType`,
+`parameter`, `premium`, `levels`: `requiredCount`, `pointsReward`, `premium`) and `prizes` (`id`,
+`requiredPoints`, `productItemTypeId`, `rewardTypeId`, `extraParams`, `rewardAmount`, `premium`); a
+player's progress in it is not read. The plan lists per track `action` (added, changed, unchanged),
+`premiumChanged`, `themeChanged`, the task and prize ids added, changed and removed, and
+`warnings`: a task type the server does not count, a `CUSTOM_WIRED_ACTION` task (counted only by a
+wired Progress Reward Track box naming it), a prize it cannot give (a furni sprite this hotel has
+no furni for, a product type it cannot give). A changed track keeps the hotel's own choices: on or
+off, its dates, and the furni definition and name of each prize it still has.
 
 ## Tracks in a pack
 
@@ -155,8 +155,7 @@ definition).
 - Buying premium debits `CostCredits` and `CostDiamonds`, gives `InstantPoints` and the points
   of the premium levels the player already passed (inference: they would otherwise be lost).
 - A prize is claimable when it is not premium-locked and the points reach it. Activity points,
-  badges, furni (`FurnitureDefinitionId` or the definition whose id is `RewardTypeId`, `Amount`
-  items),
+  badges, furni (`FurnitureDefinitionId` or the sprite in `RewardTypeId`, `Amount` items),
   Habbicons (`RewardTypeId` the Habbicon id, one of the hotel's Habbicon collections), pets
   (`ExtraParams` the figure "type palette colour", a palette of the hotel's pet breeds) and
   `GENERIC` bots (`ExtraParams` the look) can be given; anything else is refused with code 7.

@@ -60,7 +60,7 @@ public sealed class EffectProductTests : IDisposable
             OfferId = OFFER_ID,
             ProductType = type,
             FurniDefinitionId = -1,
-            ClassId = -1,
+            SpriteId = -1,
             ExtraParam = extraParam,
             Quantity = quantity,
             UniqueSize = 0,
@@ -105,7 +105,7 @@ public sealed class EffectProductTests : IDisposable
     }
 
     [Fact]
-    public void TheClientIsSentTheEffectIdWhereItExpectsAFurnisClassId()
+    public void TheClientIsSentTheEffectIdWhereItExpectsASpriteId()
     {
         var snapshot = new CatalogProductEntity
         {
@@ -116,7 +116,7 @@ public sealed class EffectProductTests : IDisposable
             Offer = null!,
         }.ToSnapshot(null, null);
 
-        snapshot.ClassId.Should().Be(108);
+        snapshot.SpriteId.Should().Be(108);
         snapshot.Quantity.Should().Be(2);
     }
 
@@ -132,7 +132,7 @@ public sealed class EffectProductTests : IDisposable
             Offer = null!,
         }
             .ToSnapshot(null, null)
-            .ClassId.Should()
+            .SpriteId.Should()
             .Be(-1);
     }
 

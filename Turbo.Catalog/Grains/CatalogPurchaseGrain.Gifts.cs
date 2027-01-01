@@ -8,7 +8,6 @@ using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Inventory;
@@ -64,7 +63,7 @@ internal sealed partial class CatalogPurchaseGrain
 
         var (product, content) = GetGiftableProduct(offer, buyerId);
         var paidWrapping = IsPaidWrapping(request, wrapping, buyerId);
-        var presentDefinitionId = GetPresentDefinitionId(request.BoxStuffTypeId, buyerId);
+        var presentDefinitionId = GetPresentDefinitionId(request.SpriteId, buyerId);
         var message = PrepareGiftMessage(request.Message);
 
         await ValidateClubLevelAsync(offer, ct);
@@ -210,23 +209,23 @@ internal sealed partial class CatalogPurchaseGrain
     )
     {
         if (
-            wrapping.DefaultStuffTypes.Contains(request.BoxStuffTypeId)
+            wrapping.DefaultStuffTypes.Contains(request.SpriteId)
             && request.BoxType == 0
             && request.RibbonType == 0
         )
             return false;
 
         if (
-            wrapping.StuffTypes.Contains(request.BoxStuffTypeId)
+            wrapping.StuffTypes.Contains(request.SpriteId)
             && wrapping.BoxTypes.Contains(request.BoxType)
             && wrapping.RibbonTypes.Contains(request.RibbonType)
         )
             return true;
 
         _logger.LogWarning(
-            "Player {PlayerId} chose gift wrapping {StuffTypeId} box {BoxType} ribbon {RibbonType}, which is not offered",
+            "Player {PlayerId} chose gift wrapping {SpriteId} box {BoxType} ribbon {RibbonType}, which is not offered",
             buyerId,
-            request.BoxStuffTypeId,
+            request.SpriteId,
             request.BoxType,
             request.RibbonType
         );
@@ -234,17 +233,17 @@ internal sealed partial class CatalogPurchaseGrain
         throw new CatalogPurchaseException(CatalogPurchaseErrorType.PurchaseFailed);
     }
 
-    /// <summary>The present the client named, which it names by its definition's id.</summary>
-    private int GetPresentDefinitionId(int stuffTypeId, PlayerId buyerId)
+    /// <summary>The furniture definition of the present the client named by sprite.</summary>
+    private int GetPresentDefinitionId(int spriteId, PlayerId buyerId)
     {
-        var definition = _definitionProvider.TryGetDefinition(ProductType.Floor, stuffTypeId);
+        var definition = _definitionProvider.TryGetDefinitionBySprite(ProductType.Floor, spriteId);
 
         if (definition is not null && PresentData.IsPresent(definition.LogicName))
             return definition.Id;
 
         _logger.LogError(
-            "Gift wrapping {StuffTypeId} chosen by player {PlayerId} is not a present definition",
-            stuffTypeId,
+            "Gift wrapping sprite {SpriteId} chosen by player {PlayerId} is not a present definition",
+            spriteId,
             buyerId
         );
 

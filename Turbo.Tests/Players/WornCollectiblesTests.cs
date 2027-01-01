@@ -375,6 +375,7 @@ public sealed class WornCollectiblesTests : IDisposable
         new()
         {
             Id = id,
+            SpriteId = id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.FigurePurchasableSet,

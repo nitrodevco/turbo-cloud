@@ -143,7 +143,7 @@ public sealed class PresentInventoryTests : IDisposable
         var inventory = NewInventory(RECEIVER);
         var gift = Gift() with
         {
-            Product = Gift().Product with { FurniDefinitionId = TROPHY, ClassId = TROPHY },
+            Product = Gift().Product with { FurniDefinitionId = TROPHY, SpriteId = TROPHY },
             ExtraParam = "Well done",
             PurchaserName = namedOnTag ? "buyer" : null,
             PurchaserFigure = namedOnTag ? "hd-180-1" : null,
@@ -182,7 +182,7 @@ public sealed class PresentInventoryTests : IDisposable
             ClubLevel = 0,
             Visible = true,
             ProductIds = [1],
-            Products = [Gift().Product with { FurniDefinitionId = TROPHY, ClassId = TROPHY }],
+            Products = [Gift().Product with { FurniDefinitionId = TROPHY, SpriteId = TROPHY }],
         };
 
         await inventory.GrantCatalogOfferAsync(offer, "Mine", 1, TestCustody.Cause(), Ct);
@@ -307,7 +307,7 @@ public sealed class PresentInventoryTests : IDisposable
                 OfferId = 1,
                 ProductType = ProductType.Floor,
                 FurniDefinitionId = CHAIR,
-                ClassId = CHAIR,
+                SpriteId = CHAIR,
                 ExtraParam = null,
                 Quantity = 1,
                 UniqueSize = 0,
@@ -341,6 +341,7 @@ public sealed class PresentInventoryTests : IDisposable
         var definition = new FurnitureDefinitionEntity
         {
             Id = id,
+            SpriteId = id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

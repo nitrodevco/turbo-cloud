@@ -64,6 +64,9 @@ internal sealed partial class GamedataFurnitureService(
     IPluginContentRetry? retry = null
 ) : IGamedataFurnitureService
 {
+    // specialtype, which with the sprite id tells the client's furniture apart.
+    private const string SPECIAL_TYPE_KEY = "specialtype";
+
     // Colour variants are named name*N (chair*2).
     private const string COLOUR_VARIANT_MARK = "*";
 
@@ -195,6 +198,7 @@ internal sealed partial class GamedataFurnitureService(
             {
                 var definition = FurnitureRecords.Create(
                     item.ProductType,
+                    plan.Numbers.TakeHabbos(item.ProductType, item.SpriteId),
                     item.ClassName,
                     item.Logic!,
                     item.Habbo
@@ -342,6 +346,7 @@ internal sealed partial class GamedataFurnitureService(
                 && (
                     text.Length == 0
                     || x.Id == number
+                    || x.SpriteId == number
                     || x.ClassName.Contains(text, StringComparison.OrdinalIgnoreCase)
                     || x.Name?.Contains(text, StringComparison.OrdinalIgnoreCase) == true
                 )
@@ -617,6 +622,7 @@ internal sealed partial class GamedataFurnitureService(
         if (colors.Any(x => x <= 0))
             throw new ArgumentException("A colour is a number above 0.", nameof(colors));
 
+        values.Remove(FurnitureRecords.SPRITE_ID_KEY, out var givenId);
         values.Remove(FurnitureRecords.LOGIC_KEY, out var givenLogic);
 
         var registered = logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal);
@@ -624,13 +630,19 @@ internal sealed partial class GamedataFurnitureService(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
+        var numbers = await FurnitureNumbers.LoadAsync(dbCtx, ct).ConfigureAwait(false);
         var made = new List<FurnitureDefinitionEntity>();
 
         foreach (var color in colors.Distinct().Order().Prepend(0))
         {
             var variant = color == 0 ? className : $"{className}{COLOUR_VARIANT_MARK}{color}";
+            var spriteId =
+                color == 0 && givenId is not null
+                    ? givenId.GetValue<int>()
+                    : numbers.TakeNext(type);
             var definition = FurnitureRecords.Blank(
                 type,
+                spriteId,
                 variant,
                 givenLogic?.GetValue<string>() ?? DefaultFurnitureLogic.For(type)
             );
@@ -650,11 +662,13 @@ internal sealed partial class GamedataFurnitureService(
                     new Dictionary<string, JsonNode?>
                     {
                         [FurnitureRecords.CLASS_NAME_KEY] = variant,
+                        [FurnitureRecords.SPRITE_ID_KEY] = spriteId,
                     },
                     ct
                 )
                 .ConfigureAwait(false);
 
+            numbers.Take(type, spriteId);
             made.Add(definition);
         }
 
@@ -699,8 +713,9 @@ internal sealed partial class GamedataFurnitureService(
     }
 
     /// <summary>
-    /// Refuses a classname another definition of the kind has: an import would not know which is
-    /// Habbo's, and the client finds a furni's pictures by it.
+    /// Refuses a classname another definition of the kind has (an import would not know which is
+    /// Habbo's), and a sprite id and special type another of the kind has (the client tells
+    /// furniture apart by them; the table keeps them unique).
     /// </summary>
     private static async Task CheckIdentityAsync(
         TurboDbContext dbCtx,
@@ -721,6 +736,30 @@ internal sealed partial class GamedataFurnitureService(
                 throw new ArgumentException(
                     $"Another {Kind(definition)} definition is called {className}.",
                     FurnitureRecords.CLASS_NAME_KEY
+                );
+        }
+
+        if (
+            incoming.ContainsKey(FurnitureRecords.SPRITE_ID_KEY)
+            || incoming.ContainsKey(SPECIAL_TYPE_KEY)
+        )
+        {
+            var spriteId = incoming.TryGetValue(FurnitureRecords.SPRITE_ID_KEY, out var id)
+                ? id!.GetValue<int>()
+                : definition.SpriteId;
+            var category = incoming.TryGetValue(SPECIAL_TYPE_KEY, out var special)
+                ? (FurnitureCategory)special!.GetValue<int>()
+                : definition.FurniCategory;
+            var taken = await others
+                .Where(x => x.SpriteId == spriteId && x.FurniCategory == category)
+                .Select(x => x.Name)
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+
+            if (taken is not null)
+                throw new ArgumentException(
+                    $"{taken} has sprite id {spriteId} with that special type already.",
+                    FurnitureRecords.SPRITE_ID_KEY
                 );
         }
     }
@@ -1310,7 +1349,7 @@ internal sealed partial class GamedataFurnitureService(
         var byName = allDefinitions
             .GroupBy(x => (x.ProductType, x.Name))
             .ToDictionary(g => g.Key, g => g.MinBy(x => x.Id)!);
-        var plan = new ImportPlan();
+        var plan = new ImportPlan(allDefinitions);
 
         // Before the first release every definition came from somewhere else (another emulator's
         // tables), and all of Habbo's classnames among them are Habbo's furni.
@@ -1338,6 +1377,8 @@ internal sealed partial class GamedataFurnitureService(
                 // was parsed for this plan alone, so its items take that as they are, uncopied.
                 var habbo = HabboFurnitureFiles.EnrichInPlace(item, files);
                 var spriteId = FurnitureValues.ToInt(habbo["id"], "id");
+
+                plan.Numbers.PassOver(type, spriteId);
 
                 // In the hotel's numbers from here on: compared, written and kept as Habbo's.
                 HabboClothingFurni.InHotelNumbers(habbo, movedSets);
@@ -1393,6 +1434,7 @@ internal sealed partial class GamedataFurnitureService(
                             ? FurnitureDrafts.LogicOf(
                                 FurnitureRecords.Create(
                                     type,
+                                    spriteId,
                                     className,
                                     DefaultFurnitureLogic.For(type),
                                     habbo
@@ -1413,7 +1455,6 @@ internal sealed partial class GamedataFurnitureService(
     private static GamedataChangeEntity Change(string className, GamedataRecordType type) =>
         GamedataChangeSets.Change(type, className, null, null);
 
-    /// <summary>One of Habbo's items; <c>SpriteId</c> is Habbo's number for it, kept with Habbo's record alone.</summary>
     private sealed record PlannedItem(
         ProductType ProductType,
         string ClassName,
@@ -1431,6 +1472,7 @@ internal sealed partial class GamedataFurnitureService(
             {
                 ProductType = ProductType,
                 ClassName = ClassName,
+                SpriteId = SpriteId,
                 DefinitionId = Definition?.Id,
                 Action = Action!.Value,
                 Fields = Fields,
@@ -1441,7 +1483,7 @@ internal sealed partial class GamedataFurnitureService(
     /// <summary>The row an import change is about, which has its id only once it is saved.</summary>
     private union ImportedRow(FurnitureDefinitionEntity, HabboFurnitureEntity);
 
-    private sealed class ImportPlan
+    private sealed class ImportPlan(IReadOnlyCollection<FurnitureDefinitionEntity> definitions)
     {
         public static readonly (string List, ProductType Type)[] LISTS =
         [
@@ -1449,8 +1491,26 @@ internal sealed partial class GamedataFurnitureService(
             ("wallitemtypes", ProductType.Wall),
         ];
 
+        /// <summary>
+        /// The sprite ids in use: a new item gets Habbo's, unless a definition of the hotel's
+        /// own holds it.
+        /// </summary>
+        public FurnitureNumbers Numbers { get; } = NumbersOf(definitions);
+
         public List<PlannedItem> Items { get; } = [];
 
         public int Count(FurnitureImportAction action) => Items.Count(x => x.Action == action);
+
+        private static FurnitureNumbers NumbersOf(
+            IReadOnlyCollection<FurnitureDefinitionEntity> definitions
+        )
+        {
+            var numbers = new FurnitureNumbers();
+
+            foreach (var definition in definitions)
+                numbers.Take(definition.ProductType, definition.SpriteId);
+
+            return numbers;
+        }
     }
 }

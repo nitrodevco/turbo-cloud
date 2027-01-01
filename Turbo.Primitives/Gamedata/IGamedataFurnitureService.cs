@@ -59,7 +59,7 @@ public interface IGamedataFurnitureService
 
     /// <summary>
     /// A page (from 0) of the floor and wall definitions, by classname: those whose classname or
-    /// name holds <paramref name="query"/> (or whose id it is), of
+    /// name holds <paramref name="query"/> (or whose id or sprite id it is), of
     /// <paramref name="type"/> when given, carrying <paramref name="tag"/> when given.
     /// </summary>
     public Task<FurnitureListPage> ListAsync(
@@ -96,10 +96,10 @@ public interface IGamedataFurnitureService
     /// Makes a definition of <paramref name="type"/> with these fields (furnidata and server keys,
     /// as <see cref="UpdateDefinitionAsync"/> takes them; <c>classname</c> is needed), and one more
     /// for each of <paramref name="colors"/> named <c>classname*N</c>: one change set, which rolls
-    /// back as a whole. Without a <c>logic</c> each gets the one a new item of its classname
-    /// gets. Throws <see cref="System.ArgumentException"/> as an edit does, and for a classname
-    /// another definition of the kind has. Returns the ids made, the plain one first: the
-    /// numbers the client will know them by.
+    /// back as a whole. Without an <c>id</c> each gets the sprite id above every one the hotel and
+    /// Habbo use; without a <c>logic</c>, the one a new item of its classname gets. Throws
+    /// <see cref="System.ArgumentException"/> as an edit does, and for a classname or sprite id
+    /// another definition of the kind has. Returns the ids made, the plain one first.
     /// </summary>
     public Task<ImmutableArray<int>> CreateDefinitionsAsync(
         ProductType type,

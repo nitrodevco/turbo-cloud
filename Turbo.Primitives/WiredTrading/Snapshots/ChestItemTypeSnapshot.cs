@@ -9,7 +9,7 @@ public sealed record ChestItemTypeSnapshot
     [Id(0)]
     public required bool IsWallItem { get; init; }
 
-    /// <summary>The furni definition's id, which is the type the client names it by.</summary>
+    /// <summary>The furni definition's sprite id.</summary>
     [Id(1)]
     public required int TypeId { get; init; }
 

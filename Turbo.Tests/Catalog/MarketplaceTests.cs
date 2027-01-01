@@ -118,6 +118,8 @@ public sealed partial class MarketplaceTests : IDisposable
         var fakes = _catalog.Fakes;
         var definitions = _catalog.Definitions;
 
+        fakes.Handlers["TryGetDefinitionBySprite"] = call =>
+            definitions.TryGetDefinition((int)call.Args[1]!);
         fakes.Handlers["HasAsync"] = _ => Task.FromResult(true);
         fakes.Handlers["HasBadgeAsync"] = _ => Task.FromResult(_holdsPass);
         fakes.Handlers["GetItemSnapshotsAsync"] = call =>
@@ -1415,6 +1417,7 @@ public sealed partial class MarketplaceTests : IDisposable
         return new FurnitureItemSnapshot
         {
             ItemId = id,
+            SpriteId = definition.SpriteId,
             OwnerId = 0,
             OwnerName = "",
             Definition = definition,

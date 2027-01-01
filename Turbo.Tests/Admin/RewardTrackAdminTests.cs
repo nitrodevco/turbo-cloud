@@ -27,7 +27,8 @@ namespace Turbo.Tests.Admin;
 /// <summary>
 /// The panel's reward tracks: saved, removed and ordered, every change logged and sent to the
 /// players online as a reload, and all of it behind <c>admin.rewardtracks.manage</c>. Tracks
-/// from a pack are <c>RewardTrackContentTests</c>.
+/// from a pack are <c>RewardTrackContentTests</c>, and tracks from a capture of Habbo
+/// <c>RewardTrackCaptureTests</c>.
 /// </summary>
 public sealed class RewardTrackAdminTests : IDisposable
 {
@@ -142,7 +143,7 @@ public sealed class RewardTrackAdminTests : IDisposable
     [Fact]
     public async Task What_this_hotel_cannot_do_of_a_track_is_listed_and_a_furni_prize_shows_its_furni()
     {
-        HotelHas(Furni(41, "hween_c26_chair"));
+        HotelHas(Furni(7, 41, "hween_c26_chair"));
 
         var track = await _tracks.SaveAsync(
             STAFF,
@@ -189,12 +190,12 @@ public sealed class RewardTrackAdminTests : IDisposable
             .Equal(
                 "task pet_visit: the server does not count SOMETHING_NEW",
                 "task start_campaign: counted only by a wired Progress Reward Track box naming habboween2026/start_campaign",
-                "prize gone: it names no furni this hotel has"
+                "prize gone: no furni of sprite 4582 here"
             );
         _tracks
             .PrizeFurni(track)
             .Should()
-            .Equal(new RewardTrackPrizeFurni("chair", 41, "hween_c26_chair"));
+            .Equal(new RewardTrackPrizeFurni("chair", 7, "hween_c26_chair"));
     }
 
     [Fact]
@@ -222,21 +223,22 @@ public sealed class RewardTrackAdminTests : IDisposable
         (await db.CommandLogs.AsNoTracking().AnyAsync(Ct)).Should().BeFalse();
     }
 
-    private static FurnitureDefinitionSnapshot Furni(int id, string name) =>
+    private static FurnitureDefinitionSnapshot Furni(int id, int sprite, string name) =>
         (
             (FurnitureDefinitionSnapshot)
                 RuntimeHelpers.GetUninitializedObject(typeof(FurnitureDefinitionSnapshot))
         ) with
         {
             Id = id,
+            SpriteId = sprite,
             Name = name,
             ProductType = ProductType.Floor,
         };
 
     private void HotelHas(params FurnitureDefinitionSnapshot[] furni)
     {
-        _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinition)] = call =>
-            furni.FirstOrDefault(x => x.Id == (int)call.Args[0]!);
+        _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinitionBySprite)] = call =>
+            furni.FirstOrDefault(x => x.SpriteId == (int)call.Args[1]!);
         _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinitionByName)] = call =>
             furni.FirstOrDefault(x => x.Name == (string)call.Args[0]!);
     }

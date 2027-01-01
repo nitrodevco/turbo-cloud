@@ -279,6 +279,7 @@ public sealed class JukeboxGrainTests : IDisposable
         new()
         {
             Id = id,
+            SpriteId = 1000 + id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = category,
@@ -305,6 +306,7 @@ public sealed class JukeboxGrainTests : IDisposable
         new()
         {
             Id = definition.Id,
+            SpriteId = definition.SpriteId,
             Name = definition.Name,
             ProductType = definition.ProductType,
             FurniCategory = definition.FurniCategory,

@@ -350,6 +350,7 @@ public sealed class RoomBotAndPetEndpointTests : IAsyncDisposable
         new()
         {
             Id = 1,
+            SpriteId = 30,
             Name = "chair_norja",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

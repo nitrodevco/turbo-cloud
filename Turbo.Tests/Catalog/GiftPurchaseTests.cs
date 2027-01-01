@@ -58,6 +58,8 @@ public sealed class GiftPurchaseTests : IDisposable
 
         var fakes = _catalog.Fakes;
 
+        fakes.Handlers["TryGetDefinitionBySprite"] = call =>
+            _catalog.Definitions.TryGetDefinition((int)call.Args[1]!);
         fakes.Handlers["GetWrapping"] = _ => new GiftWrappingSnapshot
         {
             Enabled = true,
@@ -80,7 +82,7 @@ public sealed class GiftPurchaseTests : IDisposable
     [Fact]
     public async Task AGift_IsWrappedInTheReceiversInventory_AsTheBuyerChose()
     {
-        await GiveAsync(Request(stuffType: WRAP, box: 3, ribbon: 5, message: " Happy birthday "));
+        await GiveAsync(Request(sprite: WRAP, box: 3, ribbon: 5, message: " Happy birthday "));
 
         var call = Grants().Should().ContainSingle().Subject;
         var grant = (PresentGrantRequest)call.Args[0]!;
@@ -98,7 +100,7 @@ public sealed class GiftPurchaseTests : IDisposable
     [Fact]
     public async Task APaidWrapping_CostsItsPriceInCreditsOnTop()
     {
-        await GiveAsync(Request(stuffType: WRAP, box: 3, ribbon: 5));
+        await GiveAsync(Request(sprite: WRAP, box: 3, ribbon: 5));
 
         Debited().Should().ContainSingle().Which.Amount.Should().Be(5 + WRAPPING_PRICE);
     }
@@ -106,7 +108,7 @@ public sealed class GiftPurchaseTests : IDisposable
     [Fact]
     public async Task TheFreeBox_CostsOnlyTheOffer_AndCarriesNoStyle()
     {
-        await GiveAsync(Request(stuffType: FREE_BOX, box: 0, ribbon: 0));
+        await GiveAsync(Request(sprite: FREE_BOX, box: 0, ribbon: 0));
 
         Debited().Should().ContainSingle().Which.Amount.Should().Be(5);
         var grant = (PresentGrantRequest)Grants().Single().Args[0]!;
@@ -118,7 +120,7 @@ public sealed class GiftPurchaseTests : IDisposable
     [Fact]
     public async Task AnAnonymousGift_HasABlankTag_ButStillNamesTheBuyerForEngraving()
     {
-        await GiveAsync(Request(stuffType: FREE_BOX, showName: false));
+        await GiveAsync(Request(sprite: FREE_BOX, showName: false));
 
         var grant = (PresentGrantRequest)Grants().Single().Args[0]!;
         grant.PurchaserName.Should().BeNull();
@@ -131,7 +133,7 @@ public sealed class GiftPurchaseTests : IDisposable
     [InlineData("")]
     public async Task AReceiverNobodyIs_IsNotFound(string receiver) =>
         await RefusedAsync(
-            Request(stuffType: FREE_BOX, receiver: receiver),
+            Request(sprite: FREE_BOX, receiver: receiver),
             CatalogPurchaseErrorType.ReceiverNotFound
         );
 
@@ -141,16 +143,13 @@ public sealed class GiftPurchaseTests : IDisposable
         _catalog.Fakes.Handlers["IsBlockingAsync"] = call =>
             Task.FromResult((long)call.Key! == RECEIVER && (PlayerId)call.Args[0]! == BUYER);
 
-        await RefusedAsync(
-            Request(stuffType: FREE_BOX),
-            CatalogPurchaseErrorType.BlockedByReceiver
-        );
+        await RefusedAsync(Request(sprite: FREE_BOX), CatalogPurchaseErrorType.BlockedByReceiver);
     }
 
     [Fact]
     public async Task ANoteTooLongForTheTag_IsRefused() =>
         await RefusedAsync(
-            Request(stuffType: FREE_BOX, message: new string('x', 141)),
+            Request(sprite: FREE_BOX, message: new string('x', 141)),
             CatalogPurchaseErrorType.InvalidGiftMessage
         );
 
@@ -159,27 +158,23 @@ public sealed class GiftPurchaseTests : IDisposable
     [InlineData(WRAP, 3, 9)] // a ribbon not offered
     [InlineData(FREE_BOX, 3, 5)] // the free box with a paid style
     [InlineData(CHAIR, 0, 0)] // not a present at all
-    public async Task AWrappingTheDialogNeverOffered_IsRefused(
-        int stuffType,
-        int box,
-        int ribbon
-    ) =>
+    public async Task AWrappingTheDialogNeverOffered_IsRefused(int sprite, int box, int ribbon) =>
         await RefusedAsync(
-            Request(stuffType: stuffType, box: box, ribbon: ribbon),
+            Request(sprite: sprite, box: box, ribbon: ribbon),
             CatalogPurchaseErrorType.PurchaseFailed
         );
 
     [Fact]
     public async Task AnOfferThatCannotBeGifted_IsRefused() =>
         await RefusedAsync(
-            Request(stuffType: FREE_BOX, offerId: UNGIFTABLE_OFFER),
+            Request(sprite: FREE_BOX, offerId: UNGIFTABLE_OFFER),
             CatalogPurchaseErrorType.PurchaseFailed
         );
 
     [Fact]
     public async Task ATeleporter_WhichIsAPair_IsRefused() =>
         await RefusedAsync(
-            Request(stuffType: FREE_BOX, offerId: TELEPORT_OFFER),
+            Request(sprite: FREE_BOX, offerId: TELEPORT_OFFER),
             CatalogPurchaseErrorType.PurchaseFailed
         );
 
@@ -189,7 +184,7 @@ public sealed class GiftPurchaseTests : IDisposable
         _catalog.Fakes.Handlers["ReceivePresentAsync"] = _ =>
             Task.FromException(new InvalidOperationException("inventory down"));
 
-        var give = () => GiveAsync(Request(stuffType: WRAP, box: 3, ribbon: 5));
+        var give = () => GiveAsync(Request(sprite: WRAP, box: 3, ribbon: 5));
 
         await give.Should().ThrowAsync<InvalidOperationException>();
         _catalog
@@ -207,7 +202,7 @@ public sealed class GiftPurchaseTests : IDisposable
         _catalog.Fakes.Handlers["IsLockedAsync"] = _ => Task.FromResult(true);
 
         await RefusedAsync(
-            Request(stuffType: WRAP, box: 3, ribbon: 5),
+            Request(sprite: WRAP, box: 3, ribbon: 5),
             CatalogPurchaseErrorType.SafetyLocked
         );
     }
@@ -221,7 +216,7 @@ public sealed class GiftPurchaseTests : IDisposable
         policies.Register("alpha", refusing);
 
         await RefusedAsync(
-            Request(stuffType: WRAP, box: 3, ribbon: 5),
+            Request(sprite: WRAP, box: 3, ribbon: 5),
             CatalogPurchaseErrorType.PurchaseFailed,
             policies
         );
@@ -283,7 +278,7 @@ public sealed class GiftPurchaseTests : IDisposable
             .SelectMany(x => (IEnumerable<WalletDebitRequest>)x.Args[0]!);
 
     private static CatalogGiftRequest Request(
-        int stuffType,
+        int sprite,
         int box = 0,
         int ribbon = 0,
         string receiver = "friend",
@@ -297,7 +292,7 @@ public sealed class GiftPurchaseTests : IDisposable
             ExtraParam = string.Empty,
             ReceiverName = receiver,
             Message = message,
-            BoxStuffTypeId = stuffType,
+            SpriteId = sprite,
             BoxType = box,
             RibbonType = ribbon,
             ShowPurchaserName = showName,

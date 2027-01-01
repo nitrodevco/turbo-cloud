@@ -338,6 +338,7 @@ public sealed class MySqlFurnitureTradeTests
                 new FurnitureDefinitionEntity
                 {
                     Id = DEFINITION,
+                    SpriteId = DEFINITION,
                     Name = "trade_test_chair",
                     ProductType = ProductType.Floor,
                     FurniCategory = FurnitureCategory.Default,
@@ -419,11 +420,13 @@ public sealed class MySqlFurnitureTradeTests
             new()
             {
                 ItemId = new RoomObjectId(id),
+                SpriteId = DEFINITION,
                 OwnerId = new PlayerId(owner),
                 OwnerName = owner == FIRST ? "tradefirst" : "tradesecond",
                 Definition = new FurnitureDefinitionSnapshot
                 {
                     Id = DEFINITION,
+                    SpriteId = DEFINITION,
                     Name = "trade_test_chair",
                     ProductType = ProductType.Floor,
                     FurniCategory = FurnitureCategory.Default,

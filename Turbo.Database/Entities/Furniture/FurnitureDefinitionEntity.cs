@@ -2,22 +2,21 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.EntityFrameworkCore;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Rooms.Enums;
 
 namespace Turbo.Database.Entities.Furniture;
 
-/// <summary>
-/// A furni the hotel has. Its id is the number the client knows it by: the furnidata's
-/// <c>id</c>, every packet's furni type and every type the client sends back, so no two can
-/// share one. Habbo's own number for it is kept only beside Habbo's record of it
-/// (<c>habbo_furniture</c>), which an import matches by kind and classname.
-/// </summary>
 [Table("furniture_definitions")]
+[Index(nameof(SpriteId), nameof(ProductType), nameof(FurniCategory), IsUnique = true)]
 public class FurnitureDefinitionEntity : TurboEntity
 {
     public const int PUBLIC_NAME_MAX_LENGTH = 255;
     public const int CUSTOM_PARAMS_MAX_LENGTH = 512;
+
+    [Column("sprite_id")]
+    public required int SpriteId { get; set; }
 
     [Column("name")]
     public required string Name { get; set; }

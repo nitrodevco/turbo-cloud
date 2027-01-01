@@ -232,6 +232,7 @@ public sealed class MonsterplantBreedOnceTests
         new()
         {
             Id = SEED_DEFINITION,
+            SpriteId = SEED_DEFINITION,
             Name = "mnstr_seed",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

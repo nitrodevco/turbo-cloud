@@ -338,6 +338,7 @@ public sealed class NuxGiftTests : IDisposable
         new FurnitureDefinitionEntity
         {
             Id = CHAIR,
+            SpriteId = 30,
             Name = "chair_norja",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

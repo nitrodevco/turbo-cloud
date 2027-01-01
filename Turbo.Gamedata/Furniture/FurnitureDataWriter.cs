@@ -111,8 +111,7 @@ internal static class FurnitureDataWriter
     {
         var offerId = offers.GetValueOrDefault(definition.Id, NO_OFFER);
         var buildersClubOfferId = buildersClubOffers.GetValueOrDefault(definition.Id, NO_OFFER);
-        // The id the client knows the furni by is the definition's own, so no two share one.
-        var item = new JsonObject { ["id"] = definition.Id, ["classname"] = definition.Name };
+        var item = new JsonObject { ["id"] = definition.SpriteId, ["classname"] = definition.Name };
 
         if (definition.ProductType == ProductType.Wall)
         {

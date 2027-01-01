@@ -73,6 +73,10 @@ public sealed class RewardTrackContentTests : IDisposable
             (IReadOnlyCollection<PlayerId>)[];
         _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinition)] = call =>
             _furni.FirstOrDefault(x => x.Id == (int)call.Args[0]!);
+        _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinitionBySprite)] = call =>
+            _furni.FirstOrDefault(x =>
+                x.ProductType == (ProductType)call.Args[0]! && x.SpriteId == (int)call.Args[1]!
+            );
         _fakes.Handlers[nameof(IFurnitureDefinitionProvider.TryGetDefinitionByName)] = call =>
             _furni.FirstOrDefault(x => x.Name == (string)call.Args[0]!);
 
@@ -138,7 +142,8 @@ public sealed class RewardTrackContentTests : IDisposable
     [Fact]
     public async Task A_track_is_installed_whole_naming_the_hotels_furni_and_installing_again_changes_nothing()
     {
-        // The hotel's numbers are its own: the chair is 7 here, whatever it is where the pack was made.
+        // The hotel's numbers are its own: the chair is 4007 to the client here, whatever it is
+        // where the pack was made.
         HotelHas(Furni(7, CHAIR), Furni(12, DRAGON));
 
         Outcomes(await InstallAsync("1.0.0", Track())).Should().Equal((TRACK, Given));
@@ -160,8 +165,8 @@ public sealed class RewardTrackContentTests : IDisposable
             .Equal(
                 ("free1", ProductDisplayType.Habbicon, "72", null, 1),
                 ("badge", ProductDisplayType.Badge, "DAD18", null, 1),
-                ("chair", ProductDisplayType.FloorItem, "7", null, 2),
-                ("dragon", ProductDisplayType.FloorItem, "7", 12, 1)
+                ("chair", ProductDisplayType.FloorItem, "4007", null, 2),
+                ("dragon", ProductDisplayType.FloorItem, "4007", 12, 1)
             );
 
         await using (var db = await _db.CreateDbContextAsync(Ct))
@@ -326,7 +331,7 @@ public sealed class RewardTrackContentTests : IDisposable
             .Prizes.Where(x => x.ProductType == ProductDisplayType.FloorItem)
             .Select(x => (x.RewardTypeId, x.FurnitureDefinitionId))
             .Should()
-            .Equal(("31", null), ("31", 32));
+            .Equal(("4031", null), ("4031", 32));
     }
 
     /// <summary>
@@ -368,7 +373,7 @@ public sealed class RewardTrackContentTests : IDisposable
             .Tracks.Single()
             .Prizes.Select(x => (x.Id, x.RewardTypeId))
             .Should()
-            .Equal(("free1", "72"), ("badge", "DAD18"), ("chair", "7"), ("dragon", "7"));
+            .Equal(("free1", "72"), ("badge", "DAD18"), ("chair", "4007"), ("dragon", "4007"));
     }
 
     [Fact]
@@ -421,6 +426,7 @@ public sealed class RewardTrackContentTests : IDisposable
             Premium = premium,
         };
 
+    /// <summary>A furni of the hotel's, whose sprite id is its definition id and 4000: two numbers never to mix up.</summary>
     private static FurnitureDefinitionSnapshot Furni(
         int id,
         string name,
@@ -432,6 +438,7 @@ public sealed class RewardTrackContentTests : IDisposable
         ) with
         {
             Id = id,
+            SpriteId = 4000 + id,
             Name = name,
             ProductType = type,
         };

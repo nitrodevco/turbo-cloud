@@ -218,7 +218,8 @@ public sealed class PublishedFurnitureIconsTests : IDisposable
             dbCtx.FurnitureDefinitions.Add(
                 new FurnitureDefinitionEntity
                 {
-                    Id = id++,
+                    Id = id,
+                    SpriteId = id++,
                     Name = name,
                     ProductType = ProductType.Floor,
                     FurniCategory = FurnitureCategory.Default,

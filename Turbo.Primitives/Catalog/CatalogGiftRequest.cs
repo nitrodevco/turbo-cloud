@@ -4,7 +4,7 @@ namespace Turbo.Primitives.Catalog;
 
 /// <summary>
 /// An offer bought for someone else, as the catalog's gift dialog sends it: who receives it,
-/// the note on the tag, and the wrapping picked (the present, box style and ribbon;
+/// the note on the tag, and the wrapping picked (the present's sprite, box style and ribbon;
 /// box and ribbon are 0 for the free box).
 /// </summary>
 [GenerateSerializer, Immutable]
@@ -22,9 +22,8 @@ public sealed record CatalogGiftRequest
     [Id(3)]
     public required string Message { get; init; }
 
-    /// <summary>The present the buyer chose to wrap it in, as the client names it: its definition id.</summary>
     [Id(4)]
-    public required int BoxStuffTypeId { get; init; }
+    public required int SpriteId { get; init; }
 
     [Id(5)]
     public required int BoxType { get; init; }

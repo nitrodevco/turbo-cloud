@@ -2488,6 +2488,10 @@ namespace Turbo.Database.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("revision");
 
+                    b.Property<int>("SpriteId")
+                        .HasColumnType("int")
+                        .HasColumnName("sprite_id");
+
                     b.Property<double>("StackHeight")
                         .HasColumnType("double(10,4)")
                         .HasDefaultValue(0.0)
@@ -2509,6 +2513,9 @@ namespace Turbo.Database.Migrations
                         .HasColumnName("width");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SpriteId", "ProductType", "FurniCategory")
+                        .IsUnique();
 
                     b.ToTable("furniture_definitions");
                 });

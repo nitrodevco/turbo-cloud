@@ -251,6 +251,7 @@ public sealed class PurchaseOkTests : IDisposable
         return new FurnitureItemSnapshot
         {
             ItemId = id,
+            SpriteId = definition.SpriteId,
             OwnerId = 7,
             OwnerName = "buyer",
             Definition = definition,
@@ -276,7 +277,7 @@ public sealed class PurchaseOkTests : IDisposable
             OfferId = id,
             ProductType = ProductType.Floor,
             FurniDefinitionId = 2064,
-            ClassId = 2064,
+            SpriteId = 2064,
             ExtraParam = "1",
             Quantity = 1,
             UniqueSize = 0,

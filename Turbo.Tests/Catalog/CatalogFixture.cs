@@ -237,6 +237,7 @@ public sealed class CatalogFixture : IDisposable
         new()
         {
             Id = id,
+            SpriteId = id,
             Name = name,
             ProductType = type,
             FurniCategory = FurnitureCategory.Default,

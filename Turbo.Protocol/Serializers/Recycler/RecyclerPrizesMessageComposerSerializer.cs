@@ -7,7 +7,7 @@ namespace Turbo.Protocol.Serializers.Recycler;
 /// <summary>
 /// The client's <c>RecyclerPrizesMessageParser</c>: per level (<c>PrizeLevelMessageData</c>) its
 /// id, its odds and its prizes, and per prize (<c>PrizeMessageData</c>) the product code, the
-/// number of products, then for a single product its type and furni id. A count above one makes
+/// number of products, then for a single product its type and sprite. A count above one makes
 /// the client read a deal's sub products instead; every prize here is one furni.
 /// </summary>
 internal class RecyclerPrizesMessageComposerSerializer(int header)
@@ -31,7 +31,7 @@ internal class RecyclerPrizesMessageComposerSerializer(int header)
                     .WriteString(prize.ProductCode)
                     .WriteInteger(SINGLE_PRODUCT)
                     .WriteString(prize.ProductType.ToLegacyString())
-                    .WriteInteger(prize.DefinitionId);
+                    .WriteInteger(prize.SpriteId);
         }
     }
 }

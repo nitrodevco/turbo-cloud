@@ -192,7 +192,7 @@ public class FurniturePresentLogic : FurnitureFloorLogic
             new PresentOpenedMessageComposer
             {
                 ItemType = wrapped.Definition.ProductType.ToLegacyString(),
-                ClassId = wrapped.Definition.Id,
+                ClassId = wrapped.Definition.SpriteId,
                 ProductCode = wrapped.Definition.Name,
                 PlacedItemId = wrapped.ItemId,
                 PlacedItemType = wrapped.Definition.ProductType,

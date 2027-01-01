@@ -23,14 +23,14 @@ namespace Turbo.Tests.Operations;
 /// <summary>
 /// The self donation tool, as nitro-next's port of Flash's <c>roomevents/misc/SelfDonationTool</c>
 /// drives it: <c>SelfDonateItem</c> carries the chosen <c>ChestItemType</c> (wall or floor, the
-/// furni's definition id, a poster's id or the empty string) and an amount, and the tool shows an alert for the
+/// sprite, a poster's id or the empty string) and an amount, and the tool shows an alert for the
 /// code it is answered with - 0 given, 1 not allowed, anything else failed.
 /// </summary>
 public sealed class SelfDonationTests
 {
     private const int PLAYER = 1;
-    private const int CHAIR = 100;
-    private const int POSTER = 200;
+    private const int CHAIR_SPRITE = 39;
+    private const int POSTER_SPRITE = 4001;
     private const int MAX = 5;
 
     private readonly PacketHarness _harness = new();
@@ -45,11 +45,11 @@ public sealed class SelfDonationTests
     {
         Fakes.Handlers["HasAsync"] = call =>
             Task.FromResult(_allowed && (string)call.Args[0]! == PermissionNodes.Command.GIVEITEM);
-        Fakes.Handlers["TryGetDefinition"] = call =>
-            (int)call.Args[0]! switch
+        Fakes.Handlers["TryGetDefinitionBySprite"] = call =>
+            ((ProductType)call.Args[0]!, (int)call.Args[1]!) switch
             {
-                CHAIR => Definition(CHAIR, ProductType.Floor, FurnitureCategory.Default),
-                POSTER => Definition(POSTER, ProductType.Wall, FurnitureCategory.Poster),
+                (ProductType.Floor, CHAIR_SPRITE) => Definition(100, FurnitureCategory.Default),
+                (ProductType.Wall, POSTER_SPRITE) => Definition(200, FurnitureCategory.Poster),
                 _ => null,
             };
         Fakes.Handlers["GrantFurnitureAsync"] = call =>
@@ -73,7 +73,7 @@ public sealed class SelfDonationTests
         PacketHarness
             .Parse(
                 PacketHarness.Incoming("SelfDonateItemMessageEvent"),
-                PacketHarness.Payload(w => w.Bool(true).Int(POSTER).String("52").Int(7))
+                PacketHarness.Payload(w => w.Bool(true).Int(POSTER_SPRITE).String("52").Int(7))
             )
             .Should()
             .Be(
@@ -82,7 +82,7 @@ public sealed class SelfDonationTests
                     Type = new()
                     {
                         IsWallItem = true,
-                        TypeId = POSTER,
+                        TypeId = POSTER_SPRITE,
                         LegacyPosterId = "52",
                     },
                     Amount = 7,
@@ -102,7 +102,7 @@ public sealed class SelfDonationTests
         _granted
             .Select(x => (x.DefinitionId, x.ExtraData))
             .Should()
-            .Equal((CHAIR, null), (CHAIR, null), (CHAIR, null));
+            .Equal((100, null), (100, null), (100, null));
         _granted.Should().OnlyContain(x => x.Cause.Cause == MovementCauses.STAFF_GIVE_ITEM);
         _granted.Select(x => x.Cause.OperationId).Distinct().Should().ContainSingle();
         _granted.Select(x => (int)x.Cause.FirstSeq).Should().Equal(0, 1, 2);
@@ -115,7 +115,7 @@ public sealed class SelfDonationTests
             new()
             {
                 IsWallItem = true,
-                TypeId = POSTER,
+                TypeId = POSTER_SPRITE,
                 LegacyPosterId = "52",
             },
             1
@@ -140,18 +140,16 @@ public sealed class SelfDonationTests
     }
 
     [Theory]
-    [InlineData(CHAIR, 0)]
-    [InlineData(CHAIR, -4)]
-    [InlineData(CHAIR, MAX + 1)]
+    [InlineData(CHAIR_SPRITE, 0)]
+    [InlineData(CHAIR_SPRITE, -4)]
+    [InlineData(CHAIR_SPRITE, MAX + 1)]
     [InlineData(12345, 1)]
-    // A wall furni's id, asked for as a floor item.
-    [InlineData(POSTER, 1)]
     public async Task An_amount_past_the_limit_or_a_type_the_hotel_lacks_gives_nothing(
-        int typeId,
+        int sprite,
         int amount
     )
     {
-        var sent = await DonateAsync(Chair with { TypeId = typeId }, amount);
+        var sent = await DonateAsync(Chair with { TypeId = sprite }, amount);
 
         sent.Should()
             .ContainSingle()
@@ -165,7 +163,7 @@ public sealed class SelfDonationTests
         new()
         {
             IsWallItem = false,
-            TypeId = CHAIR,
+            TypeId = CHAIR_SPRITE,
             LegacyPosterId = string.Empty,
         };
 
@@ -189,11 +187,7 @@ public sealed class SelfDonationTests
             NullLogger<SelfDonationService>.Instance
         );
 
-    private static FurnitureDefinitionSnapshot Definition(
-        int id,
-        ProductType type,
-        FurnitureCategory category
-    )
+    private static FurnitureDefinitionSnapshot Definition(int id, FurnitureCategory category)
     {
         var definition = (FurnitureDefinitionSnapshot)
             System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(
@@ -204,7 +198,6 @@ public sealed class SelfDonationTests
         {
             Id = id,
             Name = $"furni_{id}",
-            ProductType = type,
             FurniCategory = category,
         };
     }

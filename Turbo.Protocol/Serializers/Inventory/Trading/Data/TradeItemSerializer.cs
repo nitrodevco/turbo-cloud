@@ -20,7 +20,7 @@ internal static class TradeItemSerializer
         FurnitureItemSerializer.WriteHead(packet, item);
 
         packet
-            .WriteInteger(item.Definition.Id)
+            .WriteInteger(item.SpriteId)
             .WriteInteger((int)item.Definition.FurniCategory)
             .WriteBoolean(item.Definition.CanGroup);
 

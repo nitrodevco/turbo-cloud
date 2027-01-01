@@ -245,6 +245,7 @@ public sealed partial class RoomFurniModule(RoomGrain roomGrain) : RoomGrainComp
         var snapshot = new FurnitureItemSnapshot
         {
             ItemId = created.Id,
+            SpriteId = definition.SpriteId,
             OwnerId = ownerId,
             OwnerName = string.Empty,
             Definition = definition,

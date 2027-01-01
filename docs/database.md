@@ -148,8 +148,8 @@ The migrator's guarantees rest on how migrations are written:
   never rolled back, and it commits the data changes before it. A value rewritten in place (a
   number mapped to another, a JSON section reshaped) is then mapped a second time. Do every such
   rewrite in one transaction ahead of the schema changes, and end it by writing a mark the
-  statements check, so a second run changes nothing (`DropFurnitureSpriteId`: its helper table
-  ends holding the mark and is dropped last). Check for "already done" by the mark, not by "there
+  statements check, so a second run changes nothing (a helper table that ends holding the
+  mark and is dropped last). Check for "already done" by the mark, not by "there
   is nothing to work from": a hotel with no rows to map still has values to rewrite. Test it on
   MySQL with the migration made to fail after the rewrite, then run again
   (`MySqlMigrationTests`).

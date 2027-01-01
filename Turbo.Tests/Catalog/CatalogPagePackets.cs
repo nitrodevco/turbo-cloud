@@ -12,7 +12,7 @@ namespace Turbo.Tests.Catalog;
 /// </summary>
 internal static class CatalogPagePackets
 {
-    public sealed record Product(string Type, int ClassId, string ExtraParam, int Quantity);
+    public sealed record Product(string Type, int SpriteId, string ExtraParam, int Quantity);
 
     public sealed record Offer(
         int Id,
@@ -134,7 +134,7 @@ internal static class CatalogPagePackets
                 continue;
             }
 
-            var classId = packet.PopInt();
+            var sprite = packet.PopInt();
             var extra = packet.PopString();
             var quantity = packet.PopInt();
 
@@ -144,7 +144,7 @@ internal static class CatalogPagePackets
                 packet.PopInt();
             }
 
-            products.Add(new Product(type, classId, extra, quantity));
+            products.Add(new Product(type, sprite, extra, quantity));
         }
 
         packet.PopInt();

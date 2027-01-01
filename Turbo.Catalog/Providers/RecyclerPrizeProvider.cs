@@ -47,6 +47,7 @@ internal sealed class RecyclerPrizeProvider(
                             {
                                 ProductCode = x.Name,
                                 ProductType = x.ProductType,
+                                SpriteId = x.SpriteId,
                                 DefinitionId = x.Id,
                             }),
                     ],

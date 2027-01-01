@@ -52,6 +52,7 @@ internal sealed class RoomCopyFurniExport(
         {
             Id = item.Id,
             Name = item.Definition.Name,
+            Sprite = item.Definition.SpriteId,
             X = item.Row.X,
             Y = item.Row.Y,
             Z = item.Row.Z,
@@ -86,6 +87,7 @@ internal sealed class RoomCopyFurniExport(
         {
             Id = item.Id,
             Name = item.Definition.Name,
+            Sprite = item.Definition.SpriteId,
             Position = new WallPosition(
                 item.Row.X,
                 item.Row.Y,

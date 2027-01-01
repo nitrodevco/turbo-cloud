@@ -5,12 +5,10 @@ public sealed record RoomCopyFloorItem
 {
     public long Id { get; init; }
 
-    /// <summary>
-    /// Its furnidata class name, which is all a copy knows a furni by: a number means one furni on
-    /// the hotel it was read from and another here. One without a name is left out.
-    /// </summary>
+    /// <summary>Its furnidata class name, or null when the client's furnidata had not loaded.</summary>
     public string? Name { get; init; }
 
+    public int Sprite { get; init; }
     public int X { get; init; }
     public int Y { get; init; }
     public double Z { get; init; }

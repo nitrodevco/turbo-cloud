@@ -196,11 +196,13 @@ public sealed class RoomDecorationTests : IDisposable
         var item = new FurnitureItemSnapshot
         {
             ItemId = ITEM,
+            SpriteId = 3001,
             OwnerId = playerId,
             OwnerName = "holder",
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 3001,
+                SpriteId = 3001,
                 Name = "paper",
                 ProductType = ProductType.Wall,
                 FurniCategory = category,

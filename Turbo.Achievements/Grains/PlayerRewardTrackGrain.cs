@@ -437,9 +437,9 @@ internal sealed class PlayerRewardTrackGrain : Grain, IPlayerRewardTrackGrain
     }
 
     /// <summary>
-    /// The furniture a furni prize gives: the definition it names to give, else the one the
-    /// client draws for it (<see cref="RewardTrackPrizeDefinition.RewardTypeId"/>, a definition's
-    /// id), when that is of the prize's kind.
+    /// The furniture a furni prize gives: the definition it names, else the hotel's furni drawn
+    /// by its sprite (<see cref="RewardTrackPrizeDefinition.RewardTypeId"/>), as Habbo's prizes
+    /// name them.
     /// </summary>
     private int? FurnitureOf(RewardTrackPrizeDefinition prize)
     {
@@ -451,17 +451,17 @@ internal sealed class PlayerRewardTrackGrain : Grain, IPlayerRewardTrackGrain
                 prize.RewardTypeId,
                 NumberStyles.None,
                 CultureInfo.InvariantCulture,
-                out var typeId
+                out var spriteId
             )
         )
             return null;
 
         return _definitions
-            .TryGetDefinition(
+            .TryGetDefinitionBySprite(
                 prize.ProductType == ProductDisplayType.WallItem
                     ? ProductType.Wall
                     : ProductType.Floor,
-                typeId
+                spriteId
             )
             ?.Id;
     }

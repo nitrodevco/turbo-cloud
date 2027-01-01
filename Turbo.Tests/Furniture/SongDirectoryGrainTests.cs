@@ -46,6 +46,7 @@ public sealed class SongDirectoryGrainTests : IDisposable
             new FurnitureDefinitionEntity
             {
                 Id = DISK_DEFINITION,
+                SpriteId = 2607,
                 Name = "song_disk",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.TraxSong,

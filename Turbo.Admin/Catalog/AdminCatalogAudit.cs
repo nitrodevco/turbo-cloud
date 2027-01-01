@@ -256,6 +256,7 @@ public sealed class AdminCatalogAudit(IDbContextFactory<TurboDbContext> database
                 x.Id,
                 x.Name,
                 x.PublicName,
+                x.SpriteId,
                 x.ProductType,
                 x.FurniLine,
                 x.ClientCategory,
@@ -274,6 +275,7 @@ public sealed class AdminCatalogAudit(IDbContextFactory<TurboDbContext> database
                     x.Id,
                     x.Name,
                     string.IsNullOrWhiteSpace(x.PublicName) ? null : x.PublicName,
+                    x.SpriteId,
                     AdminCatalogQueries.TypeName(x.ProductType),
                     string.IsNullOrWhiteSpace(x.FurniLine) ? null : x.FurniLine,
                     string.IsNullOrWhiteSpace(x.ClientCategory) ? null : x.ClientCategory

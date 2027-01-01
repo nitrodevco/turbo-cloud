@@ -434,11 +434,13 @@ public class WiredChestRoomTests
         new FurnitureItemSnapshot
         {
             ItemId = itemId,
+            SpriteId = 20,
             OwnerId = GUEST,
             OwnerName = "guest",
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = 20,
+                SpriteId = 20,
                 Name = name,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

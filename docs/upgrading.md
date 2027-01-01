@@ -10,7 +10,6 @@
 - [Achievements come from packs (2026-12-20)](#achievements-come-from-packs-2026-12-20)
 - [Effects and pet types are rows (2026-12-20)](#effects-and-pet-types-are-rows-2026-12-20)
 - [Figure data is rows (2026-12-20)](#figure-data-is-rows-2026-12-20)
-- [A furni's number is its definition's id (2026-12-20)](#a-furnis-number-is-its-definitions-id-2026-12-20)
 - [Plugin files served from src (2026-11-29)](#plugin-files-served-from-src-2026-11-29)
 - [To .NET 11 (2026-11-22)](#to-net-11-2026-11-22)
 - [Furniture-service replacements (2026-10-29)](#furniture-service-replacements-2026-10-29)
@@ -308,8 +307,8 @@ number (`docs/gamedata.md`, *Effect and pet numbers*).
 
 6. The migration (`MoveEffectAndPetNumbersToRows`) drops a column, so the server stops and asks
    before it runs: back the database up, then `Turbo.Main migrate --allow-destructive`
-   (`docs/database.md`). It is in the same release as `MoveFigureDataToRows` and
-   `DropFurnitureSpriteId`, so one backup and one run cover all three.
+   (`docs/database.md`). It is in the same release as `MoveFigureDataToRows`, so one backup and
+   one run cover both.
 7. An effect's own length moved from `Turbo:Effects:DurationOverrides` to its row. Lengths saved
    on the panel's Settings page are moved by the migration; lengths written in an `appsettings`
    file are not, so enter those on the effect's bundle page under **Assets** and remove the key.
@@ -344,61 +343,13 @@ number (`docs/gamedata.md`, *Numbers*).
 
 5. The migration (`MoveFigureDataToRows`) drops a table, so the server stops and asks before it
    runs: back the database up, then `Turbo.Main migrate --allow-destructive`
-   (`docs/database.md`). It is in the same release as `DropFurnitureSpriteId`, so one backup and
-   one run cover both.
+   (`docs/database.md`).
 6. A colour whose number a colour of another palette had too gets a new number. Habbo's figure
    data has none, so this is a hotel's own colours only; a saved look that wore one loses that
    colour at its next fitting.
 7. A clothing library the hotel uploaded is given the parts its file holds as the server first
    starts. One that redrew a part another library also draws no longer takes that part over:
    upload it again under the other library's name to replace it.
-
-## A furni's number is its definition's id (2026-12-20)
-
-`furniture_definitions.sprite_id` is gone. The number the client knows a furni by (the furnidata
-`id`, the type in every packet, the type the client sends) is the id of the furni's definition
-row, so it differs from hotel to hotel and no two furni can share one
-(`docs/gamedata.md`, *How it works*).
-
-**A plugin's code:**
-
-1. `FurnitureDefinitionSnapshot.SpriteId` is removed: use `Id`. The same field is gone from
-   `FurnitureItemSnapshot`, `RoomItemSnapshot`, `RecyclerPrizeSnapshot`, `FurnitureListItem` and
-   `FurnitureImportItem`; each has its definition's id already. Delete `SpriteId = ...` from the
-   snapshots your tests build.
-2. `IFurnitureDefinitionProvider.TryGetDefinitionBySprite(type, sprite)` is removed. A type the
-   client sent is a definition's id: `TryGetDefinition(id)`, or `TryGetDefinition(type, id)`
-   (`FurnitureDefinitionProviderExtensions`) when the client said floor or wall, which answers
-   nothing for a furni of the other kind.
-3. `CatalogProductSnapshot.SpriteId` is `ClassId` (a furni's definition id, or what the product's
-   type reads there, as an effect's id), and `CatalogGiftRequest.SpriteId` is `BoxStuffTypeId`.
-4. `IGamedataFurnitureService.ImportAsync` and `IGamedataImportJobs.StartAsync` take the clashes
-   to merge as Habbo's (`takeAsHabbo`; `[]` takes none), and `FurnitureImportAction` has `Clash`.
-5. A room copy file has no `sprite` beside a furni's `className`; one written before still reads,
-   and the field is ignored.
-
-**A plugin's data, and anything that held a number:**
-
-6. Name furni by classname (`TryGetDefinitionByName`), never by a number: a config value, a seed
-   row or a constant that held a sprite id names another furni now, or none. A number stored in a
-   plugin's own table is not rewritten by the server's migration; rewrite it in a migration of
-   the plugin's, before the hotel updates if it needs the old numbers (after the update only
-   Habbo's own numbers are left, in `habbo_furniture`).
-7. A client module that compares a furni's type with a number compares its class name instead
-   (`IFurnitureData.className`).
-
-**The hotel:**
-
-8. The migration (`DropFurnitureSpriteId`) drops a column, so the server stops and asks before it
-   runs: back the database up, then `Turbo.Main migrate --allow-destructive`
-   (`docs/database.md`).
-9. It rewrites the numbers the server stored: wired chest logs, reward track prizes, wired
-   contracts, and the number a wired condition or selector compares `@class_id` with. A number a
-   wired setup copied out of `@class_id` into a variable of its own is not known to be a furni's,
-   and is left as it is: set it again.
-10. Players' clients read the new numbers from the furnidata as they load; nothing is cached
-    across a reload. A tool of the hotel's that kept furnidata ids (a CMS page, a script) reads
-    them again.
 
 ## Plugin files served from src (2026-11-29)
 

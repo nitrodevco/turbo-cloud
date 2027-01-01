@@ -68,7 +68,7 @@ internal sealed class FurnitureField
 
     /// <summary>
     /// Neither furnidata nor Habbo's asset files have it: a column of the server's own (the logic,
-    /// who may use it, the classname it is known by). Only staff set it; an import
+    /// who may use it, the classname and sprite id it is known by). Only staff set it; an import
     /// never compares or writes it, even where Habbo's item has a key of that name.
     /// </summary>
     public bool ServerOnly { get; }

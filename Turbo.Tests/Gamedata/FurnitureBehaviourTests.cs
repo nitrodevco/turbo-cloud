@@ -122,6 +122,7 @@ public sealed class FurnitureBehaviourTests
         var pack = await FurnitureBehaviourExamplePack.SetAsync(Ct);
         var pinata = FurnitureRecords.Blank(
             ProductType.Floor,
+            1,
             "hblooza_pinata1",
             FurnitureBehaviours.CRACKABLE
         );
@@ -156,7 +157,7 @@ public sealed class FurnitureBehaviourTests
         string? extraData
     )
     {
-        var definition = FurnitureRecords.Blank(ProductType.Floor, "machine", logic);
+        var definition = FurnitureRecords.Blank(ProductType.Floor, 1, "machine", logic);
 
         definition.ExtraData = extraData;
 
@@ -218,6 +219,7 @@ public sealed class FurnitureBehaviourTests
         var pack = await FurnitureBehaviourExamplePack.SetAsync(Ct);
         var table = FurnitureRecords.Blank(
             ProductType.Floor,
+            1,
             "spa_c20_bath",
             FurnitureBehaviours.CRAFTING
         );
@@ -234,7 +236,7 @@ public sealed class FurnitureBehaviourTests
         table.ExtraData.Should().Be("""{"crafting":{"recipes":[]}}""");
 
         // And a furni on another logic is left alone: staff chose it.
-        var gate = FurnitureRecords.Blank(ProductType.Floor, "spa_c20_bath", "gate");
+        var gate = FurnitureRecords.Blank(ProductType.Floor, 1, "spa_c20_bath", "gate");
 
         FurnitureBehaviourApplier.Apply(gate, pack).Should().BeFalse();
         gate.ExtraData.Should().BeNull();

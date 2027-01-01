@@ -162,6 +162,7 @@ public sealed class RecordedRoom
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = row[at + 1].GetInt32(),
+                SpriteId = row[at + 1].GetInt32(),
                 Name = type[0].GetString()!,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

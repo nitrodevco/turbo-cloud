@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Quests.Enums;
@@ -300,9 +301,9 @@ internal sealed class RewardTrackContentSection(
             prize.RewardTypeId,
             NumberStyles.None,
             CultureInfo.InvariantCulture,
-            out var typeId
+            out var spriteId
         )
-            ? definitions.TryGetDefinition(kind, typeId)?.Name ?? string.Empty
+            ? definitions.TryGetDefinitionBySprite(kind, spriteId)?.Name ?? string.Empty
             : string.Empty;
 
     /// <summary>
@@ -359,22 +360,29 @@ internal sealed class RewardTrackContentSection(
             RequiredPoints = prize.RequiredPoints!.Value,
             ProductType = prize.Type!.Value,
             RewardTypeId = kind is { } drawn
-                ? FurniOf(prize, prize.Reward!, drawn).ToString(CultureInfo.InvariantCulture)
+                ? FurniOf(prize, prize.Reward!, drawn)
+                    .SpriteId.ToString(CultureInfo.InvariantCulture)
                 : prize.Reward!,
             ExtraParams = prize.ExtraParams!,
             Amount = prize.Amount!.Value,
             Premium = prize.Premium!.Value,
             // What is given may be of either kind: the client only draws the other.
-            FurnitureDefinitionId = prize.Gives is { } gives ? FurniOf(prize, gives, null) : null,
+            FurnitureDefinitionId = prize.Gives is { } gives
+                ? FurniOf(prize, gives, null).Id
+                : null,
             Name = prize.Name!,
         };
     }
 
-    /// <summary>The id of the hotel's furni called <paramref name="className"/>, of <paramref name="kind"/> when one is asked.</summary>
-    private int FurniOf(RewardTrackContentPrize prize, string className, ProductType? kind) =>
+    /// <summary>The hotel's furni called <paramref name="className"/>, of <paramref name="kind"/> when one is asked.</summary>
+    private FurnitureDefinitionSnapshot FurniOf(
+        RewardTrackContentPrize prize,
+        string className,
+        ProductType? kind
+    ) =>
         definitions.TryGetDefinitionByName(className) is { } definition
         && (kind is null || definition.ProductType == kind)
-            ? definition.Id
+            ? definition
             : throw new ArgumentException(
                 className.Length == 0 ? $"Prize {prize.Id} names no furni."
                 : kind is null ? $"Prize {prize.Id}: the hotel has no furni called {className}."

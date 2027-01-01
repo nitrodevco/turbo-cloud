@@ -86,7 +86,7 @@ internal static class FurnitureDrafts
         FurnitureBehaviourSet behaviours
     ) =>
         LogicOf(
-            FurnitureRecords.Blank(type, className, DefaultFurnitureLogic.For(type)),
+            FurnitureRecords.Blank(type, 0, className, DefaultFurnitureLogic.For(type)),
             info.Logic,
             logics,
             behaviours

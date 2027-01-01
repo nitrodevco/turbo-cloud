@@ -88,7 +88,7 @@ public sealed class GiftPacketTests
                     ExtraParam = "x",
                     ReceiverName = "friend",
                     Message = "hi",
-                    BoxStuffTypeId = 3372,
+                    SpriteId = 3372,
                     BoxType = 3,
                     RibbonType = 5,
                     ShowPurchaserName = true,
@@ -128,15 +128,15 @@ public sealed class GiftPacketTests
     }
 
     [Fact]
-    public void TheWrapping_OffersTheConfiguredPresentsByDefinitionId_LeavingOutUnknownOnes()
+    public void TheWrapping_OffersTheConfiguredPresentsBySprite_LeavingOutUnknownOnes()
     {
         var fakes = new Fakes();
 
         fakes.Handlers["TryGetDefinitionByName"] = call =>
             (string)call.Args[0]! switch
             {
-                "present_wrap*1" => Definition(1791),
-                "present_gen" => Definition(167),
+                "present_wrap*1" => Definition(1791, 3372),
+                "present_gen" => Definition(167, 187),
                 _ => null,
             };
 
@@ -163,8 +163,8 @@ public sealed class GiftPacketTests
         var wrapping = provider.GetWrapping();
 
         wrapping.Price.Should().Be(4);
-        wrapping.StuffTypes.Should().Equal(1791);
-        wrapping.DefaultStuffTypes.Should().Equal(167);
+        wrapping.StuffTypes.Should().Equal(3372);
+        wrapping.DefaultStuffTypes.Should().Equal(187);
         wrapping.BoxTypes.Should().Equal(0, 1, 2, 3, 4, 5, 6, 8);
         wrapping.RibbonTypes.Should().HaveCount(11);
     }
@@ -218,11 +218,13 @@ public sealed class GiftPacketTests
     }
 
     private static Turbo.Primitives.Furniture.Snapshots.FurnitureDefinitionSnapshot Definition(
-        int id
+        int id,
+        int spriteId
     ) =>
         new FurnitureDefinitionEntity
         {
             Id = id,
+            SpriteId = spriteId,
             Name = "present",
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

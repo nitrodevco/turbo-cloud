@@ -407,6 +407,7 @@ public sealed class PetSaddleTests
         new()
         {
             Id = id,
+            SpriteId = id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.PetSaddle,

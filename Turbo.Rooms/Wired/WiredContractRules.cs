@@ -104,7 +104,7 @@ internal static class WiredContractRules
         IFurnitureDefinitionProvider definitions
     ) =>
         type is not null
-        && definitions.TryGetDefinition(
+        && definitions.TryGetDefinitionBySprite(
             type.IsWallItem ? ProductType.Wall : ProductType.Floor,
             type.TypeId
         )

@@ -83,6 +83,7 @@ public sealed class ProductFurniInRoomTests
         new()
         {
             Id = 4001,
+            SpriteId = 4001,
             Name = "product_furni",
             ProductType = type,
             FurniCategory = category,

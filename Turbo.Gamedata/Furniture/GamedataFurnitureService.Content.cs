@@ -100,6 +100,7 @@ internal sealed partial class GamedataFurnitureService
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
+        var numbers = await FurnitureNumbers.LoadAsync(dbCtx, ct).ConfigureAwait(false);
         var names = items
             .Select(x => FurnitureContentItems.ClassNameOf(x.Item))
             .Distinct(StringComparer.Ordinal)
@@ -170,6 +171,7 @@ internal sealed partial class GamedataFurnitureService
                     continue;
                 }
 
+                wanted.SpriteId = numbers.TakeNext(wanted.ProductType);
                 FurnitureBehaviourApplier.Apply(wanted, packs);
                 made.Add((i, wanted));
                 // A dry run has no id for a definition it would make.
@@ -334,7 +336,8 @@ internal sealed partial class GamedataFurnitureService
     /// <summary>
     /// Gives <paramref name="definition"/> every field of <paramref name="wanted"/> that
     /// differs, and the extra data <paramref name="extraData"/> says beside its behaviour's
-    /// section; a logic it comes to run brings what an installed pack says that furni does.
+    /// section; a logic it comes to run brings what an installed pack says that furni does. Its
+    /// sprite id stays: the hotel gave it, and no item says one.
     /// The change for the history, of the fields that differed; null when none did.
     /// </summary>
     private static GamedataChangeEntity? Change(
@@ -350,7 +353,11 @@ internal sealed partial class GamedataFurnitureService
         var logic = definition.Logic;
         var before = FurnitureRecords.Fields(definition, keys);
 
-        foreach (var key in keys.Where(key => key != FurnitureContentItems.EXTRA_DATA_KEY))
+        foreach (
+            var key in keys.Where(key =>
+                key is not (FurnitureContentItems.EXTRA_DATA_KEY or FurnitureRecords.SPRITE_ID_KEY)
+            )
+        )
             FurnitureFields.ByKey[key].Write(definition, FurnitureFields.ByKey[key].Read(wanted));
 
         // After the logic: the section that stays is the one the logic it now runs reads.

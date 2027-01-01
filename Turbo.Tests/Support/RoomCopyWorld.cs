@@ -59,6 +59,13 @@ internal sealed class RoomCopyWorld : IDisposable
         Models = new RoomModelProvider(World.Db, NullLogger<IRoomModelProvider>.Instance);
 
         World.Fakes.Handlers["TryGetDefinitionByName"] = call => ByName((string)call.Args[0]!);
+        // A FurnitureWorld definition's sprite id is its id.
+        World.Fakes.Handlers["TryGetDefinitionBySprite"] = call =>
+            World.Fakes.Create<IFurnitureDefinitionProvider>().TryGetDefinition((int)call.Args[1]!)
+                is { } definition
+            && definition.ProductType == (ProductType)call.Args[0]!
+                ? definition
+                : null;
         World.Fakes.Handlers["CanCreateRoomAsync"] = _ => Task.FromResult((CanCreate, 25));
         World.Fakes.Handlers["CreateRoomAsync"] = call =>
             Task.FromResult<RoomId?>(InsertRoom(call.Args));

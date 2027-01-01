@@ -251,6 +251,7 @@ public sealed class WiredRoom
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = definitionId ?? 1000 + id,
+                SpriteId = definitionId ?? 1000 + id,
                 Name = className ?? logicName,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,
@@ -301,6 +302,7 @@ public sealed class WiredRoom
             Definition = new FurnitureDefinitionSnapshot
             {
                 Id = definitionId ?? 2000 + id,
+                SpriteId = definitionId ?? 2000 + id,
                 Name = "wall_lamp",
                 ProductType = ProductType.Wall,
                 FurniCategory = FurnitureCategory.Default,

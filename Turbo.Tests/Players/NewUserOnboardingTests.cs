@@ -808,6 +808,7 @@ public sealed class NewUserOnboardingTests : IDisposable
         new()
         {
             Id = id,
+            SpriteId = id,
             Name = name,
             ProductType = wall ? ProductType.Wall : ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,

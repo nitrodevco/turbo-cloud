@@ -109,7 +109,7 @@ failed message to the player (a closed session) never fails a grant that is alre
 
 **Selling an effect:** a catalog product of type effect (`e`) with the **effect id as its extra
 parameter** and the number of copies as its quantity. The editor checks the id; the client reads
-the id where a furni's type id goes (it draws `fx_icon_<id>`). A purchase that cannot be given is refused
+the id where a sprite id goes (it draws `fx_icon_<id>`). A purchase that cannot be given is refused
 **before** the buyer is charged: `AlreadyPermanent` is the client's own "you already own this
 effect" (error 5), a cap is its full-inventory text.
 

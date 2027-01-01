@@ -133,7 +133,7 @@ public sealed class FurnitureTradeCustodyTests : IDisposable
         _world.AddFurni(101, Initiator, Chair, null);
         _world.AddFurni(102, Partner, 2, null);
         var second = Snapshot(Partner, 102, null);
-        second = second with { Definition = second.Definition with { Id = 2 } };
+        second = second with { Definition = second.Definition with { Id = 2, SpriteId = 2 } };
         await using (var db = await _world.Db.CreateDbContextAsync(Ct))
             await db
                 .FurnitureDefinitions.Where(x => x.Id == 2)
@@ -201,6 +201,7 @@ public sealed class FurnitureTradeCustodyTests : IDisposable
         var definition = new Turbo.Primitives.Furniture.Snapshots.FurnitureDefinitionSnapshot
         {
             Id = Chair,
+            SpriteId = Chair,
             Name = "chair",
             ProductType = Turbo.Primitives.Furniture.Enums.ProductType.Floor,
             FurniCategory = Turbo.Primitives.Furniture.Enums.FurnitureCategory.Default,
@@ -223,6 +224,7 @@ public sealed class FurnitureTradeCustodyTests : IDisposable
         return new()
         {
             ItemId = id,
+            SpriteId = Chair,
             OwnerId = owner,
             OwnerName = "player",
             Definition = definition,

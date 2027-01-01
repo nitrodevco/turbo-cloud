@@ -62,7 +62,10 @@ internal static class FurnitureContentItems
 
         foreach (var field in FurnitureFields.All)
         {
-            if (!field.AppliesTo(isWall) || field.Key == FurnitureRecords.CLASS_NAME_KEY)
+            if (
+                !field.AppliesTo(isWall)
+                || field.Key is FurnitureRecords.CLASS_NAME_KEY or FurnitureRecords.SPRITE_ID_KEY
+            )
                 continue;
 
             if (field.Key == EXTRA_DATA_KEY)
@@ -98,6 +101,11 @@ internal static class FurnitureContentItems
             ? ProductType.Floor
             : TypeOf(kind.GetValueKind() == JsonValueKind.String ? kind.GetValue<string>() : null)
                 ?? throw new ArgumentException($"Its {TYPE_KEY} is {FLOOR} or {WALL}.");
+
+        if (fields.ContainsKey(FurnitureRecords.SPRITE_ID_KEY))
+            throw new ArgumentException(
+                $"It names an {FurnitureRecords.SPRITE_ID_KEY}: the hotel gives a pack's furni their numbers."
+            );
 
         if (extraData is not (null or JsonObject))
             throw new ArgumentException($"Its {EXTRA_DATA_KEY} is an object of named sections.");
@@ -157,7 +165,7 @@ internal static class FurnitureContentItems
 
     /// <summary>A definition of the kind before any field is given: what an item's left out fields are.</summary>
     private static FurnitureDefinitionEntity Plain(ProductType type, string className) =>
-        FurnitureRecords.Blank(type, className, DefaultFurnitureLogic.For(type));
+        FurnitureRecords.Blank(type, 0, className, DefaultFurnitureLogic.For(type));
 
     /// <summary>The definition's extra data without its behaviour's section, its sections in order.</summary>
     private static JsonObject OwnSections(FurnitureDefinitionEntity definition)

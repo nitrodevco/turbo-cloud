@@ -197,6 +197,7 @@ public class MorningstarImportFurnitureTests
             new FurnitureDefinitionEntity
             {
                 Id = THRONE,
+                SpriteId = 230,
                 Name = "throne",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,
@@ -293,6 +294,7 @@ public class MorningstarImportFurnitureTests
         target.Insert(
             new FurnitureDefinitionEntity
             {
+                SpriteId = 232,
                 Name = "bw_boat",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,
@@ -587,6 +589,7 @@ public class MorningstarImportFurnitureTests
         target.Insert(
             new FurnitureDefinitionEntity
             {
+                SpriteId = 231,
                 Name = "bb_counter",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

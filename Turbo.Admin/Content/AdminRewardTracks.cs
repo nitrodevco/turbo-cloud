@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Commands;
 using Turbo.Database.Context;
+using Turbo.Database.Entities.Room;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
@@ -101,8 +103,8 @@ public sealed class AdminRewardTracks(
         ];
 
     /// <summary>
-    /// The furni each furni prize gives here (the definition it names to give, else the one it
-    /// draws), so the panel can show what the prize is.
+    /// The furni each furni prize gives here (its definition, else the hotel's furni of its
+    /// sprite), so the panel can show what the prize is.
     /// </summary>
     public RewardTrackPrizeFurni[] PrizeFurni(RewardTrackDefinition track) =>
         [
@@ -242,28 +244,225 @@ public sealed class AdminRewardTracks(
         await ChangedAsync(staff, pluginKey: null, "reload", [], ct).ConfigureAwait(false);
     }
 
-    private static ProductType? FurniKind(RewardTrackPrizeDefinition prize) =>
+    /// <summary>What taking the capture in would do; nothing is changed.</summary>
+    public RewardTrackImportPlan Plan(RewardTrackImportRequest request) =>
+        new([.. Merge(request).Select(x => x.Change)], Saved: false);
+
+    /// <summary>Takes the capture in: every added or changed track is saved, in one transaction.</summary>
+    public async Task<RewardTrackImportPlan> ImportAsync(
+        PlayerId staff,
+        RewardTrackImportRequest request,
+        CancellationToken ct
+    )
+    {
+        var merged = Merge(request);
+        var changed = merged
+            .Where(x => x.Change.Action != RewardTrackImportChange.UNCHANGED)
+            .ToList();
+
+        if (changed.Count > 0)
+        {
+            await store.SaveAsync([.. changed.Select(x => x.Track)], ct).ConfigureAwait(false);
+            await ChangedAsync(
+                    staff,
+                    pluginKey: null,
+                    "import",
+                    [.. changed.Select(x => x.Track.Id)],
+                    ct
+                )
+                .ConfigureAwait(false);
+        }
+
+        return new([.. merged.Select(x => x.Change)], Saved: changed.Count > 0);
+    }
+
+    private List<(RewardTrackDefinition Track, RewardTrackImportChange Change)> Merge(
+        RewardTrackImportRequest request
+    )
+    {
+        var captured = request.Capture?.Tracks
+            ?? throw new ArgumentException("The capture has no RewardTracks tracks.");
+        var only = request.Only is { Length: > 0 } ids ? ids.ToHashSet() : null;
+        var result = new List<(RewardTrackDefinition, RewardTrackImportChange)>();
+
+        foreach (var capture in captured)
+        {
+            var track = Read(capture);
+
+            if (only is not null && !only.Contains(track.Id))
+                continue;
+
+            var before = Get(track.Id);
+
+            if (before is not null)
+            {
+                // The hotel's own choices stay: when players get it, and what a kept prize gives.
+                track.Enabled = before.Enabled;
+                track.StartsAt = before.StartsAt;
+                track.EndsAt = before.EndsAt;
+
+                foreach (var prize in track.Prizes)
+                    if (before.Prizes.FirstOrDefault(x => x.Id == prize.Id) is { } kept)
+                    {
+                        prize.FurnitureDefinitionId = kept.FurnitureDefinitionId;
+                        prize.Name = kept.Name;
+                    }
+            }
+
+            result.Add((track, Change(before, track)));
+        }
+
+        if (RewardTrackRules.Problem([.. result.Select(x => x.Item1)]) is { } problem)
+            throw new ArgumentException($"The capture is not usable: {problem}");
+
+        return result;
+    }
+
+    private RewardTrackImportChange Change(
+        RewardTrackDefinition? before,
+        RewardTrackDefinition after
+    )
+    {
+        var (tasksAdded, tasksChanged, tasksRemoved) = Diff(before?.Tasks ?? [], after.Tasks, x =>
+            x.Id
+        );
+        var (prizesAdded, prizesChanged, prizesRemoved) = Diff(
+            before?.Prizes ?? [],
+            after.Prizes,
+            x => x.Id
+        );
+        var premiumChanged = before is not null && Json(before.Premium) != Json(after.Premium);
+        var themeChanged = before is not null && before.Theme != after.Theme;
+        // Order is what the client shows; a reordered list is a change too.
+        var reordered =
+            before is not null
+            && (
+                !before.Tasks.Select(x => x.Id).SequenceEqual(after.Tasks.Select(x => x.Id))
+                || !before.Prizes.Select(x => x.Id).SequenceEqual(after.Prizes.Select(x => x.Id))
+            );
+        var action =
+            before is null ? RewardTrackImportChange.ADDED
+            : premiumChanged
+            || themeChanged
+            || reordered
+            || tasksAdded.Length + tasksChanged.Length + tasksRemoved.Length > 0
+            || prizesAdded.Length + prizesChanged.Length + prizesRemoved.Length > 0
+                ? RewardTrackImportChange.CHANGED
+            : RewardTrackImportChange.UNCHANGED;
+
+        return new(
+            after.Id,
+            action,
+            premiumChanged,
+            themeChanged,
+            tasksAdded,
+            tasksChanged,
+            tasksRemoved,
+            prizesAdded,
+            prizesChanged,
+            prizesRemoved,
+            Warnings(after)
+        );
+    }
+
+    private static (string[] Added, string[] Changed, string[] Removed) Diff<T>(
+        IReadOnlyList<T> before,
+        IReadOnlyList<T> after,
+        Func<T, string> id
+    )
+    {
+        var old = before.ToDictionary(id);
+        var next = after.ToDictionary(id);
+
+        return (
+            [.. after.Select(id).Where(x => !old.ContainsKey(x))],
+            [
+                .. after
+                    .Where(x => old.TryGetValue(id(x), out var was) && Json(was) != Json(x))
+                    .Select(id),
+            ],
+            [.. before.Select(id).Where(x => !next.ContainsKey(x))]
+        );
+    }
+
+    private static string Json<T>(T value) => JsonSerializer.Serialize(value);
+
+    private static RewardTrackDefinition Read(RewardTrackCaptureTrack capture)
+    {
+        if (string.IsNullOrWhiteSpace(capture.Id))
+            throw new ArgumentException("A captured track has no id.");
+
+        return new()
+        {
+            Id = capture.Id,
+            Theme = capture.Theme ?? "",
+            Premium = capture.HasPremiumConfig
+                ? new()
+                {
+                    TaskPointsBoost = capture.TaskPointsBoost,
+                    InstantPoints = capture.InstantPoints,
+                    CostCredits = capture.CostCredits,
+                    CostDiamonds = capture.CostDiamonds,
+                }
+                : null,
+            Tasks =
+            [
+                .. (capture.Tasks ?? []).Select(task => new RewardTrackTaskDefinition
+                {
+                    Id = task.Id ?? "",
+                    ActionType = task.ActionType ?? "",
+                    Parameter = task.Parameter ?? "",
+                    Premium = task.Premium,
+                    Levels =
+                    [
+                        .. (task.Levels ?? []).Select(level => new RewardTrackTaskLevelDefinition
+                        {
+                            RequiredCount = level.RequiredCount,
+                            Points = level.PointsReward,
+                            Premium = level.Premium,
+                        }),
+                    ],
+                }),
+            ],
+            Prizes =
+            [
+                .. (capture.Prizes ?? []).Select(prize => new RewardTrackPrizeDefinition
+                {
+                    Id = prize.Id ?? "",
+                    RequiredPoints = prize.RequiredPoints,
+                    ProductType = (ProductDisplayType)prize.ProductItemTypeId,
+                    RewardTypeId = prize.RewardTypeId ?? "",
+                    ExtraParams = prize.ExtraParams ?? "",
+                    Amount = prize.RewardAmount,
+                    Premium = prize.Premium,
+                }),
+            ],
+        };
+    }
+
+    /// <summary>Why the server cannot give a prize, as <c>PlayerRewardTrackGrain</c> gives them, or null.</summary>
+    private FurnitureDefinitionSnapshot? FurniOf(RewardTrackPrizeDefinition prize) =>
         prize.ProductType switch
         {
-            ProductDisplayType.FloorItem => ProductType.Floor,
-            ProductDisplayType.WallItem => ProductType.Wall,
+            ProductDisplayType.FloorItem
+            or ProductDisplayType.WallItem when prize.FurnitureDefinitionId is { } id =>
+                definitions.TryGetDefinition(id),
+            ProductDisplayType.FloorItem
+            or ProductDisplayType.WallItem
+                when int.TryParse(
+                    prize.RewardTypeId,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out var sprite
+                ) => definitions.TryGetDefinitionBySprite(
+                prize.ProductType == ProductDisplayType.WallItem
+                    ? ProductType.Wall
+                    : ProductType.Floor,
+                sprite
+            ),
             _ => null,
         };
 
-    /// <summary>The furni a furni prize gives, as <c>PlayerRewardTrackGrain</c> gives it, or null.</summary>
-    private FurnitureDefinitionSnapshot? FurniOf(RewardTrackPrizeDefinition prize) =>
-        FurniKind(prize) is not { } kind ? null
-        : prize.FurnitureDefinitionId is { } id ? definitions.TryGetDefinition(id)
-        : int.TryParse(
-            prize.RewardTypeId,
-            NumberStyles.None,
-            CultureInfo.InvariantCulture,
-            out var typeId
-        )
-            ? definitions.TryGetDefinition(kind, typeId)
-        : null;
-
-    /// <summary>Why the server cannot give a prize, as <c>PlayerRewardTrackGrain</c> gives them, or null.</summary>
     private string? GiveProblem(RewardTrackPrizeDefinition prize)
     {
         var number = int.TryParse(
@@ -280,9 +479,19 @@ public sealed class AdminRewardTracks(
             ProductDisplayType.ActivityPoints or ProductDisplayType.Habbicon => null,
             ProductDisplayType.Badge when prize.RewardTypeId.Length == 0 => "no badge code",
             ProductDisplayType.Badge => null,
-            ProductDisplayType.FloorItem or ProductDisplayType.WallItem => FurniOf(prize) is null
-                ? "it names no furni this hotel has"
-                : null,
+            ProductDisplayType.FloorItem
+            or ProductDisplayType.WallItem when prize.FurnitureDefinitionId is not null => null,
+            ProductDisplayType.FloorItem
+            or ProductDisplayType.WallItem
+                when !number
+                    || definitions.TryGetDefinitionBySprite(
+                        prize.ProductType == ProductDisplayType.WallItem
+                            ? ProductType.Wall
+                            : ProductType.Floor,
+                        id
+                    )
+                        is null => $"no furni of sprite {prize.RewardTypeId} here",
+            ProductDisplayType.FloorItem or ProductDisplayType.WallItem => null,
             ProductDisplayType.Pet when prize.ExtraParams.Length == 0 => "a pet with no figure",
             ProductDisplayType.Pet => null,
             ProductDisplayType.Bot

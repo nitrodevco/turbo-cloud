@@ -106,7 +106,7 @@ internal sealed class FurnitureBehaviourHotel : IDisposable
         FurnitureUsageType usage = FurnitureUsageType.Controller
     )
     {
-        var definition = FurnitureRecords.Blank(ProductType.Floor, className, logic);
+        var definition = FurnitureRecords.Blank(ProductType.Floor, id, className, logic);
 
         definition.Id = id;
         definition.ExtraData = extraData;

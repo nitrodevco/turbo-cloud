@@ -466,6 +466,7 @@ public sealed class PetCareOperationPersistenceTests : IDisposable
             new FurnitureDefinitionEntity
             {
                 Id = 2840,
+                SpriteId = 2840,
                 Name = "horse_saddle2",
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.PetSaddle,
@@ -510,6 +511,7 @@ public sealed class PetCareOperationPersistenceTests : IDisposable
             OwnerId = OWNER_ID,
             OwnerName = "owner",
             DefinitionId = 2840,
+            SpriteId = 2840,
             X = 2,
             Y = 2,
             Z = 0,

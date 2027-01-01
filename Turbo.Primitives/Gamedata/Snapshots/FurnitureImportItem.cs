@@ -15,7 +15,9 @@ public sealed record FurnitureImportItem
     [Id(1)]
     public required string ClassName { get; init; }
 
-    // 2 was Habbo's sprite id, which the hotel knows no furni by.
+    /// <summary>Habbo's sprite id for it.</summary>
+    [Id(2)]
+    public required int SpriteId { get; init; }
 
     /// <summary>The definition it updates, or clashes with; null for an item being added.</summary>
     [Id(3)]

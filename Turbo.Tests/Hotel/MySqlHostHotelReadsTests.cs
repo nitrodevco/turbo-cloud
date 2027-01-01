@@ -346,6 +346,7 @@ public sealed class MySqlHostHotelReadsTests(MySqlHostHotelReadsTests.Database d
             new()
             {
                 Id = id,
+                SpriteId = id,
                 Name = name,
                 ProductType = ProductType.Floor,
                 FurniCategory = FurnitureCategory.Default,

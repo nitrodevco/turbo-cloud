@@ -450,6 +450,7 @@ public sealed class WiredChestTests : IDisposable
                 .Select(x => new FurnitureItemSnapshot
                 {
                     ItemId = x.Id,
+                    SpriteId = _definitions[x.FurnitureDefinitionEntityId].SpriteId,
                     OwnerId = x.PlayerEntityId,
                     OwnerName = "alice",
                     Definition = _definitions[x.FurnitureDefinitionEntityId],
@@ -506,6 +507,7 @@ public sealed class WiredChestTests : IDisposable
         new()
         {
             Id = id,
+            SpriteId = 1000 + id,
             Name = name,
             ProductType = ProductType.Floor,
             FurniCategory = FurnitureCategory.Default,
@@ -532,6 +534,7 @@ public sealed class WiredChestTests : IDisposable
         new()
         {
             Id = definition.Id,
+            SpriteId = definition.SpriteId,
             Name = definition.Name,
             ProductType = definition.ProductType,
             FurniCategory = definition.FurniCategory,

@@ -1306,7 +1306,7 @@ public abstract partial class FurnitureWiredLogic(
             StuffIds2 = GetValidStuffIds(_wiredData.StuffIds2, out var validStuffIds2)
                 ? WiredFurniIds.ToClient(FurniModule, validStuffIds2)
                 : [],
-            StuffTypeId = _ctx.Definition.Id,
+            StuffTypeId = _ctx.Definition.SpriteId,
             Id = _ctx.ObjectId,
             StringParam = GetEditorStringParam(),
             IntParams = _wiredData.IntParams,

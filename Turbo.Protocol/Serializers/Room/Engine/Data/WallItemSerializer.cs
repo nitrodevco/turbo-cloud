@@ -10,7 +10,7 @@ internal class WallItemSerializer
     {
         packet
             .WriteString(item.ObjectId.ToString())
-            .WriteInteger(item.DefinitionId)
+            .WriteInteger(item.SpriteId)
             .WriteString(item.WallPosition)
             .WriteString(item.StuffData is LegacyStuffSnapshot legacy ? legacy.Data : string.Empty)
             .WriteInteger(-1) // expiration
