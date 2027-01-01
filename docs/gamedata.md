@@ -312,7 +312,7 @@ to `TextCacheSize` keys. A text that is only another's key (`${widget.memenu.dan
 up to `TextKeyDepth` steps.
 - A wired variable's names are read by family (`fx_`, `handitem`, the editor's dance and sign
   keys), once per room, and only the keys the hotel has come back.
-- An import, edit or rollback forgets what was kept, and so does `:reload texts`. Another silo sees
+- An import, edit or rollback forgets what was kept, and so does `:refresh texts`. Another silo sees
   the change within `TextCacheSeconds`.
 
 ## Figure data

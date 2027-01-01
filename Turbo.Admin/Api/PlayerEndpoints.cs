@@ -79,6 +79,7 @@ internal sealed class PlayerEndpoints(
                 resolved.Has(PermissionNodes.Command.UNBAN),
                 resolved.Has(PermissionNodes.Command.SILENCE),
                 resolved.Has(PermissionNodes.Command.TRADELOCK),
+                resolved.Has(PermissionNodes.Command.SAFETYLOCK),
                 resolved.Has(PermissionNodes.Command.DISCONNECT),
                 resolved.Has(PermissionNodes.Command.WARN),
                 resolved.Has(PermissionNodes.Command.ALERT),
@@ -89,7 +90,8 @@ internal sealed class PlayerEndpoints(
                 resolved.Has(PermissionNodes.Command.GIFT),
                 resolved.Has(PermissionNodes.Admin.PLAYERS_CREATE),
                 resolved.Has(PermissionNodes.Admin.TICKETS_ISSUE),
-                resolved.Has(PermissionNodes.Admin.ACCOUNTS_MANAGE)
+                resolved.Has(PermissionNodes.Admin.ACCOUNTS_MANAGE),
+                resolved.Has(PermissionNodes.Admin.PLAYERS_SYSTEM)
             )
         );
     }

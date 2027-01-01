@@ -14,24 +14,9 @@ namespace Turbo.Primitives.Gamedata;
 /// </summary>
 public interface IGamedataHistoryService
 {
-    public Task<ImmutableArray<GamedataChangeSetSnapshot>> ListAsync(
-        int page,
-        CancellationToken ct
-    );
-
     /// <summary>
-    /// A page of the sets that changed a record of one of the types given, newest first; every set
-    /// when none is given.
-    /// </summary>
-    public Task<ImmutableArray<GamedataChangeSetSnapshot>> ListAsync(
-        int page,
-        IReadOnlyCollection<GamedataRecordType> recordTypes,
-        CancellationToken ct
-    );
-
-    /// <summary>
-    /// The same page as <see cref="ListAsync(int, IReadOnlyCollection{GamedataRecordType}, CancellationToken)"/>,
-    /// with how many sets those types take in on every page, for a list that shows its pages.
+    /// A page of the sets that changed a record of one of the types given, newest first, with how
+    /// many those types take in on every page; every set when none is given.
     /// </summary>
     public Task<GamedataHistoryPage> PageAsync(
         int page,

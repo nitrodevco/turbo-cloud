@@ -46,9 +46,6 @@ internal sealed class AuthEndpoints(IGrainFactory grainFactory)
                 identity.Name,
                 identity.ExpiresAtUtc,
                 await identity
-                    .HoldsAsync(grainFactory, PermissionNodes.Permissions.MANAGE, ct)
-                    .ConfigureAwait(false),
-                await identity
                     .HoldsAsync(grainFactory, PermissionNodes.Admin.PASSKEYS_RESET, ct)
                     .ConfigureAwait(false),
                 await identity

@@ -338,7 +338,7 @@ public sealed class GamedataFigureTests : IDisposable
         await _figures.SaveAsync(FigureRecordKind.Color, color.ToJsonString(), STAFF, Ct);
         (await _figures.DeleteAsync(FigureRecordKind.SetType, "ha", STAFF, Ct)).Should().BeTrue();
 
-        foreach (var set in (await _history.ListAsync(0, Ct)).Take(2))
+        foreach (var set in (await _history.PageAsync(0, [], Ct)).Sets.Take(2))
             await _history.RollbackAsync(set.Id, STAFF, Ct);
 
         FigureRecords.Parse((await DataAsync(FigureRecordKind.Color, "3/11"))!)[FigureRecords.CLUB]!
@@ -413,7 +413,10 @@ public sealed class GamedataFigureTests : IDisposable
         );
 
         changed.Should().Be(4);
-        (await _history.ListAsync(0, Ct)).First().Summary.Should().Be("Reordered palette 1");
+        (await _history.PageAsync(0, [], Ct))
+            .Sets.First()
+            .Summary.Should()
+            .Be("Reordered palette 1");
         (await _figures.GetPalettesAsync(Ct))[0]
             .Colors.Select(x => x.Key)
             .Should()

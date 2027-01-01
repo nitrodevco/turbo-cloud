@@ -74,9 +74,6 @@ internal sealed class GamedataEndpoints(
         group.MapGet("/habbo/client", async (CancellationToken ct) =>
             Results.Ok(await client.GetStatusAsync(ct).ConfigureAwait(false))
         );
-        group.MapPost("/habbo/client/check", async (HttpContext http, CancellationToken ct) =>
-            Results.Ok(await client.CheckAsync(wait: false, ct).ConfigureAwait(false))
-        );
         group.MapGet("/habbo/client/build", async (CancellationToken ct) =>
             Results.Ok(await clientBuilds.GetAsync(ct).ConfigureAwait(false))
         );

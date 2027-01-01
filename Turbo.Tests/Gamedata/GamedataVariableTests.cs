@@ -235,7 +235,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         keys[GamedataFiles.FURNITURE_DATA].Should().Equal("furni.url");
         keys[GamedataFiles.PRODUCT_DATA].Should().Equal("productdata.url");
 
-        var change = (await hotel.History.ListAsync(0, Ct))[0];
+        var change = (await hotel.History.PageAsync(0, [], Ct)).Sets[0];
 
         change.ChangeCount.Should().Be(2);
 
@@ -683,7 +683,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
 
         (await VariablesAsync(hotel)).Variables.Should().BeEmpty();
 
-        var removal = (await hotel.History.ListAsync(0, Ct))[0];
+        var removal = (await hotel.History.PageAsync(0, [], Ct)).Sets[0];
 
         await hotel.History.RollbackAsync(removal.Id, STAFF, Ct);
 
@@ -821,7 +821,7 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         await hotel.Variables.SaveAsync("hotel.name", "\"Own name\"", STAFF, Ct);
         await hotel.Variables.LinkAsync("hotel.name", "Test:Hotel:Name", null, STAFF, Ct);
 
-        var link = (await hotel.History.ListAsync(0, Ct))[0];
+        var link = (await hotel.History.PageAsync(0, [], Ct)).Sets[0];
 
         await hotel.History.RollbackAsync(link.Id, STAFF, Ct);
 
@@ -842,13 +842,18 @@ public sealed class GamedataVariableTests : IAsyncDisposable
         await hotel.Variables.SaveAsync("socket.url", "\"wss://hotel.example/ws\"", STAFF, Ct);
         await hotel.Texts.SaveAsync("hello", "Hello", STAFF, Ct);
 
-        var all = await hotel.History.ListAsync(0, Ct);
-        var variables = await hotel.History.ListAsync(0, [GamedataRecordType.Variable], Ct);
-        var others = await hotel.History.ListAsync(
-            0,
-            [.. Enum.GetValues<GamedataRecordType>().Where(x => x != GamedataRecordType.Variable)],
-            Ct
-        );
+        var all = (await hotel.History.PageAsync(0, [], Ct)).Sets;
+        var variables = (await hotel.History.PageAsync(0, [GamedataRecordType.Variable], Ct)).Sets;
+        var others = (
+            await hotel.History.PageAsync(
+                0,
+                [
+                    .. Enum.GetValues<GamedataRecordType>()
+                        .Where(x => x != GamedataRecordType.Variable),
+                ],
+                Ct
+            )
+        ).Sets;
 
         all.Should().HaveCount(2);
         variables.Should().ContainSingle().Which.Id.Should().Be(all[1].Id);

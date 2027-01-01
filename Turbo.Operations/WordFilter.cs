@@ -14,7 +14,7 @@ using Turbo.Primitives.Moderation;
 namespace Turbo.Operations;
 
 /// <summary>
-/// The hotel's word filter, read from <c>filter_words</c> at start and on <c>:reload filter</c>.
+/// The hotel's word filter, read from <c>filter_words</c> at start and on <c>:refresh filter</c>.
 /// </summary>
 public sealed class WordFilter(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
