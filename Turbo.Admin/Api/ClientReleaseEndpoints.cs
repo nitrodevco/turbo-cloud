@@ -29,7 +29,7 @@ namespace Turbo.Admin.Api;
 /// The hotel's client from the panel (<c>docs/client-releases.md</c>): building it from its
 /// repository, the release that is live and where it is published, for staff who may see and change
 /// the server's settings; the repository itself, which takes a permission of its own to choose; and
-/// the imager that is built with it.
+/// the imager that is built with it, which is turned on and off as any setting is.
 /// Every change is in the command log as <c>client ...</c>.
 /// </summary>
 internal sealed class ClientReleaseEndpoints(
@@ -354,6 +354,8 @@ internal sealed class ClientReleaseEndpoints(
 
     private async Task<ClientOverviewResponse> ResponseAsync(HttpContext http, CancellationToken ct)
     {
+        // Before the job is read: turning the imager on may start one.
+        var drawing = await client.GetImagerAsync(ct).ConfigureAwait(false);
         var status = client.GetStatus();
         var release = await client.GetLiveReleaseAsync(ct).ConfigureAwait(false);
         var targets = await client.ListTargetsAsync(ct).ConfigureAwait(false);
@@ -373,11 +375,7 @@ internal sealed class ClientReleaseEndpoints(
                 : null,
             [.. targets.Select(ClientTargetResponse.From)],
             repository is not null ? ClientRepositoryResponse.From(repository) : null,
-            status.BuildImager,
-            ClientImagerResponse.From(
-                await client.GetImagerAsync(ct).ConfigureAwait(false),
-                config.CurrentValue.ImagerUrl.TrimEnd('/')
-            ),
+            ClientImagerResponse.From(drawing, config.CurrentValue.ImagerUrl.TrimEnd('/')),
             status.BuildProblem,
             await grainFactory
                 .HoldsAsync(http, PermissionNodes.Settings.MANAGE, ct)

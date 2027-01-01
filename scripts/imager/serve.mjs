@@ -6,7 +6,8 @@
 // The folder is the one the hotel keeps its imagers in, `imager` in Turbo:ClientUpdate:Directory; by
 // default where scripts/ploi has it. The two only meet there, so each runs and stops without the other:
 //
-//   wanted.json   the hotel's word: which build to run, and a request that is new each time
+//   wanted.json   the hotel's word: which build to run, or none for now (`run`), and a request that is
+//                 new each time
 //   state.json    this service's: that it is there, what it runs, what became of the last request, its log
 //   .env          yours: any setting of nitro-imager's .env.example, over what the hotel says
 //
@@ -199,6 +200,21 @@ const serve = async (wanted) => {
     await save();
 };
 
+/** Turned off: what runs finishes what it was asked for, and nothing takes its place. */
+const rest = async ({ request }) => {
+    const before = worker;
+
+    worker = null;
+    Object.assign(state, { request, failed: null, running: null });
+
+    if (before) {
+        log('The imager was turned off.');
+        retire(before);
+    }
+
+    await save();
+};
+
 /** What this service is made of. */
 const sources = async () => (await Promise.all([ 'serve.mjs', 'settings.mjs' ].map(file => readFile(join(here, file), 'utf8')))).join('');
 
@@ -242,8 +258,13 @@ const main = async () => {
 
     while (!stopping) {
         const wanted = await read(wantedFile);
+        const isNew = wanted !== null && wanted.request !== state.request;
 
-        if (wanted && (wanted.request !== state.request || (!worker && Date.now() >= notBefore))) await serve(wanted);
+        if (wanted?.run === false) {
+            if (isNew) await rest(wanted);
+        } else if (wanted && (isNew || (!worker && Date.now() >= notBefore))) {
+            await serve(wanted);
+        }
 
         await sleep(LOOK_MS);
     }

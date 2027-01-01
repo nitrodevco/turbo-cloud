@@ -96,7 +96,7 @@ public sealed class SetupClientTests : IAsyncLifetime
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ItsImager_IsBuiltWithItFromThenOn(bool hasClient)
+    public async Task ItsImager_RunsWithItFromThenOn(bool hasClient)
     {
         if (hasClient)
         {
@@ -106,7 +106,7 @@ public sealed class SetupClientTests : IAsyncLifetime
 
         await ApplyAsync(Source() with { Imager = true });
 
-        _settings.Should().Equal(("Turbo:ClientUpdate:BuildImager", "true"));
+        _settings.Should().Equal(("Turbo:ClientUpdate:RunImager", "true"));
     }
 
     [Fact]

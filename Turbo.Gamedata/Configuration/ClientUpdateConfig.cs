@@ -41,12 +41,12 @@ public sealed class ClientUpdateConfig
     public bool DeployOnPush { get; init; }
 
     /// <summary>
-    /// Whether each build of the client also makes its imager, which draws avatars, badges, pets and
-    /// furniture, and hands it to the service that runs it on this server
-    /// (<c>scripts/imager/serve.mjs</c>).
+    /// Whether the imager runs, which draws avatars, badges, pets and furniture. It is always that of
+    /// the live client's commit: built with each client, and when this is turned on. The service on
+    /// this server runs it (<c>scripts/imager/serve.mjs</c>).
     /// </summary>
     [LiveSetting]
-    public bool BuildImager { get; init; }
+    public bool RunImager { get; init; }
 
     /// <summary>How often the client's repository is asked for a push, in seconds; 0 never asks.</summary>
     [LiveSetting]

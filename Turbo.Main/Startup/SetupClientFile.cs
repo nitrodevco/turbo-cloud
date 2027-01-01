@@ -18,8 +18,8 @@ internal sealed record SetupClientFile
     public bool DeployOnPush { get; init; }
 
     /// <summary>
-    /// Whether its imager is built with it, for the service that runs it here. Given the first time
-    /// only: afterwards the panel turns it on and off.
+    /// Whether its imager is turned on, for the service that runs it here. Given the first time only:
+    /// afterwards the panel turns it on and off.
     /// </summary>
     public bool Imager { get; init; }
 }

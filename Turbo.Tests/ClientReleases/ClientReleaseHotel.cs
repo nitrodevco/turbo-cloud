@@ -323,12 +323,15 @@ internal sealed class ClientReleaseHotel : IDisposable
         var git = new ClientGit(_commands, time);
         var imager = new ClientImager(
             store,
+            Config,
             Options.Create(new WebApiConfig { Url = WEB_HOST }),
             time,
             NullLogger<ClientImager>.Instance
         );
 
         lifetime.Handlers["get_ApplicationStopping"] = _ => stopping;
+        // Whoever starts the service has a server that is up.
+        lifetime.Handlers["get_ApplicationStarted"] = _ => new CancellationToken(canceled: true);
 
         return new ClientReleaseService(
             Db,

@@ -9,7 +9,7 @@ public sealed record ClientImagerSnapshot
 {
     public required ClientImagerStatus Status { get; init; }
 
-    /// <summary>The commit it was last given to run; null before one was built.</summary>
+    /// <summary>The commit it was last given to run; null before one was built, and while it is off.</summary>
     public string? Wanted { get; init; }
 
     /// <summary>The commit that draws now; null when none does.</summary>

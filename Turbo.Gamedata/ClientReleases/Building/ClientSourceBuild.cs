@@ -57,6 +57,8 @@ internal sealed class ClientSourceBuild(
 
     private string ImagerFolder => Path.Combine(Folder, IMAGER_FOLDER);
 
+    private bool HasImager => File.Exists(Path.Combine(ImagerFolder, "package.json"));
+
     /// <summary>What this server lacks to build a client, in words; null when it can.</summary>
     public string? Problem =>
         new[] { (ClientGit.PROGRAM, "git"), ("node", "Node.js"), (COREPACK, "corepack") }
@@ -166,35 +168,12 @@ internal sealed class ClientSourceBuild(
     {
         var output = Path.Combine(ClientFolder, "dist");
 
-        if (withImager && !File.Exists(Path.Combine(ImagerFolder, "package.json")))
-        {
-            progress.Log($"{commit.Name} has no imager, so the one before stays.");
-            withImager = false;
-        }
+        Empty(output);
 
-        // So that a build which leaves nothing is not taken for the one before it.
-        foreach (var folder in new[] { output, Path.Combine(ImagerFolder, "dist") })
-            if (Directory.Exists(folder))
-                Directory.Delete(folder, recursive: true);
-
-        await WithinTimeAsync(
+        var kept = await WithinTimeAsync(
                 async token =>
                 {
-                    progress.Step("Installing the client's packages", 0);
-                    await YarnAsync(
-                            [
-                                "workspaces",
-                                "focus",
-                                CLIENT_PACKAGE,
-                                .. withImager ? [IMAGER_PACKAGE] : Array.Empty<string>(),
-                            ],
-                            commit,
-                            "The client's packages could not be installed",
-                            progress,
-                            token
-                        )
-                        .ConfigureAwait(false);
-
+                    await InstallAsync(commit, withImager, progress, token).ConfigureAwait(false);
                     progress.Step("Building the client", 0);
                     await YarnAsync(
                             ["workspace", CLIENT_PACKAGE, "build"],
@@ -205,32 +184,39 @@ internal sealed class ClientSourceBuild(
                         )
                         .ConfigureAwait(false);
 
-                    if (!withImager)
-                        return true;
-
-                    progress.Step("Building the imager", 0);
-                    await YarnAsync(
-                            ["workspace", IMAGER_PACKAGE, "build"],
-                            commit,
-                            "The imager did not build",
-                            progress,
-                            token
-                        )
-                        .ConfigureAwait(false);
-
-                    return true;
+                    return withImager
+                        ? await MakeImagerAsync(commit, progress, token).ConfigureAwait(false)
+                        : null;
                 },
                 ct
             )
             .ConfigureAwait(false);
 
-        if (!Directory.Exists(output))
-            throw new InvalidOperationException($"The build left nothing in {CLIENT_FOLDER}/dist.");
-
-        var kept = withImager ? KeepImager(commit, progress) : null;
-
-        return new Built(await store.PackAsync(output, ct).ConfigureAwait(false), kept);
+        return Directory.Exists(output)
+            ? new Built(await store.PackAsync(output, ct).ConfigureAwait(false), kept)
+            : throw new InvalidOperationException(
+                $"The build left nothing in {CLIENT_FOLDER}/dist."
+            );
     }
+
+    /// <summary>
+    /// Builds the imager of the commit fetched alone, for a client that is live already; null when the
+    /// commit has none the hotel can run, which the log says.
+    /// </summary>
+    public Task<ImagerBuild?> BuildImagerAsync(
+        GitCommit commit,
+        IHostJobProgress progress,
+        CancellationToken ct
+    ) =>
+        WithinTimeAsync(
+            async token =>
+            {
+                await InstallAsync(commit, withImager: true, progress, token).ConfigureAwait(false);
+
+                return await MakeImagerAsync(commit, progress, token).ConfigureAwait(false);
+            },
+            ct
+        );
 
     /// <summary>Deletes the client's code with everything installed for it, and the branch's commits.</summary>
     public async Task ClearAsync(CancellationToken ct)
@@ -249,6 +235,13 @@ internal sealed class ClientSourceBuild(
     }
 
     public void Dispose() => _history.Dispose();
+
+    /// <summary>So that a build which leaves nothing is not taken for the one before it.</summary>
+    private static void Empty(string output)
+    {
+        if (Directory.Exists(output))
+            Directory.Delete(output, recursive: true);
+    }
 
     private void Delete(string folder)
     {
@@ -274,17 +267,64 @@ internal sealed class ClientSourceBuild(
         }
     }
 
-    private ImagerBuild? KeepImager(GitCommit commit, IHostJobProgress progress)
+    /// <summary>
+    /// Installs the client's packages, and the imager's with them where it is built too: what is not
+    /// asked for is taken away again.
+    /// </summary>
+    private Task InstallAsync(
+        GitCommit commit,
+        bool withImager,
+        IHostJobProgress progress,
+        CancellationToken ct
+    )
     {
-        var kept = imager.Keep(
-            commit.Name,
-            ImagerFolder,
-            Path.Combine(ClientFolder, CLIENT_CONFIG)
+        progress.Step("Installing the client's packages", 0);
+
+        return YarnAsync(
+            [
+                "workspaces",
+                "focus",
+                CLIENT_PACKAGE,
+                .. withImager && HasImager ? [IMAGER_PACKAGE] : Array.Empty<string>(),
+            ],
+            commit,
+            "The client's packages could not be installed",
+            progress,
+            ct
         );
+    }
+
+    /// <summary>Builds the imager, whose packages are installed, and keeps it where its service runs it from.</summary>
+    private async Task<ImagerBuild?> MakeImagerAsync(
+        GitCommit commit,
+        IHostJobProgress progress,
+        CancellationToken ct
+    )
+    {
+        ImagerBuild? kept = null;
+
+        if (HasImager)
+        {
+            Empty(Path.Combine(ImagerFolder, "dist"));
+            progress.Step("Building the imager", 0);
+            await YarnAsync(
+                    ["workspace", IMAGER_PACKAGE, "build"],
+                    commit,
+                    "The imager did not build",
+                    progress,
+                    ct
+                )
+                .ConfigureAwait(false);
+            kept = imager.Keep(
+                commit.Name,
+                ImagerFolder,
+                Path.Combine(ClientFolder, CLIENT_CONFIG)
+            );
+        }
 
         if (kept is null)
             progress.Log(
-                $"The imager of {commit.Name} is from before the hotel could run one, so the one before stays."
+                $"{commit.Name} is from before the hotel could run the client's imager, so it has none to run."
             );
 
         return kept;

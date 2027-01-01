@@ -191,8 +191,8 @@ build and deploy it, which it does within a minute or so, or once it starts.
 ```
 
 A target or repository the panel has already stays as it is. With `deployOnPush`, a repository set here also turns
-[Auto deploy](client-releases.md#auto-deploy) on. `imager` has [the imager](client-releases.md#the-imager) built with
-the client: give it once, as it turns that on again each time.
+[Auto deploy](client-releases.md#auto-deploy) on. `imager` turns on [the imager](client-releases.md#the-imager):
+give it once, as it does so again each time.
 
 `--addresses` takes the same file for a hotel that only has other addresses, as after
 [`sudo turbo urls`](linux-server.md#other-addresses). Of the settings, only the addresses are put back to the

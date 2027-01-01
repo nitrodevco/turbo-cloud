@@ -20,7 +20,6 @@ public sealed record ClientOverviewResponse(
     ClientReleaseResponse? Release,
     ClientTargetResponse[] Targets,
     ClientRepositoryResponse? Repository,
-    bool BuildImager,
     ClientImagerResponse Imager,
     string? BuildProblem,
     bool CanManage,
@@ -222,6 +221,7 @@ public sealed record ClientImagerResponse(
         new(
             imager.Status switch
             {
+                ClientImagerStatus.Off => "off",
                 ClientImagerStatus.Absent => "absent",
                 ClientImagerStatus.Waiting => "waiting",
                 ClientImagerStatus.Starting => "starting",

@@ -22,7 +22,7 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
 {
     public const string MAIN = "main";
 
-    /// <summary>What the repository's ready made client calls the build: a real one is named by its commit.</summary>
+    /// <summary>What the repository's ready made client calls itself, until a build names it by its commit.</summary>
     public const string BUILD = "from-git";
 
     private readonly string _temp = Directory.CreateTempSubdirectory("turbo-git-").FullName;
@@ -39,7 +39,7 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
         if (!OperatingSystem.IsWindows())
             File.WriteAllText(
                 Path.Combine(Programs, ClientSourceBuild.COREPACK),
-                """
+                $$"""
                 #!/bin/sh
                 echo "$*" >> "$HOME/corepack.txt"
                 [ "$4" = build ] || exit 0
@@ -52,6 +52,7 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
                 [ -f slow ] && { touch "$HOME/slow.txt"; sleep 60; }
                 [ -f broken ] && { echo "client.tsx(1,1): that is no client" >&2; exit 1; }
                 cp -r built packages/nitro-react/dist
+                sed "s/{{BUILD}}/$NITRO_BUILD/" built/client.json > packages/nitro-react/dist/client.json
                 """
             );
 

@@ -34,9 +34,9 @@ namespace Turbo.Gamedata.ClientReleases;
 /// <see cref="IClientReleaseService"/>: the live release in <c>client_releases</c>, with its zip in
 /// a folder (<see cref="ClientReleaseStore"/>), and one job at a time that builds the client
 /// from the hotel's repository (<see cref="ClientSourceBuild"/>) and publishes it
-/// (<see cref="ClientDeployRun"/>), with the imager built beside it (<see cref="ClientImager"/>). As
-/// the server starts it publishes the live release again when
-/// an update gave the server other packets than the client players load.
+/// (<see cref="ClientDeployRun"/>), with its imager while the hotel has that on
+/// (<see cref="ClientImager"/>). As the server starts it publishes the live release again when an
+/// update gave the server other packets than the client players load.
 /// </summary>
 internal sealed class ClientReleaseService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -82,7 +82,13 @@ internal sealed class ClientReleaseService(
         expected: ex => ex is InvalidOperationException or ArgumentException or TimeoutException
     );
 
+    // Held from the moment the imager is turned on or off until what that takes was started, so that
+    // who turned it sees that.
+    private readonly SemaphoreSlim _following = new(1, 1);
+
     private CancellationTokenRegistration _started;
+    private IDisposable? _changes;
+    private bool _imagerOn;
 
     public ClientReleaseStatusSnapshot GetStatus()
     {
@@ -94,7 +100,6 @@ internal sealed class ClientReleaseService(
             Encrypts = keyPairs.GivenToClients,
             ShuffleOnRelease = options.ShuffleOnRelease,
             DeployOnPush = options.DeployOnPush,
-            BuildImager = options.BuildImager,
             BuildProblem = builder.Problem,
             Job = _jobs.Current is { } job ? Snapshot(job) : null,
         };
@@ -168,7 +173,7 @@ internal sealed class ClientReleaseService(
 
                 try
                 {
-                    var (release, drawing) = await BuildReleaseAsync(
+                    var built = await BuildReleaseAsync(
                             repository,
                             from,
                             chosen,
@@ -178,15 +183,16 @@ internal sealed class ClientReleaseService(
                         )
                         .ConfigureAwait(false);
 
-                    job.ReleaseId = release.Id;
+                    job.ReleaseId = built.Release.Id;
 
-                    var outcome = await DeployBuiltAsync(release, progress, token)
+                    var outcome = await DeployBuiltAsync(built.Release, progress, token)
                         .ConfigureAwait(false);
 
                     // Last: players have the client by now, whatever becomes of its imager.
-                    return drawing is null
-                        ? outcome
-                        : $"{outcome} {await imager.HandOverAsync(drawing, progress, token).ConfigureAwait(false)}";
+                    return
+                        await DrawAsync(built, progress, token).ConfigureAwait(false) is { } drawn
+                        ? $"{outcome} {drawn}"
+                        : outcome;
                 }
                 catch (OperationCanceledException)
                     when (lifetime.ApplicationStopping.IsCancellationRequested)
@@ -206,14 +212,26 @@ internal sealed class ClientReleaseService(
         );
     }
 
-    public Task<ClientImagerSnapshot> GetImagerAsync(CancellationToken ct) => imager.GetAsync();
+    public async Task<ClientImagerSnapshot> GetImagerAsync(CancellationToken ct)
+    {
+        await _following.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            return await imager.GetAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _following.Release();
+        }
+    }
 
     public Task RestartImagerAsync(CancellationToken ct)
     {
         // The job hands over the imager it built, which this would ask for the one before over.
         RefuseWhileRunning();
 
-        return imager.RestartAsync();
+        return imager.RestartAsync(ct);
     }
 
     public async Task AskForBuildAsync(CancellationToken ct)
@@ -378,12 +396,24 @@ internal sealed class ClientReleaseService(
     public Task StartAsync(CancellationToken cancellationToken)
     {
         store.DropUnfinished();
+        // Here, for the setup changes settings too, and builds nothing itself.
+        _imagerOn = imager.On;
+        _changes = config.OnChange(options =>
+        {
+            if (options.RunImager == _imagerOn)
+                return;
+
+            _imagerOn = options.RunImager;
+            FollowAsync(lifetime.ApplicationStopping)
+                .LogAndForget(logger, "have the imager run as the hotel wants it");
+        });
         // Once everything runs: the server's packet ids are read as it starts.
         _started = lifetime.ApplicationStarted.Register(() =>
         {
             TidyAsync(lifetime.ApplicationStopping)
                 .LogAndForget(logger, "let go of the client releases no longer needed");
-            imager.TidyAsync().LogAndForget(logger, "let go of the imagers no longer needed");
+            StartImagerAsync(lifetime.ApplicationStopping)
+                .LogAndForget(logger, "have the imager run as the hotel wants it");
             RepublishStaleAsync(lifetime.ApplicationStopping)
                 .LogAndForget(logger, "publish the client again for this server's packets");
         });
@@ -396,8 +426,10 @@ internal sealed class ClientReleaseService(
 
     public void Dispose()
     {
+        _changes?.Dispose();
         _started.Dispose();
         _jobs.Dispose();
+        _following.Dispose();
     }
 
     /// <summary>
@@ -493,13 +525,127 @@ internal sealed class ClientReleaseService(
         return null;
     }
 
+    /// <summary>
+    /// Has the service run the imager of the live client, or none while the hotel has it off. One that
+    /// was not built yet is a job; what is being built now brings its own (<see cref="DrawAsync"/>).
+    /// </summary>
+    internal async Task FollowAsync(CancellationToken ct)
+    {
+        await _following.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            var live = await FindLiveAsync(ct).ConfigureAwait(false);
+
+            if (
+                await imager.FollowAsync(live?.Build, ct).ConfigureAwait(false)
+                || live is not { Source: ClientReleaseSource.Repository }
+                || _jobs.Running
+            )
+                return;
+
+            if (
+                builder.Problem is null
+                && await repositories.FindAsync(ct).ConfigureAwait(false) is { } repository
+            )
+                BuildImagerOf(live, repository);
+        }
+        finally
+        {
+            _following.Release();
+        }
+    }
+
+    /// <summary>
+    /// Once the server runs: what was turned on or off while it did not. It builds no imager then, as
+    /// one that takes the server down with it would do so at every start.
+    /// </summary>
+    private async Task StartImagerAsync(CancellationToken ct)
+    {
+        var live = await FindLiveAsync(ct).ConfigureAwait(false);
+
+        await imager.FollowAsync(live?.Build, ct).ConfigureAwait(false);
+        await imager.TidyAsync().ConfigureAwait(false);
+    }
+
+    private void BuildImagerOf(ClientReleaseEntity live, ClientRepositoryEntity repository)
+    {
+        var from = repositories.AccessOf(repository);
+
+        Start(
+            $"Build the imager of {live.Build}",
+            new ClientJob(),
+            NOBODY,
+            async (_, progress, ct) =>
+            {
+                try
+                {
+                    var chosen = await builder
+                        .FindAsync(from, repository.Branch, live.Build, ct)
+                        .ConfigureAwait(false);
+                    var commit = await builder
+                        .FetchAsync(from, repository.Branch, chosen, progress, ct)
+                        .ConfigureAwait(false);
+                    var drawing = await builder
+                        .BuildImagerAsync(commit, progress, ct)
+                        .ConfigureAwait(false);
+
+                    return drawing is null
+                        ? throw new InvalidOperationException(
+                            $"{live.Build} is from before the hotel could run the client's imager. Build and deploy a newer commit."
+                        )
+                        : await imager.HandOverAsync(drawing, progress, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    await imager.TidyAsync().ConfigureAwait(false);
+                }
+            }
+        );
+    }
+
+    /// <summary>
+    /// Has the service run the imager of what just went live, and says what became of it; null when there
+    /// is nothing to say. One that was turned on since the build began is built now.
+    /// </summary>
+    private async Task<string?> DrawAsync(
+        BuiltRelease built,
+        IHostJobProgress progress,
+        CancellationToken ct
+    )
+    {
+        var drawing = built.Imager;
+
+        if (!built.WithImager && imager.On)
+        {
+            try
+            {
+                drawing = await builder
+                    .BuildImagerAsync(built.Commit, progress, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return ex.Message;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return "Its imager was not built.";
+            }
+        }
+
+        return drawing is null
+            ? null
+            : await imager.HandOverAsync(drawing, progress, ct).ConfigureAwait(false);
+    }
+
     /// <summary>The release the running job has built; null for none, or none yet.</summary>
     private int? Deploying =>
         _jobs.Current is { Status: HostJobStatus.Running, Kind.ReleaseId: > 0 and var id }
             ? id
             : null;
 
-    private async Task<(ClientReleaseEntity Release, ImagerBuild? Imager)> BuildReleaseAsync(
+    private async Task<BuiltRelease> BuildReleaseAsync(
         ClientRepositoryEntity repository,
         ClientRepositoryAccess from,
         ChosenCommit? chosen,
@@ -527,15 +673,14 @@ internal sealed class ClientReleaseService(
         if (chosen is null)
             await repositories.SawAsync(repository, commit.Hash, ct).ConfigureAwait(false);
 
+        var withImager = imager.On;
         var built = await builder
-            .BuildAsync(commit, config.CurrentValue.BuildImager, progress, ct)
+            .BuildAsync(commit, withImager, progress, ct)
+            .ConfigureAwait(false);
+        var release = await KeepAsync(built.Client, player, repository.Branch, commit.Title, ct)
             .ConfigureAwait(false);
 
-        return (
-            await KeepAsync(built.Client, player, repository.Branch, commit.Title, ct)
-                .ConfigureAwait(false),
-            built.Imager
-        );
+        return new BuiltRelease(release, commit, withImager, built.Imager);
     }
 
     /// <summary>Makes a build a release.</summary>
@@ -805,4 +950,12 @@ internal sealed class ClientReleaseService(
             job.StartedAt,
             job.FinishedAt
         );
+
+    /// <summary>A build that is to go live, and the imager made with it where the hotel had that on.</summary>
+    private sealed record BuiltRelease(
+        ClientReleaseEntity Release,
+        GitCommit Commit,
+        bool WithImager,
+        ImagerBuild? Imager
+    );
 }

@@ -131,7 +131,7 @@ runs it ([`docs/client-releases.md`](../../docs/client-releases.md#the-imager)).
    in `/usr/bin`. A `TURBO_CLIENT_RELEASES_PATH` in this site's `.env` is not read here: add that folder's `imager` to the
    command, as `... serve.mjs /that/folder/imager`.
 2. **nginx**: the `location /imager/` block from `nginx-imager.conf`, on the client's site.
-3. **Panel**: on the Client page turn **Imager** on, press **Build and deploy**, and give it the address
+3. **Panel**: on the Client page turn the **Imager** on, and give it the address
    `https://<the client's site>/imager`.
 
 Deploys don't touch the daemon: it takes up each new build by itself.

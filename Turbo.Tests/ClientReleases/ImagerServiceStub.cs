@@ -85,7 +85,9 @@ internal sealed class ImagerServiceStub(string releases) : IAsyncDisposable
             )
                 return;
 
-            if (Fails is null)
+            if (!wanted.GetProperty("run").GetBoolean())
+                (_build, _commit) = (null, null);
+            else if (Fails is null)
                 (_build, _commit) = (Text(wanted, "build"), Text(wanted, "commit"));
 
             Say(_done = request);

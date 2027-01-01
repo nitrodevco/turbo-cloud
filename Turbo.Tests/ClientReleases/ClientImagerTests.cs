@@ -20,7 +20,7 @@ public sealed class ClientImagerTests : IAsyncLifetime
     {
         _hotel = new ClientReleaseHotel(_git);
         _service = new ImagerServiceStub(_hotel.ReleaseFolder);
-        _hotel.Config.Set(WithImager());
+        Turn(on: true);
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -31,6 +31,7 @@ public sealed class ClientImagerTests : IAsyncLifetime
         await _git.StartAsync(Ct);
         await _hotel.Protocol.ReloadAsync(Ct);
         await _hotel.Service.SaveRepositoryAsync(_git.Edit(), Ct);
+        await _hotel.Service.StartAsync(Ct);
     }
 
     public async ValueTask DisposeAsync()
@@ -51,7 +52,7 @@ public sealed class ClientImagerTests : IAsyncLifetime
         var job = await BuildAsync();
 
         job.Error.Should().BeNull("the log says {0}", string.Join('\n', job.Log));
-        job.Result.Should().EndWith("Its imager draws the images now.");
+        job.Result.Should().EndWith($"The imager of {commit} draws now.");
         File.Exists(Path.Combine(play, "index.html")).Should().BeTrue();
         _git.Wrote("corepack.txt")
             .Should()
@@ -213,14 +214,14 @@ public sealed class ClientImagerTests : IAsyncLifetime
         var job = await BuildAsync();
 
         job.Error.Should().BeNull();
-        string.Join('\n', job.Log).Should().Contain("so the one before stays");
+        string.Join('\n', job.Log).Should().Contain("has none to run");
         _service.Wanted.Should().BeNull();
     }
 
     [Fact]
-    public async Task A_hotel_that_does_not_ask_for_one_builds_the_client_alone()
+    public async Task A_hotel_that_has_it_off_builds_the_client_alone()
     {
-        _hotel.Config.Set(ClientReleaseHotel.ConfigOf(shuffle: false));
+        Turn(on: false);
         await _hotel.AddTargetAsync("play", Ct);
         _git.Push("Draws hats", x => ClientGitHost.AddImager(x));
 
@@ -228,16 +229,108 @@ public sealed class ClientImagerTests : IAsyncLifetime
 
         _git.Wrote("corepack.txt").Should().NotContain("nitro-imager");
         _service.Wanted.Should().BeNull();
+        (await _hotel.Service.GetImagerAsync(Ct)).Status.Should().Be(ClientImagerStatus.Off);
+    }
+
+    [Fact]
+    public async Task Turned_off_it_stops_and_turned_on_the_same_build_runs_again()
+    {
+        await _hotel.AddTargetAsync("play", Ct);
+        var commit = _git.Push("Draws hats", x => ClientGitHost.AddImager(x))[..12];
+        _service.Start();
+        var built = await BuildAsync();
+
+        Turn(on: false);
+
+        (await _hotel.Service.GetImagerAsync(Ct)).Status.Should().Be(ClientImagerStatus.Off);
+        _service.Wanted!.Value.GetProperty("run").GetBoolean().Should().BeFalse();
+        _service.Kept.Should().ContainSingle("it is there for when it is turned on");
+        await _hotel
+            .Service.Invoking(x => x.RestartImagerAsync(Ct))
+            .Should()
+            .ThrowAsync<InvalidOperationException>("it is off");
+
+        Turn(on: true);
+
+        (await ImagerAsync(ClientImagerStatus.Running)).Running.Should().Be(commit);
+        _hotel.Service.GetStatus().Job!.Id.Should().Be(built.Id, "nothing had to be built");
+    }
+
+    [Fact]
+    public async Task Turned_on_it_is_built_of_the_live_client_which_stays_as_it_is()
+    {
+        Turn(on: false);
+        await _hotel.AddTargetAsync("play", Ct);
+        var live = _git.Push("Draws hats", x => ClientGitHost.AddImager(x))[..12];
+        _service.Start();
+        await BuildAsync();
+        var published = (await _hotel.Service.GetLiveReleaseAsync(Ct))!;
+        _git.Push("Not deployed yet");
+
+        Turn(on: true);
+
+        // Whoever turned it on sees at once that it is being built.
+        (await _hotel.Service.GetImagerAsync(Ct)).Status.Should().Be(ClientImagerStatus.Waiting);
+        _hotel.Service.GetStatus().Job!.Title.Should().Be($"Build the imager of {live}");
+
+        var job = await _hotel.JobAsync(Ct);
+
+        job.Error.Should().BeNull("the log says {0}", string.Join('\n', job.Log));
+        job.Result.Should().Be($"The imager of {live} draws now.");
+        (await ImagerAsync(ClientImagerStatus.Running)).Running.Should().Be(live);
+        (await _hotel.Service.GetLiveReleaseAsync(Ct)).Should().BeEquivalentTo(published);
+    }
+
+    /// <summary>The build began without it, or with it, and staff changed their mind before it was live.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task What_was_turned_while_the_client_was_built_counts(bool on)
+    {
+        Turn(!on);
+        await _hotel.AddTargetAsync("play", Ct);
+        var commit = _git.Push("Draws hats", x => ClientGitHost.AddImager(x))[..12];
+        _service.Start();
+        _hotel.Web.Asked = _ => Turn(on);
+
+        var job = await BuildAsync();
+
+        job.Error.Should().BeNull();
+        job.Result.Should()
+            .EndWith(on ? $"The imager of {commit} draws now." : "The imager is off.");
+
+        var status = await _hotel.Service.GetImagerAsync(Ct);
+
+        status.Status.Should().Be(on ? ClientImagerStatus.Running : ClientImagerStatus.Off);
+        status.Running.Should().Be(on ? commit : null);
+    }
+
+    [Fact]
+    public async Task Turned_off_while_the_server_was_down_it_stops_as_that_starts()
+    {
+        await _hotel.AddTargetAsync("play", Ct);
+        _git.Push("Draws hats", x => ClientGitHost.AddImager(x));
+        _service.Start();
+        await BuildAsync();
+
+        await _hotel.Service.StopAsync(Ct);
+        _hotel.Service.Dispose();
+        Turn(on: false);
+        _service.Wanted!.Value.GetProperty("run").GetBoolean().Should().BeTrue();
+        await _hotel.RestartAsync(Ct);
+        await _hotel.Service.StartAsync(Ct);
+
+        await UntilAsync(() => !_service.Wanted!.Value.GetProperty("run").GetBoolean());
     }
 
     /// <summary>The setup turns it on from another process, and asks for the build right after.</summary>
     [Fact]
     public async Task What_the_setup_has_just_turned_on_is_in_the_build_it_asks_for()
     {
-        _hotel.Config.Set(ClientReleaseHotel.ConfigOf(shuffle: false));
+        Turn(on: false);
         _hotel.Fakes.Handlers["CheckAsync"] = _ =>
         {
-            _hotel.Config.Set(WithImager());
+            Turn(on: true);
 
             return Task.FromResult(true);
         };
@@ -251,14 +344,39 @@ public sealed class ClientImagerTests : IAsyncLifetime
         _service.Wanted.Should().NotBeNull();
     }
 
-    private static ClientUpdateConfig WithImager() =>
-        new()
-        {
-            BuildImager = true,
-            ShuffleOnRelease = false,
-            ReloadNoticeSeconds = 0,
-            PageCheckSeconds = 0,
-        };
+    private void Turn(bool on) =>
+        _hotel.Config.Set(
+            new ClientUpdateConfig
+            {
+                RunImager = on,
+                ShuffleOnRelease = false,
+                ReloadNoticeSeconds = 0,
+                PageCheckSeconds = 0,
+            }
+        );
+
+    private async Task<ClientImagerSnapshot> ImagerAsync(ClientImagerStatus reached)
+    {
+        ClientImagerSnapshot? now = null;
+
+        await UntilAsync(async () =>
+            (now = await _hotel.Service.GetImagerAsync(Ct)).Status == reached
+        );
+
+        return now!;
+    }
+
+    private static Task UntilAsync(Func<bool> reached) =>
+        UntilAsync(() => Task.FromResult(reached()));
+
+    private static async Task UntilAsync(Func<Task<bool>> reached)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(15));
+
+        while (!await reached())
+            await Task.Delay(5, timeout.Token);
+    }
 
     private async Task<ClientJobSnapshot> BuildAsync()
     {

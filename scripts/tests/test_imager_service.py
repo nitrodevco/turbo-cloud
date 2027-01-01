@@ -96,10 +96,10 @@ class ImagerServiceTests(unittest.TestCase):
             "asset.bundles.templates": "//cdn.test/%libname%.nitro", "figuredata.url": "https://elsewhere.test/figures.json"
         }))
 
-    def want(self, name):
+    def want(self, name, **more):
         self.requests += 1
         request = f"request-{self.requests}"
-        wanted = {"request": request, "build": name, "commit": name, "hotel": self.address}
+        wanted = {"request": request, "build": name, "commit": name, "hotel": self.address, **more}
         (self.folder / "wanted.new").write_text(json.dumps(wanted))
         os.replace(self.folder / "wanted.new", self.folder / "wanted.json")
         return request
@@ -207,6 +207,35 @@ class ImagerServiceTests(unittest.TestCase):
         time.sleep(0.5)
 
         self.assertNotEqual(before, self.ask()["pid"])
+
+    def test_turned_off_it_draws_no_more_until_it_is_turned_on(self):
+        self.build("one")
+        self.want("one", run=True)
+        self.start()
+        self.until(lambda state: state.get("running"))
+        slow = []
+        asking = threading.Thread(target=lambda: slow.append(self.ask("/slow")["name"]))
+        asking.start()
+        time.sleep(0.5)
+
+        state = self.dealt_with(self.want("one", run=False))
+
+        self.assertIsNone(state["running"])
+        self.assertIsNone(state["failed"])
+        asking.join()
+        self.assertEqual(["one"], slow)
+        with self.assertRaises(OSError):
+            self.ask()
+
+        # Also once the service was started again, as it is with the server.
+        self.stop()
+        self.start()
+        self.until(lambda state: state.get("seenAt"))
+        time.sleep(2)
+        self.assertIsNone(self.state()["running"])
+
+        self.dealt_with(self.want("one", run=True))
+        self.assertEqual("one", self.ask()["name"])
 
     def test_one_that_ends_is_started_again(self):
         self.build("one")

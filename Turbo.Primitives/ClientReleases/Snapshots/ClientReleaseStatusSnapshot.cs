@@ -15,9 +15,6 @@ public sealed record ClientReleaseStatusSnapshot
     /// <summary>Whether a push to the repository's branch is built and deployed by itself.</summary>
     public required bool DeployOnPush { get; init; }
 
-    /// <summary>Whether each build of the client makes its imager too.</summary>
-    public required bool BuildImager { get; init; }
-
     /// <summary>What this server lacks to build a client, in words; null when it can.</summary>
     public required string? BuildProblem { get; init; }
 

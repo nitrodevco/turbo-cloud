@@ -196,7 +196,7 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
                     ["group.badge.url"] = $"\"{ADDRESS}/badge/%imagerdata%.gif\"",
                 }
             );
-        status.GetProperty("imager").GetProperty("status").GetString().Should().Be("absent");
+        status.GetProperty("imager").GetProperty("status").GetString().Should().Be("off");
 
         // It changes the client's variables, which is the gamedata's permission.
         _holds = node => node != PermissionNodes.Gamedata.MANAGE;
@@ -206,7 +206,7 @@ public sealed class ClientReleaseEndpointsTests : IAsyncDisposable
 
         (await SendAsync(HttpMethod.Post, $"{PANEL}/imager/restart"))
             .StatusCode.Should()
-            .Be(HttpStatusCode.Conflict, "none was built");
+            .Be(HttpStatusCode.Conflict, "it is off");
         Log().Should().Equal(("set imager address", "completed"), ("restart imager", "failed"));
     }
 

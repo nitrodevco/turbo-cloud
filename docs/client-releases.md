@@ -32,8 +32,8 @@ loads to play. From top to bottom it has:
 
 - **Release**: the one that is live, with its [packet ids](packet-ids.md), and the
   [git repository](#building-from-a-repository) the server builds the next one from.
-- **Imager**, once that is on: the service that draws avatars, badges, pets and furniture as pictures, of
-  [the same commit](#the-imager) as the client.
+- **Imager**: turns the service on and off that draws avatars, badges, pets and furniture as pictures,
+  always from [the same commit](#the-imager) as the live client.
 - **Targets**: where the client is published to: a folder on this server, or a web host over SFTP,
   FTPS or FTP.
 
@@ -147,9 +147,9 @@ host can't reach. What it finds it builds and deploys.
 ## The imager
 
 The imager (`packages/nitro-imager` in the client's repository) draws avatars, group badges, pets and furniture as
-pictures: the group badges in the client, and the avatars in the panel and on the public site. The hotel builds
-it with the client, from the same commit. It **runs as a service of its own**, so it goes on drawing while the
-hotel restarts or is deployed.
+pictures: the group badges in the client, and the avatars in the panel and on the public site. It is made of the
+client's own files, so it always follows the live release: the hotel builds both from the same commit. It **runs as
+a service of its own**, so it goes on drawing while the hotel restarts or is deployed.
 
 It takes about 1 GB of memory, and for a moment twice that while a new one takes over.
 
@@ -171,8 +171,15 @@ It needs the Node.js the client is built with, 24. It looks for the imagers wher
 
 ### 2. Turn it on
 
-**Release → Imager** (`BuildImager`). From then on every **Build and deploy** and every
-[auto deploy](#auto-deploy) builds the imager too. Press **Build and deploy** for the first one.
+With the switch on the **Imager** card (`RunImager`).
+
+- **On**, the hotel builds the imager of the live release, which takes a minute or so, and the service runs it.
+  The client stays as it is, so nobody is disconnected. From then on every **Build and deploy** and every
+  [auto deploy](#auto-deploy) brings the imager along.
+- **Off**, the service stops it, which frees its memory, and waits. Turned on again it starts at once, unless another
+  release went live meanwhile.
+
+If it could not be built, the job on top of the page says why. Turn it off and on to try again, or deploy the client.
 
 ### 3. Give it an address
 
@@ -200,7 +207,8 @@ The public site has a setting of its own, `Turbo:Web:AvatarImageUrl`:
 - If the imager ends, it is started again.
 - It starts with the clothing, furniture and badges the hotel has then. **Restart** on the page starts the same build anew,
   after you published clothing for example.
-- If the imager can't be *built*, nothing of that commit goes live, as with a client that can't.
+- If a deploy can't *build* the imager, nothing of that commit goes live, as with a client that can't be built.
+- A release from before the hotel could run its imager goes live without: the one before goes on.
 
 The hotel keeps the build that runs, the one to go back to and the newest, in `imager` in the
 [release folder](#settings). The service and the hotel meet only there: `wanted.json` is what the hotel asks for, and
@@ -286,7 +294,7 @@ the release shows the problem. Build a client made for the new server.
 | `KeepOldFilesDays` | `7` | How long a target keeps files its client no longer uses. |
 | `ShuffleOnRelease` | `true` | Whether every deploy draws new ids and a new key. |
 | `DeployOnPush` | `false` | Whether a push to the repository's branch is built and goes live by itself. Building a chosen commit turns it off. |
-| `BuildImager` | `false` | Whether each build of the client makes [its imager](#the-imager) too. |
+| `RunImager` | `false` | Whether [the imager](#the-imager) runs, always of the live release's commit. |
 | `RepositoryCheckSeconds` | `60` | How often the repository is asked for a push. `0`: never. |
 | `BuildMinutes` | `20` | How long fetching the client's code may take, and building it. |
 | `SecretKey` | empty | The base64 AES-256 key the repository's access token is sealed with. Empty: one is made and kept in `Directory` as `.repository-key`. A secret. |
@@ -304,14 +312,14 @@ the whole page's data.
 
 | Route | What |
 | --- | --- |
-| `GET /client` | The ids, the job, the repository, the live release, the targets, and the imager as its service last said: its `status` is `absent` (no service), `waiting` (for a first build), `starting`, `running` or `down`. |
+| `GET /client` | The ids, the job, the repository, the live release, the targets, and the imager as its service last said: its `status` is `off`, `absent` (no service), `waiting` (for a first build), `starting`, `running` or `down`. |
 | `PUT /client/repository` | `{ "url": "...", "branch": "main", "user": "", "token": "..." }`. Without a `token`, the saved one; with an empty one, none. 400 for an address or branch that isn't one, 409 when it can't be read. |
 | `DELETE /client/repository` | Forgets it, its token and its code here. |
 | `POST /client/repository/branches` | The same body without a `branch`. Answers `{ "branches": ["main"], "default": "main" }`. |
 | `GET /client/repository/commits` | The branch's last 30: `[{ "hash": "...", "title": "...", "committedAt": "..." }]`. Asks for `settings.manage` alone. 409 without a repository, or when it can't be read. |
 | `POST /client/build` | `{ "commit": "9b51c387d15a" }`. Builds that commit, by its hash or the first 7 or more digits of it, and deploys it; `DeployOnPush` is turned off. Without a `commit`, the branch's newest. 400 when the branch has no such commit. 409 while another job runs, without a repository or a target, or when the server has no git or Node.js. |
 | `POST /client/job/cancel` | Stops the build or the deploy. |
-| `POST /client/imager/restart` | Starts the last imager built anew. 409 while a job runs, before one was built, or when its service doesn't run. |
+| `POST /client/imager/restart` | Starts the last imager built anew. 409 while it is off or a job runs, before one was built, or when its service doesn't run. It is turned on and off as [any setting](settings.md) is, by `Turbo:ClientUpdate:RunImager`. |
 | `PUT /client/imager/address` | `{ "url": "https://play.example.com/imager" }`, for the panel and the client; an empty one is for the panel alone. Asks for `gamedata.manage` too. 400 for what is no web address, or when the server's environment sets it. |
 | `POST /client/targets`, `PUT` and `DELETE /client/targets/{id}` | A target. |
 | `POST /client/targets/{id}/test`, `/forget-host-key` | Signs in to it; forgets its SFTP key. |

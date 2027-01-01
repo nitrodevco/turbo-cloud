@@ -71,9 +71,9 @@ internal static class SetupClient
 
         if (source.Imager)
         {
-            await TurnOnAsync(services, nameof(ClientUpdateConfig.BuildImager), ct)
+            await TurnOnAsync(services, nameof(ClientUpdateConfig.RunImager), ct)
                 .ConfigureAwait(false);
-            console.Say("Its imager is built with it");
+            console.Say("Its imager runs with it");
         }
 
         await client.AskForBuildAsync(ct).ConfigureAwait(false);

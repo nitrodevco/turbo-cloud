@@ -47,8 +47,8 @@ public interface IClientReleaseService
     Task<IReadOnlyList<ClientCommitSnapshot>> ListCommitsAsync(CancellationToken ct);
 
     /// <summary>
-    /// The imager built with the client, while <c>Turbo:ClientUpdate:BuildImager</c> says so, and run by
-    /// a service of its own.
+    /// The imager of the live client's commit, which a service of its own runs while
+    /// <c>Turbo:ClientUpdate:RunImager</c> says so.
     /// </summary>
     Task<ClientImagerSnapshot> GetImagerAsync(CancellationToken ct);
 

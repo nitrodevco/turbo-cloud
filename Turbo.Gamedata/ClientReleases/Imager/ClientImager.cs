@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Turbo.Gamedata.Configuration;
 using Turbo.Primitives.ClientReleases.Enums;
 using Turbo.Primitives.ClientReleases.Snapshots;
 using Turbo.Runtime.Jobs;
@@ -21,10 +22,11 @@ namespace Turbo.Gamedata.ClientReleases.Imager;
 /// </summary>
 internal sealed class ClientImager(
     ClientReleaseStore store,
+    IOptionsMonitor<ClientUpdateConfig> config,
     IOptions<WebApiConfig> web,
     TimeProvider time,
     ILogger<ClientImager> logger
-)
+) : IDisposable
 {
     /// <summary>The folder among the releases the imagers are in.</summary>
     public const string FOLDER = "imager";
@@ -49,6 +51,14 @@ internal sealed class ClientImager(
 
     private const string NOT_THERE =
         "The imager's service does not run on this server. docs/client-releases.md says how to start it.";
+
+    private const string OFF = "The imager is off.";
+
+    // What is wanted is read and written by a job and by who turns the imager on or off.
+    private readonly SemaphoreSlim _asking = new(1, 1);
+
+    /// <summary>Whether the hotel has the imager on.</summary>
+    public bool On => config.CurrentValue.RunImager;
 
     private string Root => Path.Combine(store.Root, FOLDER);
 
@@ -89,49 +99,86 @@ internal sealed class ClientImager(
 
         try
         {
-            var request = await AskAsync(build).ConfigureAwait(false);
+            await AskAsync(build, CancellationToken.None).ConfigureAwait(false);
 
             while (true)
             {
+                // Turned off as it was built, or while it starts.
+                if (await ReadWantedAsync().ConfigureAwait(false) is not { } wanted)
+                    return OFF;
+
                 var state = await ReadAsync<ImagerServiceState>(STATE).ConfigureAwait(false);
 
-                if (state?.Request == request)
-                    return Outcome(state);
+                if (state?.Request == wanted.Request)
+                    return Outcome(state, build);
 
                 if (!Runs(state))
-                    return $"Its imager is ready. {NOT_THERE}";
+                    return $"The imager of {build.Commit} is ready. {NOT_THERE}";
 
                 await Task.Delay(LOOK, time, ct).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException)
         {
-            return "Its imager is still starting.";
+            return $"The imager of {build.Commit} is still starting.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             logger.LogError(ex, "The imager of {Commit} could not be handed over", build.Commit);
 
-            return $"Its imager could not be handed over: {ex.Message}";
+            return $"The imager of {build.Commit} could not be handed over: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Has the service run the last build, or none while the hotel has the imager off. False when that
+    /// build is not of <paramref name="live"/>, the live client's commit, and one is to be built.
+    /// </summary>
+    public async Task<bool> FollowAsync(string? live, CancellationToken ct)
+    {
+        await _asking.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            var wanted = await ReadAsync<WantedImager>(WANTED).ConfigureAwait(false);
+
+            if (On && live is not null && wanted?.Commit != live)
+                return false;
+
+            if (wanted is not null && wanted.Run != On)
+                await WriteAsync(new ImagerBuild(wanted.Build, wanted.Commit))
+                    .ConfigureAwait(false);
+
+            return true;
+        }
+        finally
+        {
+            _asking.Release();
         }
     }
 
     /// <summary>Asks the service to start the build it was last given anew.</summary>
-    /// <exception cref="InvalidOperationException">There is none, or no service.</exception>
-    public async Task RestartAsync()
+    /// <exception cref="InvalidOperationException">It is off, there is none, or no service.</exception>
+    public async Task RestartAsync(CancellationToken ct)
     {
-        var wanted = await ReadAsync<WantedImager>(WANTED).ConfigureAwait(false)
+        if (!On)
+            throw new InvalidOperationException(OFF);
+
+        var wanted = await ReadWantedAsync().ConfigureAwait(false)
             ?? throw new InvalidOperationException("No imager was built yet.");
 
         if (!Runs(await ReadAsync<ImagerServiceState>(STATE).ConfigureAwait(false)))
             throw new InvalidOperationException(NOT_THERE);
 
-        await AskAsync(new ImagerBuild(wanted.Build, wanted.Commit)).ConfigureAwait(false);
+        await AskAsync(new ImagerBuild(wanted.Build, wanted.Commit), ct).ConfigureAwait(false);
     }
 
     public async Task<ClientImagerSnapshot> GetAsync()
     {
-        var wanted = await ReadAsync<WantedImager>(WANTED).ConfigureAwait(false);
+        if (!On)
+            return new ClientImagerSnapshot { Status = ClientImagerStatus.Off };
+
+        var wanted = await ReadWantedAsync().ConfigureAwait(false);
         var state = await ReadAsync<ImagerServiceState>(STATE).ConfigureAwait(false);
         var runs = Runs(state);
         var running = runs ? state?.Running : null;
@@ -181,13 +228,36 @@ internal sealed class ClientImager(
         }
     }
 
-    private async Task<string> AskAsync(ImagerBuild build)
+    public void Dispose() => _asking.Dispose();
+
+    private async Task AskAsync(ImagerBuild build, CancellationToken ct)
+    {
+        await _asking.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            await WriteAsync(build).ConfigureAwait(false);
+        }
+        finally
+        {
+            _asking.Release();
+        }
+    }
+
+    /// <summary>What the service is asked to run; null before that, and for one that was turned off.</summary>
+    private async Task<WantedImager?> ReadWantedAsync() =>
+        await ReadAsync<WantedImager>(WANTED).ConfigureAwait(false) is { Run: true } wanted
+            ? wanted
+            : null;
+
+    private async Task WriteAsync(ImagerBuild build)
     {
         var wanted = new WantedImager(
             Guid.NewGuid().ToString("N"),
             build.Build,
             build.Commit,
-            HotelAddress()
+            HotelAddress(),
+            On
         );
         var path = Path.Combine(Root, WANTED);
 
@@ -199,8 +269,6 @@ internal sealed class ClientImager(
             )
             .ConfigureAwait(false);
         File.Move($"{path}{UNFINISHED}", path, overwrite: true);
-
-        return wanted.Request;
     }
 
     /// <summary>What the service wrote, or the hotel; null when it wrote none, or nothing that can be read.</summary>
@@ -231,13 +299,13 @@ internal sealed class ClientImager(
     private bool Runs(ImagerServiceState? state) =>
         state?.SeenAt is { } seen && time.GetUtcNow().UtcDateTime - seen.ToUniversalTime() < SILENT;
 
-    private static string Outcome(ImagerServiceState state) =>
+    private static string Outcome(ImagerServiceState state, ImagerBuild build) =>
         (state.Failed, state.Running) switch
         {
-            (null, _) => "Its imager draws the images now.",
+            (null, _) => $"The imager of {build.Commit} draws now.",
             (var why, { } before) =>
-                $"Its imager does not run, so the one of {before.Commit} goes on. {why}",
-            (var why, null) => $"Its imager does not run. {why}",
+                $"The imager of {build.Commit} does not run, so the one of {before.Commit} goes on. {why}",
+            (var why, null) => $"The imager of {build.Commit} does not run. {why}",
         };
 
     /// <summary>The web host's address from this same server, which may listen on every address it has.</summary>
