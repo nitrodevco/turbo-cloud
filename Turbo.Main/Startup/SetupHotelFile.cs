@@ -1,10 +1,5 @@
-using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.IO;
-using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
 
@@ -56,26 +51,4 @@ internal sealed record SetupHotelFile
 
         public bool AllowSelfSigned { get; init; }
     }
-
-    /// <exception cref="ArgumentException">There is no such file, or it can't be read as one.</exception>
-    public static async Task<SetupHotelFile> ReadAsync(string path, CancellationToken ct)
-    {
-        try
-        {
-            var json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
-
-            return JsonSerializer.Deserialize<SetupHotelFile>(json, READING)
-                ?? throw new ArgumentException($"{path} is empty.");
-        }
-        catch (Exception ex)
-            when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            throw new ArgumentException($"{path} can't be read: {ex.Message}", ex);
-        }
-    }
-
-    private static readonly JsonSerializerOptions READING = new(JsonSerializerDefaults.Web)
-    {
-        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
-    };
 }

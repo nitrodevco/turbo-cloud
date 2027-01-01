@@ -89,24 +89,6 @@ internal sealed class PacketManifestStore(IDbContextFactory<TurboDbContext> dbCt
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task<bool> DeleteAsync(PacketManifestSlot slot, CancellationToken ct)
-    {
-        var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var row = await dbCtx
-            .PacketManifests.FirstOrDefaultAsync(x => x.Slot == slot, ct)
-            .ConfigureAwait(false);
-
-        if (row is null)
-            return false;
-
-        dbCtx.PacketManifests.Remove(row);
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-
-        return true;
-    }
-
     public async Task<bool> PromotePendingAsync(CancellationToken ct)
     {
         var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);

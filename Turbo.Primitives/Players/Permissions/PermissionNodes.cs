@@ -509,6 +509,14 @@ public static class PermissionNodes
         /// wildcard grants it. Needs <see cref="PLUGINS_MANAGE"/> as well.
         /// </summary>
         public const string PLUGINS_UNINSTALL = "admin.plugins.uninstall";
+
+        /// <summary>
+        /// Set or forget the git repository the server builds the client from, and read its
+        /// branches. Building it runs that repository's code on the server, so the node is explicit
+        /// only: no wildcard grants it. Needs <see cref="Settings.MANAGE"/> as well, which alone is
+        /// enough to have the repository that is set built and deployed.
+        /// </summary>
+        public const string CLIENT_REPOSITORY = "admin.client.repository";
     }
 
     /// <summary>

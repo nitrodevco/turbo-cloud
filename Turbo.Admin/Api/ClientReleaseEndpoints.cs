@@ -1,38 +1,42 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
-using Microsoft.Net.Http.Headers;
+using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Commands;
+using Turbo.Admin.Configuration;
 using Turbo.Primitives.ClientReleases;
-using Turbo.Primitives.ClientReleases.Enums;
 using Turbo.Primitives.ClientReleases.Snapshots;
 using Turbo.Primitives.Commands;
-using Turbo.Primitives.Networking.Protocol;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
+using Turbo.Primitives.Settings;
 
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// The hotel's client from the panel (<c>docs/client-releases.md</c>): its releases, where they
-/// are published, and shuffling the packet ids and key, for staff who may see and change the
-/// server's settings. And what a client build calls with the hotel's build token instead of a
-/// staff session: the manifest to build with, "the build is published", and sending a release.
+/// The hotel's client from the panel (<c>docs/client-releases.md</c>): building it from its
+/// repository, the release that is live and where it is published, for staff who may see and change
+/// the server's settings; the repository itself, which takes a permission of its own to choose; and
+/// the imager that is built with it, which is turned on and off as any setting is.
 /// Every change is in the command log as <c>client ...</c>.
 /// </summary>
 internal sealed class ClientReleaseEndpoints(
     IClientReleaseService client,
-    IPacketProtocol protocol,
+    IServerSettings settings,
+    IGamedataVariableService variables,
+    IOptionsMonitor<AdminConfig> config,
     IGrainFactory grainFactory,
     AdminActionLog audit,
     ILogger<ClientReleaseEndpoints> logger
@@ -40,19 +44,20 @@ internal sealed class ClientReleaseEndpoints(
 {
     private const string NO_ACCESS = "You can't see the hotel's client.";
     private const string NO_MANAGE = "You can't change the hotel's client.";
-    private const string NO_RELEASE = "There is no such release.";
+    private const string NO_REPOSITORY_CHANGE =
+        "You can't choose the repository the client is built from.";
+    private const string NO_REPOSITORY = "No repository is set.";
+    private const string NO_IMAGER_ADDRESS =
+        "The imager's address is in the client's variables too, and you can't change the gamedata.";
     private const string NO_TARGET = "There is no such target.";
-    private const string NOTHING_PENDING = "No shuffled packet ids are waiting for a client.";
     private const string UNKNOWN_PROTOCOL = "The protocol is folder, ftp, ftps or sftp.";
-    private const string BAD_TOKEN = "That is not the hotel's build token.";
-    private const string OTHER_BUILD =
-        "That build was made with other packet ids than the ones waiting. Build again.";
-    private const string BEARER = "Bearer ";
 
-    /// <summary>Whom what a build does is logged as: no player.</summary>
-    private static readonly PlayerId NOBODY = new(0);
+    private static readonly string IMAGER_URL = ConfigurationPath.Combine(
+        AdminConfig.SECTION_NAME,
+        nameof(AdminConfig.ImagerUrl)
+    );
 
-    public void Map(RouteGroupBuilder secured, IEndpointRouteBuilder open)
+    public void Map(RouteGroupBuilder secured)
     {
         var group = secured
             .MapGroup("/client")
@@ -60,44 +65,46 @@ internal sealed class ClientReleaseEndpoints(
             .RequirePermissionToChange(PermissionNodes.Settings.MANAGE, NO_MANAGE);
 
         group.MapGet("", OverviewAsync);
-        group.MapPost("/releases", UploadAsync);
-        group.MapDelete("/releases/{id:int}", DeleteReleaseAsync);
-        group.MapPost("/deploy", DeployAsync);
+        group.MapPost("/build", BuildAsync);
+        group
+            .MapGet("/repository/commits", CommitsAsync)
+            .RequirePermission(PermissionNodes.Settings.MANAGE, NO_MANAGE);
+        group
+            .MapPut("/repository", SaveRepositoryAsync)
+            .RequirePermission(PermissionNodes.Admin.CLIENT_REPOSITORY, NO_REPOSITORY_CHANGE);
+        group
+            .MapDelete("/repository", ForgetRepositoryAsync)
+            .RequirePermission(PermissionNodes.Admin.CLIENT_REPOSITORY, NO_REPOSITORY_CHANGE);
+        group
+            .MapPost("/repository/branches", BranchesAsync)
+            .RequirePermission(PermissionNodes.Admin.CLIENT_REPOSITORY, NO_REPOSITORY_CHANGE);
         group.MapPost("/job/cancel", CancelAsync);
-        group.MapPost("/shuffle", ShuffleAsync);
-        group.MapPost("/activate", ActivateAsync);
-        group.MapDelete("/pending", DiscardAsync);
-        group.MapPost("/build-token", MakeBuildTokenAsync);
+        group.MapPost("/imager/restart", RestartImagerAsync);
+        group
+            .MapPut("/imager/address", SaveImagerAddressAsync)
+            .RequirePermission(PermissionNodes.Gamedata.MANAGE, NO_IMAGER_ADDRESS);
         group.MapPost("/targets", CreateTargetAsync);
         group.MapPut("/targets/{id:int}", UpdateTargetAsync);
         group.MapDelete("/targets/{id:int}", DeleteTargetAsync);
         group.MapPost("/targets/{id:int}/test", TestTargetAsync);
         group.MapPost("/targets/{id:int}/forget-host-key", ForgetHostKeyAsync);
-
-        // Not behind a staff session: the build token is the whole of what these ask for.
-        var build = open.MapGroup("/client-build")
-            .RequireRateLimiting(AdminResults.CLIENT_BUILD_POLICY);
-
-        build.MapGet("/manifest", ManifestAsync);
-        build.MapPost("/finished", FinishedAsync);
-        build.MapPost("/release", SendAsync);
     }
 
     private async Task<IResult> OverviewAsync(HttpContext http, CancellationToken ct) =>
         Results.Ok(await ResponseAsync(http, ct).ConfigureAwait(false));
 
-    private Task<IResult> UploadAsync(HttpContext http, CancellationToken ct) =>
+    private Task<IResult> BuildAsync(
+        ClientBuildRequest request,
+        HttpContext http,
+        CancellationToken ct
+    ) =>
         ChangeAsync(
             http,
-            "upload",
+            $"build and deploy{(request.Commit is null ? "" : $" commit {request.Commit}")}",
             async () =>
             {
-                await TakeAsync(
-                        http,
-                        ClientReleaseSource.Upload,
-                        AdminIdentity.Of(http).PlayerId,
-                        ct
-                    )
+                await client
+                    .BuildAsync(request.Commit, AdminIdentity.Of(http).PlayerId, ct)
                     .ConfigureAwait(false);
 
                 return null;
@@ -105,37 +112,66 @@ internal sealed class ClientReleaseEndpoints(
             ct
         );
 
-    private Task<IResult> DeleteReleaseAsync(int id, HttpContext http, CancellationToken ct) =>
-        ChangeAsync(
-            http,
-            $"delete release {id}",
-            async () =>
-                await client.DeleteReleaseAsync(id, ct).ConfigureAwait(false) ? null : NO_RELEASE,
-            ct
-        );
-
-    private Task<IResult> DeployAsync(
-        ClientDeployRequest request,
+    private Task<IResult> SaveRepositoryAsync(
+        ClientRepositoryInput input,
         HttpContext http,
         CancellationToken ct
     ) =>
         ChangeAsync(
             http,
-            $"deploy{(request.ReleaseId is { } id ? $" release {id}" : "")}{(request.Shuffle ? " and shuffle" : "")}",
+            "set repository",
             async () =>
-                await client
-                    .DeployAsync(
-                        request.ReleaseId,
-                        request.Shuffle,
-                        AdminIdentity.Of(http).PlayerId,
-                        ct
-                    )
-                    .ConfigureAwait(false)
-                    is null
-                    ? NO_RELEASE
-                    : null,
+            {
+                await client.SaveRepositoryAsync(input.ToEdit(), ct).ConfigureAwait(false);
+
+                return null;
+            },
             ct
         );
+
+    private Task<IResult> ForgetRepositoryAsync(HttpContext http, CancellationToken ct) =>
+        ChangeAsync(
+            http,
+            "forget repository",
+            async () =>
+                await client.ForgetRepositoryAsync(ct).ConfigureAwait(false) ? null : NO_REPOSITORY,
+            ct
+        );
+
+    /// <summary>The branches to choose from.</summary>
+    private Task<IResult> BranchesAsync(ClientRepositoryInput input, CancellationToken ct) =>
+        AnswerAsync(async () =>
+        {
+            var found = await client.ListBranchesAsync(input.ToEdit(), ct).ConfigureAwait(false);
+
+            return new ClientBranchesResponse([.. found.Branches], found.Default);
+        });
+
+    /// <summary>The newest commits of the branch, to build one of them.</summary>
+    private Task<IResult> CommitsAsync(CancellationToken ct) =>
+        AnswerAsync(async () =>
+        {
+            var commits = await client.ListCommitsAsync(ct).ConfigureAwait(false);
+
+            return commits.Select(ClientCommitResponse.From).ToArray();
+        });
+
+    /// <summary>What the repository was asked; not in the command log, for it changes nothing.</summary>
+    private static async Task<IResult> AnswerAsync<T>(Func<Task<T>> ask)
+    {
+        try
+        {
+            return Results.Ok(await ask().ConfigureAwait(false));
+        }
+        catch (ArgumentException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
+        }
+    }
 
     private Task<IResult> CancelAsync(HttpContext http, CancellationToken ct) =>
         ChangeAsync(
@@ -150,69 +186,54 @@ internal sealed class ClientReleaseEndpoints(
             ct
         );
 
-    private Task<IResult> ShuffleAsync(HttpContext http, CancellationToken ct) =>
+    private Task<IResult> RestartImagerAsync(HttpContext http, CancellationToken ct) =>
         ChangeAsync(
             http,
-            "shuffle",
+            "restart imager",
             async () =>
             {
-                await client.ShuffleAsync(ct).ConfigureAwait(false);
+                await client.RestartImagerAsync(ct).ConfigureAwait(false);
 
                 return null;
             },
-            ct
-        );
-
-    private Task<IResult> ActivateAsync(HttpContext http, CancellationToken ct) =>
-        ChangeAsync(
-            http,
-            "activate",
-            async () =>
-            {
-                await client
-                    .ActivateAsync(AdminIdentity.Of(http).PlayerId, ct)
-                    .ConfigureAwait(false);
-
-                return null;
-            },
-            ct
-        );
-
-    private Task<IResult> DiscardAsync(HttpContext http, CancellationToken ct) =>
-        ChangeAsync(
-            http,
-            "discard",
-            async () =>
-                await client.DiscardPendingAsync(ct).ConfigureAwait(false)
-                    ? null
-                    : throw new InvalidOperationException(NOTHING_PENDING),
             ct
         );
 
     /// <summary>
-    /// Makes a new build token, saves it as the hotel's, and answers with it once. The token
-    /// before it opens nothing any more as soon as the setting is saved.
+    /// Points the panel at the imager, and the client, which draws groups' badges from it. Taken away,
+    /// the client's variables stay: they may name another by now.
     /// </summary>
-    private async Task<IResult> MakeBuildTokenAsync(HttpContext http, CancellationToken ct)
-    {
-        const string ACTION = "build token";
-        var player = AdminIdentity.Of(http).PlayerId;
+    private Task<IResult> SaveImagerAddressAsync(
+        ClientImagerAddressInput input,
+        HttpContext http,
+        CancellationToken ct
+    ) =>
+        ChangeAsync(
+            http,
+            "set imager address",
+            async () =>
+            {
+                var player = AdminIdentity.Of(http).PlayerId;
+                var url = (input.Url ?? "").Trim().TrimEnd('/');
 
-        try
-        {
-            var token = await client.MakeBuildTokenAsync(player, ct).ConfigureAwait(false);
+                await settings
+                    .SaveAsync(IMAGER_URL, JsonSerializer.Serialize(url), player, ct)
+                    .ConfigureAwait(false);
 
-            await LogAsync(player, ACTION, CommandOutcome.Completed, ct).ConfigureAwait(false);
+                if (url.Length > 0)
+                    await variables
+                        .SetAsync(
+                            ClientAddressVariables.GroupBadgesFrom(url),
+                            "The imager's address",
+                            player,
+                            ct
+                        )
+                        .ConfigureAwait(false);
 
-            return Results.Ok(new ClientBuildTokenResponse(token));
-        }
-        catch (InvalidOperationException ex)
-        {
-            await LogAsync(player, ACTION, CommandOutcome.Failed, ct).ConfigureAwait(false);
-
-            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
-        }
-    }
+                return null;
+            },
+            ct
+        );
 
     private Task<IResult> CreateTargetAsync(
         PublishTargetInput input,
@@ -282,128 +303,6 @@ internal sealed class ClientReleaseEndpoints(
             ct
         );
 
-    private async Task<IResult> ManifestAsync(HttpContext http, CancellationToken ct)
-    {
-        if (!HasBuildToken(http))
-            return AdminResults.Error(StatusCodes.Status401Unauthorized, BAD_TOKEN);
-
-        var manifest = await protocol.ReadForClientAsync(waiting: true, ct).ConfigureAwait(false);
-
-        return Results.Ok(
-            new ClientBuildManifestResponse(
-                manifest.Ids.Revision,
-                manifest.Encryption,
-                manifest.Ids.Incoming,
-                manifest.Ids.Outgoing
-            )
-        );
-    }
-
-    private async Task<IResult> FinishedAsync(
-        HttpContext http,
-        ClientBuildFinishedRequest request,
-        CancellationToken ct
-    )
-    {
-        const string ACTION = "build finished";
-
-        if (!HasBuildToken(http))
-            return AdminResults.Error(StatusCodes.Status401Unauthorized, BAD_TOKEN);
-
-        try
-        {
-            var report = await client
-                .ReportBuildAsync(request.Revision ?? string.Empty, ct)
-                .ConfigureAwait(false);
-
-            if (report == ClientBuildReport.NothingToDo)
-                return Results.Ok(
-                    new ClientBuildFinishedResponse(false, client.ReloadNoticeSeconds)
-                );
-
-            var begun = report == ClientBuildReport.Changing;
-
-            await LogBuildAsync(
-                    ACTION,
-                    begun ? CommandOutcome.Completed : CommandOutcome.Failed,
-                    ct
-                )
-                .ConfigureAwait(false);
-
-            return begun
-                ? Results.Ok(new ClientBuildFinishedResponse(true, client.ReloadNoticeSeconds))
-                : AdminResults.Error(StatusCodes.Status409Conflict, OTHER_BUILD);
-        }
-        catch (InvalidOperationException ex)
-        {
-            await LogBuildAsync(ACTION, CommandOutcome.Failed, ct).ConfigureAwait(false);
-
-            return AdminResults.Error(StatusCodes.Status409Conflict, ex.Message);
-        }
-    }
-
-    private async Task<IResult> SendAsync(HttpContext http, CancellationToken ct)
-    {
-        const string ACTION = "release sent";
-
-        if (!HasBuildToken(http))
-            return AdminResults.Error(StatusCodes.Status401Unauthorized, BAD_TOKEN);
-
-        try
-        {
-            var release = await TakeAsync(http, ClientReleaseSource.Build, NOBODY, ct)
-                .ConfigureAwait(false);
-            var message = release.Problem
-                ?? await client.DeployArrivedAsync(release.Id, ct).ConfigureAwait(false);
-
-            await LogBuildAsync(ACTION, CommandOutcome.Completed, ct).ConfigureAwait(false);
-
-            return Results.Ok(new ClientReleaseArrivedResponse(message));
-        }
-        catch (ArgumentException ex)
-        {
-            await LogBuildAsync(ACTION, CommandOutcome.Failed, ct).ConfigureAwait(false);
-
-            return AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message);
-        }
-    }
-
-    /// <summary>The request's body as a release, which may be larger than the server takes otherwise.</summary>
-    private async Task<ClientReleaseSnapshot> TakeAsync(
-        HttpContext http,
-        ClientReleaseSource source,
-        PlayerId player,
-        CancellationToken ct
-    )
-    {
-        // One byte more, so that the service says in words what the server would only refuse.
-        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
-            limit.MaxRequestBodySize = client.UploadMaxBytes + 1;
-
-        try
-        {
-            return await client
-                .AddReleaseAsync(http.Request.Body, source, player, ct)
-                .ConfigureAwait(false);
-        }
-        catch (BadHttpRequestException ex)
-            when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
-        {
-            throw new ArgumentException(
-                $"The client is larger than {client.UploadMaxBytes / (1024 * 1024)} MB.",
-                ex
-            );
-        }
-    }
-
-    private bool HasBuildToken(HttpContext http)
-    {
-        var header = http.Request.Headers[HeaderNames.Authorization].ToString();
-
-        return header.StartsWith(BEARER, StringComparison.OrdinalIgnoreCase)
-            && client.IsBuildToken(header[BEARER.Length..].Trim());
-    }
-
     /// <summary>
     /// A change staff make, logged with how it ended, and answered with the client as it is then.
     /// <paramref name="change"/> gives what there is none of, for a 404.
@@ -453,62 +352,52 @@ internal sealed class ClientReleaseEndpoints(
         CancellationToken ct
     ) => audit.WriteAsync(AdminActionLog.CLIENT, player, action, outcome, ct);
 
-    private Task LogBuildAsync(string action, CommandOutcome outcome, CancellationToken ct) =>
-        audit.WriteAsync(
-            AdminActionLog.CLIENT,
-            NOBODY,
-            action,
-            outcome,
-            AdminActionLog.CLIENT_BUILD_SOURCE,
-            ct
-        );
-
     private async Task<ClientOverviewResponse> ResponseAsync(HttpContext http, CancellationToken ct)
     {
-        var status = await client.GetStatusAsync(ct).ConfigureAwait(false);
-        var releases = await client.ListReleasesAsync(ct).ConfigureAwait(false);
+        // Before the job is read: turning the imager on may start one.
+        var drawing = await client.GetImagerAsync(ct).ConfigureAwait(false);
+        var status = client.GetStatus();
+        var release = await client.GetLiveReleaseAsync(ct).ConfigureAwait(false);
         var targets = await client.ListTargetsAsync(ct).ConfigureAwait(false);
-        var names = await NamesAsync(releases, ct).ConfigureAwait(false);
+        var repository = await client.GetRepositoryAsync(ct).ConfigureAwait(false);
 
         return new ClientOverviewResponse(
             status.Revision,
-            status.PendingRevision,
-            status.ActivatesAtUtc,
             status.Encrypts,
             status.ShuffleOnRelease,
-            status.DeployOnArrival,
-            status.HookConfigured,
-            status.BuildTokenConfigured,
+            status.DeployOnPush,
             status.Job is { } job ? ClientJobResponse.From(job) : null,
-            [.. releases.Select(x => ClientReleaseResponse.From(x, names))],
+            release is not null
+                ? ClientReleaseResponse.From(
+                    release,
+                    await BuilderOfAsync(release, ct).ConfigureAwait(false)
+                )
+                : null,
             [.. targets.Select(ClientTargetResponse.From)],
-            client.UploadMaxBytes,
+            repository is not null ? ClientRepositoryResponse.From(repository) : null,
+            ClientImagerResponse.From(drawing, config.CurrentValue.ImagerUrl.TrimEnd('/')),
+            status.BuildProblem,
             await grainFactory
                 .HoldsAsync(http, PermissionNodes.Settings.MANAGE, ct)
+                .ConfigureAwait(false),
+            await grainFactory
+                .HoldsAsync(http, PermissionNodes.Admin.CLIENT_REPOSITORY, ct)
                 .ConfigureAwait(false)
         );
     }
 
-    /// <summary>The names of the staff who uploaded releases, by id.</summary>
-    private async Task<IReadOnlyDictionary<int, string>?> NamesAsync(
-        IReadOnlyList<ClientReleaseSnapshot> releases,
-        CancellationToken ct
-    )
+    /// <summary>Who had the release built; null when a push did, and for one who is gone.</summary>
+    private async Task<string?> BuilderOfAsync(ClientReleaseSnapshot release, CancellationToken ct)
     {
-        var ids = releases
-            .Where(x => x.PlayerId > 0)
-            .Select(x => new PlayerId(x.PlayerId))
-            .Distinct()
-            .ToList();
-
-        if (ids.Count == 0)
+        if (release.PlayerId <= 0)
             return null;
 
+        var player = new PlayerId(release.PlayerId);
         var names = await grainFactory
             .GetPlayerDirectoryGrain()
-            .GetPlayerNamesAsync(ids, ct)
+            .GetPlayerNamesAsync([player], ct)
             .ConfigureAwait(false);
 
-        return names?.ToDictionary(x => x.Key.Value, x => x.Value);
+        return names?.GetValueOrDefault(player);
     }
 }

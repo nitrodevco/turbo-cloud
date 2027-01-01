@@ -14,6 +14,7 @@ using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Variables;
 using Turbo.Habbo;
 using Turbo.Main.Startup;
+using Turbo.Primitives.ClientReleases;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -43,8 +44,7 @@ public sealed class SetupHotelTests : IDisposable
                     "Enabled": true,
                     "PanelUrl": "https://admin.example.com",
                     "ImagerUrl": "https://imager.example.com/"
-                },
-                "ClientUpdate": { "BuildToken": "of-the-file" }
+                }
             }
         }
         """;
@@ -82,6 +82,7 @@ public sealed class SetupHotelTests : IDisposable
                 NullLogger<GamedataVariableService>.Instance
             )
         );
+        services.AddSingleton(Fakes.Create<IClientReleaseService>());
         _services = services.BuildServiceProvider();
     }
 
@@ -112,22 +113,6 @@ public sealed class SetupHotelTests : IDisposable
         _settings.Live<WebConfig>().SiteUrl.Should().Be("https://example.com");
         said.Should().Contain(SITE);
         (await ApplyAsync("{}")).Should().NotContain(SITE, "there is nothing over it any more");
-    }
-
-    [Fact]
-    public async Task TheClientsBuildToken_IsTheFiles_WhichItsBuildHasToo()
-    {
-        await _settings.Settings.SaveAsync(
-            "Turbo:ClientUpdate:BuildToken",
-            "\"made-in-the-panel\"",
-            new PlayerId(7),
-            Ct
-        );
-
-        var said = await ApplyAsync("{}");
-
-        _settings.Live<ClientUpdateConfig>().BuildToken.Should().Be("of-the-file");
-        said.Should().NotContain("made-in-the-panel").And.NotContain("of-the-file");
     }
 
     [Fact]
@@ -195,6 +180,12 @@ public sealed class SetupHotelTests : IDisposable
         var after = await TargetAsync();
         after.PublicUrl.Should().Be("https://assets.example.com");
         after.Should().BeEquivalentTo(before, x => x.Excluding(t => t.PublicUrl));
+        Fakes
+            .Log.Calls.Should()
+            .ContainSingle(
+                x => x.Method == "PublishAgainAtStartAsync",
+                "the client has the old address of its configuration"
+            );
     }
 
     [Fact]
@@ -302,7 +293,7 @@ public sealed class SetupHotelTests : IDisposable
 
         await SetupHotel.ApplyAsync(
             _services,
-            await SetupHotelFile.ReadAsync(file, Ct),
+            await SetupFile.ReadAsync<SetupHotelFile>(file, Ct),
             onlyAddresses,
             new SetupConsole(TextReader.Null, output),
             Ct
@@ -330,9 +321,6 @@ public sealed class SetupHotelTests : IDisposable
         services.Configure<AdminConfig>(configuration.GetSection(AdminConfig.SECTION_NAME));
         services.Configure<WebConfig>(configuration.GetSection(WebConfig.SECTION_NAME));
         services.Configure<GamedataConfig>(configuration.GetSection(GamedataConfig.SECTION_NAME));
-        services.Configure<ClientUpdateConfig>(
-            configuration.GetSection(ClientUpdateConfig.SECTION_NAME)
-        );
     }
 
     /// <summary>The options as the settings have them now, as the host's own monitor gives them.</summary>

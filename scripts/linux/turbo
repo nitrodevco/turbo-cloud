@@ -16,7 +16,7 @@ turbo owner                     make a link for a new owner, or for one who lost
 turbo deploy [part...]          update: pull the newest version, build it and put it live
 turbo pull [part...]            only pull it, and show what is new
 turbo build [part...]           only build what was pulled, and put it live
-turbo auto on|off [part...]     turn automatic updates on or off
+turbo auto on|off [part...]     turn automatic updates on or off (the client's: in the admin panel)
 turbo auto at 05:00 | any       update only at that time, or as soon as there is something new
 turbo cert                      show each certificate, and whether its address works
 turbo cert renew                renew the certificates now (they also renew by themselves)
@@ -25,7 +25,8 @@ turbo remove                    delete the hotel from this server, to start over
 turbo start|stop|restart [server|imager]
 turbo logs [server|imager|deploy|web]
 
-Parts: server panel site client imager. Without one, a command is for all of them.
+Parts: server panel site client. Without one, a command is for all of them. The client is built by the hotel
+itself, and its imager with it: deploy asks it to, and the admin panel shows how that goes, under Client.
 HELP
 }
 
@@ -57,8 +58,21 @@ status() {
 
   printf '%-8s %-10s %-22s %s\n' PART LIVE AUTO-DEPLOY STATE
   for part in $PARTS; do
-    # The client's has the packet ids it was built with behind it.
-    live="$(cut -d' ' -f1 "$TURBO_DIR/state/$part.live" 2>/dev/null || true)"
+    # The hotel builds that one, and has how it goes in the panel. The page names its build.
+    if [ "$part" = client ] && [ ! -f "$TURBO_DIR/state/client.live" ]; then
+      live="$(as_turbo sed -n 's/.*<meta name="nitro-build" content="\([^"]*\)".*/\1/p' "$TURBO_DIR/www/client/current/index.html" 2>/dev/null || true)"
+      printf '%-8s %-10s %-22s %s\n' client "${live:0:9}" "see the panel" "$([ -n "$live" ] && echo served || echo "not built")"
+      continue
+    fi
+
+    # That one too, with the client. Its service says which one runs.
+    if [ "$part" = imager ]; then
+      live="$(as_turbo jq -r '.running.commit // empty' "$TURBO_DIR/server/.deploy/shared/client-releases/imager/state.json" 2>/dev/null || true)"
+      printf '%-8s %-10s %-22s %s\n' imager "${live:0:9}" "with the client" "$(systemctl is-active turbo-imager.service || true)"
+      continue
+    fi
+
+    live="$(cat "$TURBO_DIR/state/$part.live" 2>/dev/null || true)"
     newest="$(as_turbo git -C "$TURBO_DIR/$part" rev-parse --verify --quiet '@{upstream}' || true)"
 
     auto=off
@@ -68,7 +82,7 @@ status() {
     fi
 
     case "$part" in
-      server | imager) runs="$(systemctl is-active "turbo-$part.service" || true)" ;;
+      server) runs="$(systemctl is-active turbo-server.service || true)" ;;
       *) if [ -e "$TURBO_DIR/www/$part/current/index.html" ]; then runs="served"; else runs="not built"; fi ;;
     esac
 
@@ -131,9 +145,14 @@ auto() {
     on | off)
       local to="$1"
       shift
-      for part in "$@"; do has "$part" "$PARTS" || fail "There is no part $part here. Installed: $PARTS"; done
+      for part in "$@"; do
+        has "$part" "$PARTS" || fail "There is no part $part here. Installed: $PARTS"
+        ! has "$part" "client imager" || fail "The hotel updates its client and the imager itself: in the admin panel, under Client, turn Auto deploy $to."
+      done
       for part in $PARTS; do
-        if has "$part" "${*:-$PARTS}"; then
+        if has "$part" "client imager"; then
+          continue
+        elif has "$part" "${*:-$PARTS}"; then
           [ "$to" = off ] || next="$next $part"
         elif has "$part" "$AUTO"; then
           next="$next $part"

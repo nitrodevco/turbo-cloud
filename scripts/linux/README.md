@@ -13,9 +13,8 @@ curl -fsSL https://get.nitrodev.co/install.sh | sudo bash
 | `setup.sh`, `setup/` | Asks everything step by step, writes the hotel's settings, builds and starts it; also `turbo setup`, which shows the answers to change any of them, `turbo urls` for the addresses alone, and `turbo remove`, which takes it all away | root, which hands the hotel's work to its user |
 | `answers.example` | Every question, for an install that asks nothing | |
 | `turbo` | The command for afterwards, linked from `/usr/local/bin` | root, which hands the hotel's work to its user |
-| `deploy.sh` | Builds the parts from their repositories and puts them live | the hotel's user |
-| `client-page.mjs` | Points a built client at its own hotel | the hotel's user |
-| `imager-start.sh`, `imager-env.mjs` | Start the imager with the hotel's own addresses | the hotel's user |
+| `deploy.sh` | Builds the parts from their repositories and puts them live, and asks the hotel to do so with its client | the hotel's user |
+| `imager-start.sh` | Starts the imager's service, [`scripts/imager`](../../docs/client-releases.md#the-imager) | the hotel's user |
 | `systemd/` | The services, with `@DIR@` and `@USER@` for the folder and the user | |
 | `site/` | What the install address says besides `install.sh` ([below](#the-install-address)) | |
 | `try.ps1` | Tries all of it in Docker, on a Windows computer | you |
@@ -33,9 +32,9 @@ powershell -ExecutionPolicy Bypass -File scripts/linux/try.ps1
 
 It makes an empty Ubuntu and runs the installer in it as a real server would, asking what it asks
 there. The server comes from this folder as it is now, committed or not. So do the panel and the site when
-`turbo-admin` and `turbo-web` are checked out, and the client when there is a `nitro-next` beside this folder or
-beside one above it. What isn't checked out comes from GitHub, as all of it does in a real install. The addresses it proposes
-work in a browser on the same computer. A hotel with the client needs 12 GB free.
+`turbo-admin` and `turbo-web` are checked out. What isn't checked out comes from GitHub, as all of it does in a
+real install. So does the client: the hotel builds it itself, and only from an address on the web. The addresses it
+proposes work in a browser on the same computer. A hotel with the client needs 12 GB free.
 
 - `-Push` gives it this folder again, as a push to GitHub would, to try the automatic deploy.
 - `-Remove` takes away everything it made.
@@ -92,8 +91,8 @@ It was set up once:
   repositories: a path, limit or header that changes in one changes in the other.
 - Each script is one `main` called on its last line, so that it is read whole before any of it runs: a
   deploy replaces the file it is running from, and `install.sh` may come through a pipe.
-- The client and the imager are one repository, cloned once, in two folders (`git worktree`). Not in one: a
-  build of either leaves only its own packages in the folder, and the imager loads its from there.
-- A part goes live by moving a link to a finished build, never by building where it is served from.
+- The client and its imager are the server's to build and publish (`docs/client-releases.md`), so that there is one way to
+  do it: `deploy.sh` tells it from where and to where, once, and asks for a build. Nothing of them is cloned here.
+- The panel and the site go live by moving a link to a finished build, never by building where it is served from.
 - Check them with `shellcheck -S warning`, and try an install on a clean Ubuntu
   (above).

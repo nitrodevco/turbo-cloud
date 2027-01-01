@@ -10,9 +10,10 @@ using Turbo.Database.Entities.ClientReleases;
 namespace Turbo.Gamedata.ClientReleases;
 
 /// <summary>
-/// A release's zip: what the client's build leaves in <c>dist</c>, at the zip's root or in one
-/// folder. Opening it checks everything a publish relies on, so one that can't be published is
-/// refused as it arrives, with an <see cref="ArgumentException"/> that says why.
+/// A release's zip: what the client's build left in <c>dist</c>. Opening it checks everything a
+/// publish relies on, so a build that can't be published is refused as it is packed, with an
+/// <see cref="ArgumentException"/> that says why. The live one may still be a zip staff uploaded
+/// before the hotel built its own, which can have the build in a folder.
 /// </summary>
 internal sealed class ClientBuildArchive : IDisposable
 {
@@ -118,14 +119,14 @@ internal sealed class ClientBuildArchive : IDisposable
         files.Remove(RECORD_FILE);
 
         if (!files.TryGetValue(PAGE_FILE, out var page))
-            throw new ArgumentException($"The zip has no {PAGE_FILE}.");
+            throw new ArgumentException($"The build has no {PAGE_FILE}.");
 
         if (
             !files.ContainsKey(record.Hotel!)
             || Count(Encoding.UTF8.GetString(Read(page)), record.Hotel!) != 1
         )
             throw new ArgumentException(
-                $"Its {PAGE_FILE} doesn't load {record.Hotel} once, so the hotel's packet ids can't be put in. Build the client again."
+                $"Its {PAGE_FILE} doesn't load {record.Hotel} once, so the hotel's packet ids can't be put in."
             );
 
         return new ClientBuildArchive(zip, files, record);
@@ -139,7 +140,7 @@ internal sealed class ClientBuildArchive : IDisposable
             .Select(x => x[..^RECORD_FILE.Length])
             .FirstOrDefault()
         ?? throw new ArgumentException(
-            $"The zip has no {RECORD_FILE}: send what a build of the client leaves in packages/nitro-react/dist, of a version that writes that file."
+            $"The build has no {RECORD_FILE}. This version of the client doesn't write one yet: build a newer one."
         );
 
     private static ClientBuildRecord RecordOf(Dictionary<string, ZipArchiveEntry> files)

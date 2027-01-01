@@ -199,6 +199,7 @@ public sealed class AdminConfig
     /// <c>https://imager.example.com</c>. It must send CORS headers for previews drawn on a
     /// canvas. Empty, previews show no avatars.
     /// </summary>
+    [LiveSetting]
     [UrlSetting]
     public string ImagerUrl { get; init; } = "";
 

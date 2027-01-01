@@ -1648,7 +1648,7 @@ passkey; they add more while signed in instead.
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Client page, and the Bundle discounts and Online rewards pages, which edit settings. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
-| `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also rotating the packet ids, calling the deploy address and bringing a client build into use (`docs/packet-ids.md`). |
+| `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also building and deploying the client with its imager, and where it goes (`docs/client-releases.md`). |
 | `admin.content.view` | The Content page: achievements, badges, the navigator's categories, currencies, daily tasks and quests; the Groups page; the Rooms page's Room models and Room polls tabs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
 | `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
 | `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
@@ -1656,6 +1656,7 @@ passkey; they add more while signed in instead.
 | `admin.plugins.manage` | Reloading a plugin, scanning the plugin folders again, and turning a plugin off or on on that page. |
 | `admin.plugins.install` | With `admin.plugins.manage`: installing a plugin package on that page, when `Turbo:Plugin:UploadEnabled` is on. No wildcard grants it. |
 | `admin.plugins.uninstall` | With `admin.plugins.manage`: uninstalling a plugin on that page, its dry run, and the SQL export of its tables. No wildcard grants it. |
+| `admin.client.repository` | With `settings.manage`: choosing the git repository and branch the Client page builds the client from. Building it runs that repository's code on the server, so no wildcard grants it. |
 
 ### How a route says who may call it
 
@@ -2038,13 +2039,13 @@ only in the files and the environment. `docs/settings.md` has the details.
 
 ## The client
 
-The **Client** page (Server → Client) publishes the hotel's client. **Releases** has the builds that
-were uploaded or sent, and deploys one or goes back to an earlier one. **Targets** is where they go: a folder on this server, or
-a web host over SFTP, FTPS or FTP, and the hook and build token of a client that is built somewhere
-else. **Packet ids** shows the revision the hotel speaks, and **Shuffle** gives every packet a new
-random id and makes a new encryption key, now or with every release. `admin.settings.view` to see it,
-`settings.manage` to change anything. [Client Releases](client-releases.md) has the steps, the settings
-and the routes; [Packet Ids](packet-ids.md) what the ids are.
+The **Client** page (Server → Client) builds and publishes the hotel's client. **Release** has the one that
+is live, with its packet ids, and the git repository and branch the server builds the next one from, when you press
+**Build and deploy** or at every push. Below it are the **Targets** it goes to: a folder on this server, or a web
+host over SFTP, FTPS or FTP. Each deploy gives the client and the hotel new packet ids and a new encryption key.
+`admin.settings.view` to see it, `settings.manage` to change anything, and `admin.client.repository` too to choose
+the repository. [Client Releases](client-releases.md) has the steps, the settings and the routes;
+[Packet Ids](packet-ids.md) what the ids are.
 
 ## Database backups
 
@@ -2127,7 +2128,7 @@ them.
 | `CatalogBuilderItemLimit` | `500` | | Items a catalog page builder's preview lists at once. |
 | `ClientLoginUrl` | empty | `TURBO_ADMIN_CLIENT_LOGIN_URL` | The client's login address with `{ticket}` where the ticket goes, e.g. `https://hotel.example.com/client?sso={ticket}`. Set, a new ticket also comes as a login link, and an image address in the external variables that names no host is read under it. |
 | `ClientPreviewUrl` | empty | `TURBO_ADMIN_CLIENT_PREVIEW_URL` | The client page the panel draws previews in with the game's own windows (the client's `?preview` host), e.g. `https://hotel.example.com/client`. Empty uses the page of `ClientLoginUrl`. The client takes a preview only from an origin its `preview.allowed_origins` external variable names: set it to the panel's origin (`PanelUrl`). |
-| `ImagerUrl` | empty | `TURBO_ADMIN_IMAGER_URL` | The nitro-imager the panel draws avatars with, e.g. `https://imager.example.com`: the speakers' heads in the chat style previews. It must serve images to other sites (nitro-imager does). Empty, previews draw no avatars. |
+| `ImagerUrl` | empty | `TURBO_ADMIN_IMAGER_URL` | The nitro-imager the panel draws avatars with, e.g. `https://imager.example.com`: the speakers' heads in the chat style previews. It must serve images to other sites (nitro-imager does). Empty, previews draw no avatars. The Client page sets it for an imager [the hotel builds](client-releases.md#the-imager). |
 | `TicketMaxLifetimeDays` | `365` | | The longest a ticket from the panel can work for, short of never. |
 | `RoomAlertMaxLength` | `500` | | The longest room alert the panel sends. |
 | `RoomMuteMaxMinutes` | `60` | | The longest the panel mutes a player in a room. |

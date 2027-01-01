@@ -19,6 +19,7 @@ DB_WHERE=here
 #DB_PASSWORD=
 
 # --- Automatic updates: yes pulls and deploys them by itself, no leaves them for sudo turbo deploy.
+# The client's own are in the admin panel afterwards, under Client.
 AUTO_HOTEL=yes
 
 # --- The game client and its imager.

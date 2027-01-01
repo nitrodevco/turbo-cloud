@@ -9,14 +9,18 @@ ask_updates() {
 
   if has client "$PARTS"; then
     say ""
-    choose AUTO_CLIENT "For nitro-react and nitro-imager:" \
-      "yes|Updates are automatically pulled and deployed" \
-      "no|Manual updates, with: sudo turbo deploy client imager"
+    if [ -f "$DIR/www/client/current/index.html" ]; then
+      say "nitro-react's and nitro-imager's are in the admin panel: Client > Release > Auto deploy."
+    else
+      choose AUTO_CLIENT "For nitro-react and nitro-imager:" \
+        "yes|Updates are automatically pulled and deployed, and whoever is in the game is reconnected" \
+        "no|Manual updates, with: sudo turbo deploy client"
+    fi
   fi
 
   AUTO=""
   if [ "$AUTO_HOTEL" = yes ]; then AUTO="server panel site"; fi
-  if has client "$PARTS" && [ "$AUTO_CLIENT" = yes ]; then AUTO="$AUTO client imager"; fi
+  if has client "$PARTS" && [ "$AUTO_CLIENT" = yes ]; then AUTO="$AUTO client"; fi
   AUTO="${AUTO# }"
 
   say ""

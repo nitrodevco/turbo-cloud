@@ -7,13 +7,15 @@ using Turbo.Primitives.ClientReleases.Enums;
 namespace Turbo.Database.Entities.ClientReleases;
 
 /// <summary>
-/// A build of the client the hotel was given. Its files are a zip in the release folder, named by
-/// this row's id, with no hotel's packet ids in them: those are written in as it is published.
+/// A build of the client that is live, or is about to be; the one before it is let go of then. Its
+/// files are a zip in the release folder, named by this row's id, with no hotel's packet ids in
+/// them: those are written in as it is published.
 /// </summary>
 [Table("client_releases")]
 public class ClientReleaseEntity : TurboEntity
 {
     public const int BUILD_MAX_LENGTH = 128;
+    public const int COMMIT_TITLE_MAX_LENGTH = 200;
 
     /// <summary>The build's own name, as the client's page has it.</summary>
     [Column("build")]
@@ -27,9 +29,19 @@ public class ClientReleaseEntity : TurboEntity
     [Column("size")]
     public required long Size { get; set; }
 
-    /// <summary>Who uploaded it; zero for one a build sent.</summary>
+    /// <summary>Who had it built; zero for one a push made.</summary>
     [Column("player_id")]
     public required int PlayerId { get; set; }
+
+    /// <summary>The branch the server built it from; null for one from before it did.</summary>
+    [Column("branch")]
+    [MaxLength(ClientRepositoryEntity.BRANCH_MAX_LENGTH)]
+    public string? Branch { get; set; }
+
+    /// <summary>The first line of its commit's message, when the server built it.</summary>
+    [Column("commit_title")]
+    [MaxLength(COMMIT_TITLE_MAX_LENGTH)]
+    public string? CommitTitle { get; set; }
 
     /// <summary>Whether it is the one players load. At most one is.</summary>
     [Column("live")]

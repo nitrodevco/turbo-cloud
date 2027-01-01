@@ -143,6 +143,31 @@ one of these uses it, and does not copy a neighbour.
   (`Turbo.Runtime/Secrets`) that names its key: the `[SecretSetting]` option when set, or else a
   key file made once in the feature's folder. Each feature keeps its own key, so what one sealed
   stays readable when another's key is replaced.
+- **A program that runs others' code gets an environment made for it**, as `BuildCommands`
+  (`Turbo.Gamedata/ClientReleases/Building`) gives git and the client's build: the few variables it
+  needs by name, never the server's own, where `start.sh` puts the whole `.env` with the database's
+  password. A token goes to the one program that needs it, in its environment and for one host; in an
+  argument or an address every user of the machine can read it.
+- **A commit staff name is found on its branch, and reached from the branch's newest**
+  (`ClientSourceBuild.FindAsync`, `ClientGit.CheckOutAsync`), never asked of the host by its hash.
+  GitHub gives out the commits of every fork and pull request under the repository's own address, so a
+  hash alone would let whoever may press Build run a stranger's code, past the permission that choosing
+  the repository takes; and a plain git server gives out none that way.
+- **`ClientReleaseService` alone publishes the client**, and the hotel's ids change as the last step of its
+  deploy, once every target has the whole client. There were four ways (an upload, a build sent with a token,
+  a hook at another host, the Linux scripts' own build), and each had to learn again when the ids may
+  change. Another process that wants a client asks the running server for one
+  (`Turbo.Main setup --client`, `AskForBuildAsync`); it does not publish.
+- **What has to go on while the hotel restarts is a service of its own**, never a child of the host: the
+  imager (`scripts/imager/serve.mjs`). It and the hotel (`ClientImager`) meet only in a folder, each writing its
+  own file whole (beside it, then moved): what is wanted with a request id, and what became of it with the
+  time. A name changed on one side is changed on the other, and in both tests
+  (`scripts/tests/test_imager_service.py`, `ImagerServiceStub`).
+- **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
+  `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
+  the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back
+  only when the server itself was stopped: a build that fails, or that takes the server down with it,
+  is otherwise begun again every minute.
 - **GitHub is asked through `GitHubClient`** (`Turbo.Runtime/GitHub`): a release by tag or the
   newest, the commit a branch is at, and the source archive of either. It takes the API address
   from the caller's config class and holds nothing plugin-specific.

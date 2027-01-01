@@ -19,7 +19,7 @@
     - [By Itself](#by-itself)
     - [When a Deploy Fails](#when-a-deploy-fails)
 - [The Client and the Imager](#the-client-and-the-imager)
-    - [Its Packet Ids](#its-packet-ids)
+    - [Building the Client](#building-the-client)
 - [Every Day](#every-day)
 - [Where Everything Is](#where-everything-is)
 
@@ -169,7 +169,8 @@ hotel, so keep it to yourself.
   the hotel gets a database and a user of its own in it, `turbo`, or `turbo_2` when that name is taken. If
   something else has ports 80 and 443, Caddy stays out.
 - Makes the user who runs the hotel, `turbo` or the name you gave. It can't sign in or become root.
-- Clones the repositories into `/srv/turbo`, installs .NET and Node.js for that user, and builds. A .NET or
+- Clones the repositories into `/srv/turbo`, installs .NET and Node.js for that user, and builds. The client is
+  [built by the hotel itself](#building-the-client) once it runs, and the installer waits for that. A .NET or
   Node.js the server has already is left alone and not used: a deploy brings the hotel's own up to date by itself.
 - Writes everything you answered to `/srv/turbo/server/appsettings.Production.json`. Only the
   hotel's user can read it.
@@ -197,7 +198,8 @@ The parts are `server`, `panel`, `site` and `client`, which the imager comes wit
 
 A repository has to be one anyone can clone. For a private one, use its `git@` address, give the hotel's
 user a deploy key (in `/srv/turbo/home/.ssh`) and run the installer again. The server's own needs one for
-root as well, who takes its scripts from it.
+root as well, who takes its scripts from it. The client's takes no `git@` address: set a private one
+[in the panel](client-releases.md#setting-the-repository), with its access token.
 
 ## Changing Something
 
@@ -340,18 +342,21 @@ hotel: everyone in it is disconnected for some seconds.
 
 ### By Hand
 
-`turbo deploy` pulls and builds in one go. You can do each by itself, such as to see what is new in the client
+`turbo deploy` pulls and builds in one go. You can do each by itself, such as to see what is new in the site
 before players get it:
 
 ```shell
-sudo turbo pull client       # bring /srv/turbo/client to what is newest, and say what that brought
-sudo turbo build client      # build what is in that folder, and put it live
-sudo turbo deploy client     # both
+sudo turbo pull site         # bring /srv/turbo/site to what is newest, and say what that brought
+sudo turbo build site        # build what is in that folder, and put it live
+sudo turbo deploy site       # both
 ```
 
 `build` takes the folder as it is, so it also builds again what is live already. All three take any of the parts,
 or several, and work with automatic updates on or off. With them on, the next round deploys what you only pulled:
-`sudo turbo auto off client` stops that.
+`sudo turbo auto off site` stops that.
+
+The hotel builds its [client](#building-the-client) itself. `sudo turbo deploy client`, or `build client`, asks it to
+build the newest, as **Build and deploy** in the panel does.
 
 ### By Itself
 
@@ -367,6 +372,9 @@ sudo turbo auto off          # nothing by itself
 sudo turbo auto at 05:00     # only at five in the morning, by the server's clock
 sudo turbo auto at any       # whenever there is something new
 ```
+
+The client and the imager aren't among these parts: the hotel looks for their updates itself, each minute, and **Auto
+deploy** in the panel turns that on and off ([below](#building-the-client)).
 
 The `turbo` command and the services belong to the server's administrator, so a deploy leaves them alone. Run
 the installer again now and then to bring those up to date too.
@@ -389,42 +397,40 @@ A folder you changed something in is not deployed over: keep your changes in a f
 
 ## The Client and the Imager
 
-Both come from [nitro-next](https://github.com/nitrodevco/nitro-next), which is cloned once. The imager's folder
-is a second [working tree](https://git-scm.com/docs/git-worktree) of the client's clone, so that each has only
-the packages it needs, and a build of the one never touches the other while it runs.
+Both come from [nitro-next](https://github.com/nitrodevco/nitro-next), and the hotel builds both from the same commit.
 
-- **The client** (`nitro-react`) is built to plain files. Its page reads the configuration it ships
-  with, and over that your hotel's [external variables](gamedata.md), at its own address: change one in the
-  panel, and the client has it the next time it is opened, without a build.
-- **The imager** (`nitro-imager`) draws avatars and group badges, and takes about 1 GB of memory. It
-  reads where the hotel's clothing and furniture are each time it starts, so restart it after you publish to an
-  asset host for the first time: `sudo turbo restart imager`. Anything else it can be told goes in
-  `/srv/turbo/imager/.env`.
+- **The client** (`nitro-react`) is built to plain files ([below](#building-the-client)). Its page reads the
+  configuration it ships with, and over that your hotel's [external variables](gamedata.md), at its own address: change
+  one in the panel, and the client has it the next time it is opened, without a build.
+- **The imager** (`nitro-imager`) draws avatars, badges, pets and furniture, and takes about 1 GB of memory. It is a
+  service of its own, `turbo-imager`, which takes up each new build by itself: [The Imager](client-releases.md#the-imager).
+  It reads where the hotel's clothing and furniture are each time it starts, so restart it after you publish to an
+  asset host for the first time, in the panel or with `sudo turbo restart imager`. Anything else it can be told goes in
+  `/srv/turbo/server/.deploy/shared/client-releases/imager/.env`.
 
-### Its Packet Ids
+### Building the Client
 
-A hotel can give its packets [new ids](packet-ids.md), which its client has to be built with. The setup connects
-the two: it makes a build token, which the hotel has as `Turbo:ClientUpdate:BuildToken`, and writes
-`/srv/turbo/client/.env`:
+The hotel builds the client itself and gives it new [packet ids](packet-ids.md) with every deploy. You do that in the
+panel, under **Server → Client**: [Client Releases](client-releases.md). The setup fills in what it needs there:
 
-```ini
-TURBO_MANIFEST_URL=http://127.0.0.1:8090/api/admin/client-build/manifest
-TURBO_BUILD_TOKEN=<the build token>
-TURBO_BUILD_REPORT=off
-```
+- **The target**: the folder `/srv/turbo/www/client/current`, which Caddy serves at the client's address. It is
+  called "This server", and has no public URL, as the address may not work yet during the install. Add yours to have
+  each deploy look there before it puts a client live.
+- **The repository** and its branch, from `--repo client=URL` and `--branch client=NAME`.
+- **Auto deploy**, if you chose automatic updates for the client.
 
-The address is the admin panel's API on this server itself, so a build needs no certificate or DNS record. Every
-build of the client asks it for the ids, and the deploy tells the hotel once players load the new client. So
-to shuffle them:
+They are the panel's from then on: change them there. Running the setup again leaves them alone.
 
-1. In the panel, **Server → Client → Packet ids → Shuffle now**.
-2. Wait. With automatic updates on for the client, it is built with the new ids in the next round, within five
-   minutes or at the hour you chose. Or run `sudo turbo build client`.
-3. The hotel warns everyone online, and goes on with the new ids.
+Everyone online is warned and disconnected for a moment when a client goes live, because of the new ids. To deploy
+without that, turn off [`ShuffleOnRelease`](client-releases.md#new-ids-with-every-deploy).
 
-The hotel has to run while the client is built. If you press **Generate a build token** in the panel, that one
-replaces the setup's, and `sudo turbo logs deploy` says the hotel refuses the client's. Put the new one in
-`/srv/turbo/client/.env`.
+A hotel whose client was built by an earlier version of this installer hands it over by itself: run the installer
+again, or `sudo turbo deploy client` once the server is up to date. The old client stays live until the new one is
+there.
+
+Its imager goes along: the old one draws until the hotel's first takes over, and the settings in its `.env` are kept.
+The folders `/srv/turbo/client` and `/srv/turbo/imager` are of no use after that, and can be deleted. The service itself
+is brought up to date by running the installer again.
 
 ## Every Day
 
@@ -444,9 +450,9 @@ replaces the setup's, and `sudo turbo logs deploy` says the hotel refuses the cl
 
 | | |
 | --- | --- |
-| `/srv/turbo/server`, `panel`, `site`, `client`, `imager` | The repositories |
+| `/srv/turbo/server`, `panel`, `site` | The repositories |
 | `/srv/turbo/server/appsettings.Production.json` | The hotel's settings, with the database's password |
-| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, artwork and camera pictures they share |
+| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, artwork, camera pictures and client they share |
 | `/srv/turbo/www` | The built panel, site and client, and `assets` for published artwork |
 | `/srv/turbo/caddy` | The hotel's addresses, for Caddy |
 | `/etc/turbo/certs` | A certificate and its key for each name, from what certbot keeps in `/etc/letsencrypt` |

@@ -11,6 +11,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 | `turbo.env.example` | Every setting, with defaults. Paste it into the site's Environment tab. |
 | `nginx-websocket.conf` | nginx block that proxies `wss://` to the WebSocket server. |
 | `nginx-gamedata.conf` | nginx block that serves `/gamedata/` from Turbo's web host on another site. |
+| `nginx-imager.conf` | nginx block that serves `/imager/` from the imager's daemon on another site. |
 
 ## Layout on the server
 
@@ -23,6 +24,8 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
     shared/plugins/                plugin folder, kept across releases
     shared/assets/                 asset bundles (Turbo:Assets:Directory), kept across releases
     shared/camera/                 camera photos, room thumbnails, starter room pictures, kept across releases
+    shared/client-releases/        the client's code and the live build of it (Turbo:ClientUpdate:Directory)
+    shared/client-releases/imager/ the imagers built with it, which their daemon runs
     turbo.pid                      written by start.sh, used by deploy.sh to restart
 ```
 
@@ -113,6 +116,25 @@ The files the client loads (furnidata, texts, product and figure data) are serve
 the `location /gamedata/` block from `nginx-gamedata.conf`.
 [`docs/gamedata.md`](../../docs/gamedata.md#setting-it-up-in-production-ploi) covers the whole
 setup.
+
+## The imager
+
+Draws avatars, badges, pets and furniture as pictures. The hotel builds it with its client, and a daemon of its own
+runs it ([`docs/client-releases.md`](../../docs/client-releases.md#the-imager)).
+
+1. **Daemon** (Server > Daemons):
+   - Command: `node /home/ploi/<site>/scripts/imager/serve.mjs`
+   - User: `ploi`
+   - Processes: `1`
+
+   It needs Node.js 24, as building the client does. Ploi's daemons have a short `PATH`: give Node.js by its whole path when it isn't
+   in `/usr/bin`. A `TURBO_CLIENT_RELEASES_PATH` in this site's `.env` is not read here: add that folder's `imager` to the
+   command, as `... serve.mjs /that/folder/imager`.
+2. **nginx**: the `location /imager/` block from `nginx-imager.conf`, on the client's site.
+3. **Panel**: on the Client page turn the **Imager** on, and give it the address
+   `https://<the client's site>/imager`.
+
+Deploys don't touch the daemon: it takes up each new build by itself.
 
 ## Behind Cloudflare
 

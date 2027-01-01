@@ -49,21 +49,7 @@ internal sealed class PacketProtocol(
     public IReadOnlyDictionary<string, IReadOnlyDictionary<Type, ISerializer>> FeatureSerializers =>
         Volatile.Read(ref _tables).FeatureSerializers;
 
-    public async Task<PacketManifest?> ReadPendingAsync(CancellationToken ct)
-    {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-
-        try
-        {
-            return (await ReadPendingCoreAsync(ct).ConfigureAwait(false))?.Manifest;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    public async Task<ClientManifest> ReadForClientAsync(bool waiting, CancellationToken ct)
+    public async Task<ClientManifest> ReadForClientAsync(CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
 
@@ -73,29 +59,30 @@ internal sealed class PacketProtocol(
             if (!_loaded)
                 await ReloadCoreAsync(ct).ConfigureAwait(false);
 
-            var pending = waiting ? await ReadPendingCoreAsync(ct).ConfigureAwait(false) : null;
-            var slot = pending is null ? PacketManifestSlot.Current : PacketManifestSlot.Pending;
-            var kept = pending ?? new StoredPacketManifest(Manifest, KeyPair);
-
             if (!_keyPairs.GivenToClients)
-                return new ClientManifest(kept.Manifest, null);
+                return new ClientManifest(Manifest, null);
 
-            if (kept.KeyPair is null)
+            if (KeyPair is not { } keyPair)
             {
-                kept = kept with { KeyPair = _keyPairs.Create() };
-                await _store.WriteAsync(slot, kept, ct).ConfigureAwait(false);
+                keyPair = _keyPairs.Create();
+                await _store
+                    .WriteAsync(
+                        PacketManifestSlot.Current,
+                        new StoredPacketManifest(Manifest, keyPair),
+                        ct
+                    )
+                    .ConfigureAwait(false);
 
                 // Clients without a key go on as they are, so the ids in use can be given one.
-                if (slot == PacketManifestSlot.Current)
-                    Volatile.Write(ref _keyPair, kept.KeyPair);
+                Volatile.Write(ref _keyPair, keyPair);
 
                 _logger.LogInformation(
                     "Made an encryption key pair for the clients of revision {Revision}",
-                    kept.Manifest.Revision
+                    Revision
                 );
             }
 
-            return new ClientManifest(kept.Manifest, _keyPairs.PublicKeyOf(kept.KeyPair));
+            return new ClientManifest(Manifest, _keyPairs.PublicKeyOf(keyPair));
         }
         finally
         {
@@ -103,7 +90,7 @@ internal sealed class PacketProtocol(
         }
     }
 
-    public async Task<PacketManifest> ShuffleAsync(CancellationToken ct)
+    public async Task<ClientManifest> ShuffleAsync(CancellationToken ct)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
 
@@ -121,26 +108,15 @@ internal sealed class PacketProtocol(
                 .ConfigureAwait(false);
 
             _logger.LogInformation(
-                "Packet ids shuffled {WithKey}: revision {Revision} waits for a client that has it",
+                "Packet ids shuffled {WithKey}: revision {Revision} waits for its client to be published",
                 keyPair is null ? "without an encryption key" : "with a new encryption key",
                 manifest.Revision
             );
 
-            return manifest;
-        }
-        finally
-        {
-            _gate.Release();
-        }
-    }
-
-    public async Task<bool> DiscardPendingAsync(CancellationToken ct)
-    {
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
-
-        try
-        {
-            return await _store.DeleteAsync(PacketManifestSlot.Pending, ct).ConfigureAwait(false);
+            return new ClientManifest(
+                manifest,
+                keyPair is null ? null : _keyPairs.PublicKeyOf(keyPair)
+            );
         }
         finally
         {
@@ -179,26 +155,6 @@ internal sealed class PacketProtocol(
         {
             _gate.Release();
         }
-    }
-
-    private async Task<StoredPacketManifest?> ReadPendingCoreAsync(CancellationToken ct)
-    {
-        var stored = await _store.ReadAsync(PacketManifestSlot.Pending, ct).ConfigureAwait(false);
-
-        if (stored is null)
-            return null;
-
-        // Shuffled before the server learned or lost a packet: a client is given ids for the
-        // packets the server knows now, and the same ones the next time it asks.
-        var ids = PacketIdMap.Reconcile(stored.Manifest, _timeProvider.GetUtcNow());
-
-        if (ids.Matches(stored.Manifest))
-            return stored;
-
-        stored = stored with { Manifest = ids.ToManifest() };
-        await _store.WriteAsync(PacketManifestSlot.Pending, stored, ct).ConfigureAwait(false);
-
-        return stored;
     }
 
     private async Task ReloadCoreAsync(CancellationToken ct)

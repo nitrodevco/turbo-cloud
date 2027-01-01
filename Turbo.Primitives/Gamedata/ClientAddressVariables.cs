@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+
 namespace Turbo.Primitives.Gamedata;
 
 /// <summary>
@@ -20,4 +24,21 @@ public static class ClientAddressVariables
     /// <c>previewHost.ts</c>): the admin panel's.
     /// </summary>
     public const string PREVIEW_ORIGINS = "preview.allowed_origins";
+
+    private static readonly JsonSerializerOptions WRITING = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    /// <summary>The variables that have the client load groups' badges from the imager at an address, as JSON.</summary>
+    public static IReadOnlyDictionary<string, string> GroupBadgesFrom(string imager)
+    {
+        var badges = $"{imager.TrimEnd('/')}/badge/";
+
+        return new Dictionary<string, string>
+        {
+            [GROUP_BADGE] = JsonSerializer.Serialize($"{badges}%badgedata%.gif", WRITING),
+            [GROUP_BADGE_IMAGE] = JsonSerializer.Serialize($"{badges}%imagerdata%.gif", WRITING),
+        };
+    }
 }
