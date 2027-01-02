@@ -16,7 +16,7 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270101120700_NameClothingPieces";
+    public override string LastMigrationId => "20270102050700_NameClothingPieces";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -2091,6 +2091,40 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("marketplace_tokens");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Catalog.PlayerCatalogAdditionsEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<string>("OfferIds")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("longtext")
+                    .HasColumnName("offer_ids");
+
+                b.Property<int>("PlayerEntityId")
+                    .HasColumnType("int")
+                    .HasColumnName("player_id");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlayerEntityId")
+                    .IsUnique();
+
+                b.ToTable("player_catalog_additions");
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Catalog.PlayerTargetedOfferEntity", b =>
@@ -11531,6 +11565,17 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Catalog.MarketplaceTokenEntity", b =>
+            {
+                b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
+                    .WithMany()
+                    .HasForeignKey("PlayerEntityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("PlayerEntity");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Catalog.PlayerCatalogAdditionsEntity", b =>
             {
                 b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
                     .WithMany()

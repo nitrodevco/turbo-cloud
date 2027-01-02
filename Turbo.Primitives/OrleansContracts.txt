@@ -96,6 +96,10 @@ interface [GrainInterfaceType("Turbo.Primitives.Catalog.Grains.ICatalogPurchaseG
   81BEB073: PurchaseRoomAdAsync(int, Turbo.Primitives.Rooms.RoomId, int, string, string, bool, System.TimeSpan, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.Snapshots.CatalogOfferSnapshot>
   F86423DB: ResumePurchaseAsync(string, System.Threading.CancellationToken) -> Task
 
+interface [GrainInterfaceType("Turbo.Primitives.Catalog.Grains.IPlayerCatalogAdditionsGrain")] Turbo.Primitives.Catalog.Grains.IPlayerCatalogAdditionsGrain [Version(0)]
+  37431A07: HasUnseenAsync(System.Collections.Immutable.ImmutableArray<int>, System.Threading.CancellationToken) -> Task<bool>
+  12D5254D: MarkSeenAsync(System.Collections.Immutable.ImmutableArray<int>, System.Threading.CancellationToken) -> Task
+
 interface [GrainInterfaceType("Turbo.Primitives.Catalog.Grains.IPlayerProductClaimGrain")] Turbo.Primitives.Catalog.Grains.IPlayerProductClaimGrain [Version(0)]
   57B1246F: ClaimAsync(string, int, System.Threading.CancellationToken) -> Task<Turbo.Primitives.Catalog.Enums.ProductClaimResult>
   9DB04E36: HasClaimedAsync(string, System.Threading.CancellationToken) -> Task<bool>

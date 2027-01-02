@@ -17,24 +17,31 @@ namespace Turbo.Primitives.Furniture;
 /// </summary>
 public static class PostItPads
 {
+    /// <summary>
+    /// The sheets of a pad that names no count (one bought before pads counted their sheets) or a
+    /// count below one: the pad itself.
+    /// </summary>
+    public const int UNCOUNTED_SHEETS = 1;
+
     public static bool IsPad(FurnitureDefinitionSnapshot definition) =>
         definition.FurniCategory == FurnitureCategory.PostIt
         && definition.ProductType == ProductType.Wall;
 
-    /// <summary>
-    /// The sheets a pad has left. A pad that names no count (one bought before pads counted their
-    /// sheets) or a count below one is a single sheet: the pad itself.
-    /// </summary>
+    /// <summary>The sheets a pad has left, <see cref="UNCOUNTED_SHEETS"/> when it names none.</summary>
     public static int SheetsOf(StuffDataSnapshot stuffData) =>
+        TryReadSheets(stuffData, out var sheets) ? sheets : UNCOUNTED_SHEETS;
+
+    /// <summary>Whether a pad's stuff data is a count the client shows as it is.</summary>
+    public static bool NamesSheets(StuffDataSnapshot stuffData) => TryReadSheets(stuffData, out _);
+
+    private static bool TryReadSheets(StuffDataSnapshot stuffData, out int sheets) =>
         int.TryParse(
             (stuffData as LegacyStuffSnapshot)?.Data,
             NumberStyles.None,
             CultureInfo.InvariantCulture,
-            out var sheets
+            out sheets
         )
-        && sheets >= 1
-            ? sheets
-            : 1;
+        && sheets >= 1;
 
     /// <summary>The extra data of a pad with <paramref name="sheets"/> left: the count as its legacy state.</summary>
     public static string ExtraData(int sheets) =>

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Logging;
@@ -12,6 +13,7 @@ using Turbo.Primitives.Rooms.Object.Furniture.Wall;
 using Turbo.Primitives.Rooms.Snapshots.Wired;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
+using Turbo.Rooms.Wired;
 
 namespace Turbo.Rooms.Grains.Systems;
 
@@ -73,6 +75,30 @@ public sealed partial class RoomWiredSystem : IRoomPlacementLimit
                 .. await wiredLogic.GetViewerContextSnapshotsAsync(viewer, ct),
             ],
         };
+    }
+
+    /// <summary>
+    /// The boxes holding this furni among their picks, in either slot, as the client names them:
+    /// what the inspection tab's highlight button lights up (Flash <c>WiredMenuInspectionTab</c>,
+    /// <c>configuredInWireds</c>). The tab polls twice a second, so it reads the picks each box
+    /// keeps validated and works nothing out itself.
+    /// </summary>
+    public async Task<List<int>> GetBoxesPickingAsync(RoomObjectId furniId, CancellationToken ct)
+    {
+        List<int> boxes = [];
+
+        foreach (var box in FurniModule.LogicsOf<FurnitureWiredLogic>())
+        {
+            await box.EnsureWiredLoadedAsync(ct);
+
+            if (!box.Picks(furniId))
+                continue;
+
+            if (FurniModule.TryGetItem(box.ObjectId, out var item))
+                boxes.Add(WiredFurniIds.ToClient(item));
+        }
+
+        return boxes;
     }
 
     /// <summary>

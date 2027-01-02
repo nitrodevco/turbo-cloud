@@ -119,8 +119,8 @@ public static class AssetBundleEntityExtensions
                     .ToListAsync(ct)
                     .ConfigureAwait(false)
             )
-            // The database's collation folds case; a file's name is told apart exactly.
-            .Where(x => numbered.Contains(x.Id) || wanted.Contains((x.Kind, x.Name))),
+                // The database's collation folds case; a file's name is told apart exactly.
+                .Where(x => numbered.Contains(x.Id) || wanted.Contains((x.Kind, x.Name))),
         ];
     }
 }

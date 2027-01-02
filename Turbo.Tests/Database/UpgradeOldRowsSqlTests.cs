@@ -28,6 +28,7 @@ public sealed class UpgradeOldRowsSqlTests : IDisposable
     private const string ADDRESS = "2026-12-25: the gamedata's public address is the whole one";
 
     private const string KEY_PAIR = "2026-12-27: the encryption key is kept with the packet ids";
+    private const string RECYCLER = "2027-01-01: the client's recycler follows the server's";
 
     private readonly SqliteDb _db = new();
     private int _nextId;
@@ -237,6 +238,32 @@ public sealed class UpgradeOldRowsSqlTests : IDisposable
                 }
             );
         now.ServerSettings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task The_clients_recycler_variables_come_to_follow_the_servers_settings()
+    {
+        Variable("recycler.number_of_slots", "5");
+        Variable("recycler.timeout_seconds", "10");
+
+        await SqlFiles.UpgradeAsync(_db, RECYCLER, Ct);
+        await SqlFiles.UpgradeAsync(_db, RECYCLER, Ct);
+
+        await using var db = await _db.CreateDbContextAsync(Ct);
+        (
+            await db
+                .GamedataVariables.AsNoTracking()
+                .ToDictionaryAsync(x => x.Key, x => (x.Value, x.SettingPath), Ct)
+        )
+            .Should()
+            .BeEquivalentTo(
+                new Dictionary<string, (string, string?)>
+                {
+                    ["recycler.number_of_slots"] = ("5", "Turbo:Catalog:Recycler:NumberOfSlots"),
+                    ["recycler.ducket_cost"] = ("10", "Turbo:Catalog:Recycler:DucketCost"),
+                    ["recycler.timeout_seconds"] = ("10", null),
+                }
+            );
     }
 
     private void Furni(

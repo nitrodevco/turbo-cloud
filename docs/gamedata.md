@@ -719,7 +719,9 @@ longer publishes them.
   has `furnituredata.url`, `productdata.url`, `figuredata.url` and `gamedata.urls.externalTexts`
   linked to theirs, with `/gamedata/<file>/0` as the value written while there is no `PublicUrl`
   (`scripts/sql/fresh-start/client-addresses.sql`; `upgrade-old-rows.sql` links an old hotel's, keeping the value each
-  had). To serve one from elsewhere (a CDN), give it a value of its own.
+  had). To serve one from elsewhere (a CDN), give it a value of its own. The same two scripts link
+  `recycler.number_of_slots` and `recycler.ducket_cost` to the recycler's settings
+  ([Settings](settings.md#external-variables-that-follow-a-setting)).
 - **A file's client setting can be changed** on **Sync & publish → Gamedata**, under **Files the
   client loads**, for a client that reads its address under another key: the key chosen follows
   the file (added if the hotel lacks it), and the key that did before is unlinked, keeping the

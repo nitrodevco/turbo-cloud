@@ -152,6 +152,16 @@ internal sealed class InventoryFurnitureLoader(
             extraData
         );
 
+        // The client reads a pad that names no count as one with no sheets left.
+        if (PostItPads.IsPad(definition) && !PostItPads.NamesSheets(stuffData.GetSnapshot()))
+        {
+            extraData = new ExtraData(PostItPads.ExtraData(PostItPads.UNCOUNTED_SHEETS));
+            stuffData = _stuffDataFactory.CreateStuffDataFromExtraData(
+                StuffDataType.LegacyKey,
+                extraData
+            );
+        }
+
         return new FurnitureItem
         {
             ItemId = itemId,

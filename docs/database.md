@@ -66,7 +66,7 @@ no file needs another, and the order doesn't matter. Nothing installs them on it
 | `room-models.sql` | Habbo's 36 floor plans | No room can be created |
 | `navigator.sql` | The four tabs, and Habbo's room and event categories | A navigator with no tabs |
 | `catalog.sql` | The catalog's root page | The catalog can take no page |
-| `client-addresses.sql` | The addresses of the hotel's own gamedata files ([Gamedata](gamedata.md)) | A client that asks the hotel for them isn't told |
+| `client-addresses.sql` | The addresses of the hotel's own gamedata files ([Gamedata](gamedata.md)), and the recycler's slots and cost, which follow their [settings](settings.md#external-variables-that-follow-a-setting) | A client that asks the hotel for them isn't told |
 | `pets.sql` | The breeds of each pet type, and what each says | No breed to sell, and silent pets |
 | `guilds.sql` | The parts and colours of the group badge editor | No group can be made |
 | `help-topics.sql` | The call for help topics | Nothing to pick when reporting |
@@ -112,6 +112,9 @@ then everyone talks in the normal one ([Asset bundles](asset-bundles.md)).
 
 It keeps the hotel's setup (the catalog, definitions, permission groups, room models, navigator), so the
 files above have nothing to add afterwards. A new hotel never needs it.
+
+Ids start over, so what it can't empty goes to the next player or room of the same id: a plugin's own
+tables, and the room thumbnails on disk. Its first lines say what to do about both.
 
 ## An old hotel's rows
 

@@ -148,6 +148,26 @@ public sealed class PostItPadTests : IDisposable
         Notes().Should().ContainSingle().Which.Definition.Name.Should().Be("post_it_vd");
     }
 
+    /// <summary>
+    /// The client shows <c>int(legacy data)</c> beside a pad, which is 0 for one bought before pads
+    /// counted their sheets, though it still sticks the one sheet it is.
+    /// </summary>
+    [Theory]
+    [InlineData(null, "1")]
+    [InlineData("{\"stuff\":{\"Data\":\"\"}}", "1")]
+    [InlineData("{\"stuff\":{\"Data\":\"0\"}}", "1")]
+    [InlineData("{\"stuff\":{\"Data\":\"FFFF33 a note taken down\"}}", "1")]
+    [InlineData("{\"stuff\":{\"Data\":\"7\"}}", "7")]
+    public async Task A_pad_is_listed_with_the_sheets_it_has(string? padData, string listed)
+    {
+        await HoldsPadAsync(BUILDER, PAD_KIND, padData);
+
+        var pad = (await HeldAsync(BUILDER)).Should().ContainSingle().Subject;
+
+        pad.StuffData.Should().BeOfType<LegacyStuffSnapshot>().Which.Data.Should().Be(listed);
+        pad.ExtraData.Should().Be(PostItPads.ExtraData(int.Parse(listed)));
+    }
+
     [Theory]
     [InlineData("{\"stuff\":{\"Data\":\"1\"}}")]
     [InlineData("{\"stuff\":{\"Data\":\"\"}}")]

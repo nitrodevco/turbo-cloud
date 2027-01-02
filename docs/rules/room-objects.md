@@ -205,9 +205,12 @@ plugin authors.
 - A recycler prize comes in a box (`EcotronBox`, Habbo's `ecotron_box`), which holds it as a
   present holds what it wraps: the prize is the row the box holds, and the box's legacy stuff
   data is the date it was wrapped, which the client's card prints. `FurnitureEcotronBoxLogic`
-  opens it with the gifts' `PresentOpen`, at once, for its outright owner; the prize stays in the
-  inventory (the card cannot place it) and `PresentOpened` names it. A room copy leaves the boxes
-  out with the presents, since a copy would hold nothing.
+  opens it with the gifts' `PresentOpen`, at once, for its owner and for whoever its card offers
+  Open to, the room's owner and staff who control every room. Whoever opens it, the prize goes to
+  the inventory of the box's owner (the card cannot place it) and `PresentOpened` names it to the
+  one who did; that it is the box owner's is inferred, so that opening one takes nothing from
+  anybody. A gift's card offers Open to the gift's owner alone, and so does `FurniturePresentLogic`.
+  A room copy leaves the boxes out with the presents, since a copy would hold nothing.
 - A firework (`FurnitureFireworksLogic`) stands charged and is stored charged when it is placed,
   loaded or picked up: today's client has no way to charge an empty one. A use launches it and
   its launch lasts the seconds its custom params give (`FireworksFurniture.LaunchOf`).
@@ -241,7 +244,9 @@ plugin authors.
   item's extras. This client has no trax editor, so nothing composes or burns songs
   ([Songs and jukeboxes](../sound.md)).
 - A post-it pad is a stack of sheets: its legacy stuff data is the count (`PostItPads`), bought
-  as the product's quantity when above one, else `InventoryConfig.PostItPadSheets`. `PlacePostIt`
+  as the product's quantity when above one, else `InventoryConfig.PostItPadSheets`. A pad whose
+  data is no count (one older than the counting) is one sheet, and the inventory lists it as `1`
+  (`InventoryFurnitureLoader.Build`), since the client reads anything else as none. `PlacePostIt`
   and `AddSpamWallPostIt` name the player's pad, not a room item, so they go to
   `IRoomGrain.PlacePostItAsync` / `AddSpamWallPostItAsync`: the room checks rights and the spot,
   takes a sheet (`IInventoryGrain.TakePostItSheetAsync`: `PostItPlaced`, or the pad used up

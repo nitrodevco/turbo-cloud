@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Catalog;
 using Turbo.Catalog;
@@ -67,6 +68,8 @@ public sealed class RecyclerTests : IDisposable
     private int _charged;
     private int _nextItemId = 900;
     private bool _prizeFails;
+
+    private readonly TestOptionsMonitor<CatalogConfig> _options = new(new());
 
     private RecyclerConfig _config = new() { NumberOfSlots = SLOTS, DucketCost = COST };
 
@@ -489,6 +492,30 @@ public sealed class RecyclerTests : IDisposable
         (recycled[0].PopInt(), recycled[0].PopInt()).Should().Be((1, 900));
     }
 
+    /// <summary>
+    /// The client's two variables follow the settings as they are saved, so the recycler has to
+    /// take the same number at once: read as the server started, it refused every set the client
+    /// was told to send until the next restart.
+    /// </summary>
+    [Fact]
+    public async Task A_number_of_slots_or_a_cost_saved_in_the_panel_applies_to_the_next_recycle()
+    {
+        _table = [(1, 1, ["eco_fruits1"])];
+
+        var grain = await GrainAsync();
+
+        Save(new() { NumberOfSlots = SLOTS - 1, DucketCost = COST + 5 });
+
+        (await grain.RecycleAsync([1, 2, 3], Ct)).Should().Be(RecyclerResultSnapshot.Failed);
+
+        // One level: the only roll picks its prize.
+        Roll(0);
+        (await grain.RecycleAsync([1, 2], Ct)).Status.Should().Be(RecyclerFinishedType.Recycled);
+        _duckets.Should().Be(100 - COST - 5);
+    }
+
+    private void Save(RecyclerConfig recycler) => _options.Set(new() { Recycler = recycler });
+
     private static RecyclerConfig Config(int cooldownSeconds) =>
         new()
         {
@@ -550,7 +577,8 @@ public sealed class RecyclerTests : IDisposable
             playerId: PLAYER
         );
 
-        RoomHarness.SetField(grain, "_config", _config);
+        Save(_config);
+        RoomHarness.SetField(grain, "_config", (IOptionsMonitor<CatalogConfig>)_options);
         RoomHarness.SetField(grain, "_prizes", (IRecyclerPrizeProvider)_prizes);
         RoomHarness.SetField(grain, "_definitions", _fakes.Create<IFurnitureDefinitionProvider>());
         RoomHarness.SetField(grain, "_time", (TimeProvider)_time);

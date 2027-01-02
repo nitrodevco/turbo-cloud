@@ -363,6 +363,11 @@ public static class GrainFactoryExtensions
         PlayerId playerId
     ) => factory.GetGrain<IPlayerTargetedOfferGrain>(playerId.Value);
 
+    public static IPlayerCatalogAdditionsGrain GetPlayerCatalogAdditionsGrain(
+        this IGrainFactory factory,
+        PlayerId playerId
+    ) => factory.GetGrain<IPlayerCatalogAdditionsGrain>(playerId.Value);
+
     public static IPlayerHabbiconGrain GetPlayerHabbiconGrain(
         this IGrainFactory factory,
         PlayerId playerId

@@ -80,9 +80,7 @@ public abstract class FurnitureWiredFurniEventTriggerLogic<TEvent>(
         );
 
     private bool IsPicked(RoomObjectId furniId) =>
-        GetStuffIds().Contains(furniId.Value)
-        || GetStuffIds2().Contains(furniId.Value)
-        || _loadedPicks.Contains(furniId.Value);
+        Picks(furniId) || _loadedPicks.Contains(furniId.Value);
 }
 
 /// <summary>

@@ -214,6 +214,8 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
 
     public DbSet<PlayerTargetedOfferEntity> PlayerTargetedOffers { get; init; }
 
+    public DbSet<PlayerCatalogAdditionsEntity> PlayerCatalogAdditions { get; init; }
+
     public DbSet<QuestCampaignEntity> QuestCampaigns { get; init; }
 
     public DbSet<QuestEntity> Quests { get; init; }

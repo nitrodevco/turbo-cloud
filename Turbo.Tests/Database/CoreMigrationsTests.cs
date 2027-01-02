@@ -158,8 +158,8 @@ public sealed class CoreMigrationsTests
                 "20260919035059_ReplaceTeleportLinksWithRoomLinkerSection",
                 "20261007050713_ReplaceCatalogTypeWithPageDisplay",
                 "20261011070502_AddPlayerNameKey",
-                "20270101120200_MoveFigureDataToRows",
-                "20270101120300_MoveEffectAndPetNumbersToRows"
+                "20270102050200_MoveFigureDataToRows",
+                "20270102050300_MoveEffectAndPetNumbersToRows"
             );
     }
 

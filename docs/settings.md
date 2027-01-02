@@ -57,7 +57,7 @@ environment variable overrides it, and **Put back** (or deleting its row) remove
 | --- | --- | --- |
 | `[SecretSetting]` | `Turbo:Crypto:KeyPair`, `Turbo:Web:Discord:ClientSecret`, `Turbo:Database:ConnectionString` | Can be replaced, never shown. Its history records only that it changed. No external variable can follow it. |
 | `[StartupSetting]` | `Turbo:Database`, `Turbo:Orleans`, `Turbo:WebApi:Url`, `Turbo:Admin:Enabled`, `PanelUrl`, `PasskeyRpId` | Shown, not changed: the panel stands on it. A wrong value would lock staff out of the panel that could fix it. |
-| `[LiveSetting]` | `Turbo:Operations:CountdownReminderMinutes`, `DefaultShutdownMinutes`, `MaintenanceExpectedMinutes`, `MaxCountdownMinutes`, `RestartExitCode`; `Turbo:Admin:ClientLoginUrl`, `ClientPreviewUrl`; `Turbo:Gamedata:ClientEnvironment` | Changed, **applies now**: every reader reads it through `IOptionsMonitor<T>.CurrentValue` as it uses it, so it never waits on a restart. |
+| `[LiveSetting]` | `Turbo:Operations:CountdownReminderMinutes`, `DefaultShutdownMinutes`, `MaintenanceExpectedMinutes`, `MaxCountdownMinutes`, `RestartExitCode`; `Turbo:Admin:ClientLoginUrl`, `ClientPreviewUrl`; `Turbo:Gamedata:ClientEnvironment`; all of `Turbo:Catalog:Recycler` | Changed, **applies now**: every reader reads it through `IOptionsMonitor<T>.CurrentValue` as it uses it, so it never waits on a restart. |
 | `[UrlSetting]` | `Turbo:Admin:ClientLoginUrl`, `ClientPreviewUrl`, `ImagerUrl`, `Turbo:Web:SiteUrl`, `ClientUrl`, `Turbo:Gamedata:PublicUrl`, the asset and camera renderer addresses | Text that is a whole web address (`http://` or `https://` and a host) or empty; anything else is refused with a message. Placeholders (`{name}`, `%libname%`) may stand anywhere in it. Combines with the others. |
 | none of these | everything else | Changed, applies after a restart. |
 
@@ -65,7 +65,10 @@ Mark a new option `[SecretSetting]` when its value must not be read, and `[Start
 property or its class) when the panel itself depends on it. Mark it `[LiveSetting]` only when every
 reader takes it from `IOptionsMonitor<T>.CurrentValue` each time (never `IOptions<T>.Value`, and
 never kept in a field or used to build something once at start): the page then compares the value
-with what the monitor reads now instead of with what the server started with.
+with what the monitor reads now instead of with what the server started with. A setting the server
+checks and the client is told through an external variable (below) has to be live: the variable
+changes as the setting is saved, and a server still on the old value would refuse what the client
+was told to send.
 
 ## Values
 
@@ -123,6 +126,12 @@ An external variable can be linked to a setting (**Gamedata > Texts & variables*
 file's address (see `docs/gamedata.md`). It follows the value configured now, so the variables
 are built again as soon as the setting is saved, without waiting for the server's restart: at once
 on the silo it was saved on, within `CheckSeconds` on the others (below).
+
+The client's recycler follows from the start: `recycler.number_of_slots` and `recycler.ducket_cost`
+are linked to `Turbo:Catalog:Recycler:NumberOfSlots` and `DucketCost`
+(`scripts/sql/fresh-start/client-addresses.sql`; `upgrade-old-rows.sql` links an old hotel's). A
+client already open keeps the numbers it loaded until it loads again, and one that takes its config
+from elsewhere needs them changed there too.
 
 ## More than one silo
 

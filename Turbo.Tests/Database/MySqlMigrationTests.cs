@@ -321,7 +321,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
         await db.GamedataThemes.ExecuteDeleteAsync(Ct);
 
-        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 6, 36, 4, 17, 11, 168, 5, 25);
+        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 8, 36, 4, 17, 11, 168, 5, 25);
         (await CountsAsync()).Should().Equal(first);
 
         async Task<int[]> CountsAsync() =>
@@ -400,7 +400,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         var variables = await db
             .GamedataVariables.AsNoTracking()
             .ToDictionaryAsync(x => x.Key, x => (x.Value, x.LinkedFile), Ct);
-        variables.Should().HaveCount(6);
+        variables.Should().HaveCount(8);
         variables["furnituredata.url"].Should().Be(("\"https://old\"", "furnidata_json"));
         (await db.GamedataThemes.AsNoTracking().Select(x => x.PluginKey).ToListAsync(Ct))
             .Should()
@@ -498,7 +498,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     /// </summary>
     private async Task SeedFigureRecordsAsync(TurboDbContext db)
     {
-        await db.Database.MigrateAsync("20270101120100_AddContentPacks", Ct);
+        await db.Database.MigrateAsync("20270102050100_AddContentPacks", Ct);
         await db.Database.OpenConnectionAsync(Ct);
         await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0", Ct);
 
@@ -732,7 +732,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     /// </summary>
     private async Task SeedBundleListsAsync(TurboDbContext db, string? published)
     {
-        await db.Database.MigrateAsync("20270101120200_MoveFigureDataToRows", Ct);
+        await db.Database.MigrateAsync("20270102050200_MoveFigureDataToRows", Ct);
         await db.Database.OpenConnectionAsync(Ct);
 
         // kind: 1 an effect, 2 a pet, 3 clothing. source: 0 Habbo's, 1 an upload.

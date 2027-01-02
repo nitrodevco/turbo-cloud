@@ -68,8 +68,8 @@ internal sealed partial class GamedataFurnitureService
                     .ToListAsync(ct)
                     .ConfigureAwait(false)
             )
-            // The database's collation folds case; a classname is told apart exactly.
-            .Where(x => numbered.Contains(x.Id) || wanted.Contains((x.ProductType, x.Name))),
+                // The database's collation folds case; a classname is told apart exactly.
+                .Where(x => numbered.Contains(x.Id) || wanted.Contains((x.ProductType, x.Name))),
         ];
     }
 

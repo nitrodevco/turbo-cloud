@@ -12,8 +12,8 @@ using Turbo.Database.Context;
 namespace Turbo.Database.Migrations;
 
 [DbContext(typeof(TurboDbContext))]
-[Migration("20270101120100_AddContentPacks")]
-partial class AddContentPacks
+[Migration("20270102050700_NameClothingPieces")]
+partial class NameClothingPieces
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -800,11 +800,6 @@ partial class AddContentPacks
                     .HasMaxLength(40)
                     .HasColumnType("varchar(40)")
                     .HasColumnName("hash");
-
-                b.Property<string>("Ids")
-                    .HasMaxLength(1024)
-                    .HasColumnType("varchar(1024)")
-                    .HasColumnName("ids");
 
                 b.Property<int>("Kind")
                     .HasColumnType("int")
@@ -2096,6 +2091,40 @@ partial class AddContentPacks
                 b.ToTable("marketplace_tokens");
             });
 
+        modelBuilder.Entity("Turbo.Database.Entities.Catalog.PlayerCatalogAdditionsEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<string>("OfferIds")
+                    .IsRequired()
+                    .HasMaxLength(512)
+                    .HasColumnType("longtext")
+                    .HasColumnName("offer_ids");
+
+                b.Property<int>("PlayerEntityId")
+                    .HasColumnType("int")
+                    .HasColumnName("player_id");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PlayerEntityId")
+                    .IsUnique();
+
+                b.ToTable("player_catalog_additions");
+            });
+
         modelBuilder.Entity("Turbo.Database.Entities.Catalog.PlayerTargetedOfferEntity", b =>
             {
                 var id = b.Property<int>("Id")
@@ -2134,6 +2163,72 @@ partial class AddContentPacks
                     .IsUnique();
 
                 b.ToTable("player_targeted_offers");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Catalog.RecyclerLevelEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<int>("Level")
+                    .HasColumnType("int")
+                    .HasColumnName("level");
+
+                b.Property<int>("Odds")
+                    .HasColumnType("int")
+                    .HasColumnName("odds");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Level")
+                    .IsUnique();
+
+                b.ToTable("recycler_levels");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Catalog.RecyclerPrizeEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<string>("Furni")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar(255)")
+                    .HasColumnName("furni");
+
+                b.Property<int>("Level")
+                    .HasColumnType("int")
+                    .HasColumnName("level");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Level", "Furni")
+                    .IsUnique();
+
+                b.ToTable("recycler_prizes");
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Catalog.VoucherEntity", b =>
@@ -2908,6 +3003,334 @@ partial class AddContentPacks
                 b.ToTable("furniture_trade_receipts");
             });
 
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.AvatarEffectEntity", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<int?>("DurationSeconds")
+                    .HasColumnType("int")
+                    .HasColumnName("duration_seconds");
+
+                b.Property<int?>("HabboId")
+                    .HasColumnType("int")
+                    .HasColumnName("habbo_id");
+
+                b.Property<string>("Library")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("varchar(128)")
+                    .HasColumnName("library");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HabboId")
+                    .IsUnique();
+
+                b.HasIndex("Library")
+                    .IsUnique();
+
+                b.ToTable("avatar_effects");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureColorEntity", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                b.Property<int>("Club")
+                    .HasColumnType("int")
+                    .HasColumnName("club");
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<int>("FigurePaletteEntityId")
+                    .HasColumnType("int")
+                    .HasColumnName("palette_id");
+
+                b.Property<string>("Hex")
+                    .IsRequired()
+                    .HasMaxLength(6)
+                    .HasColumnType("varchar(6)")
+                    .HasColumnName("hex");
+
+                b.Property<int>("Index")
+                    .HasColumnType("int")
+                    .HasColumnName("sort_index");
+
+                b.Property<bool>("Selectable")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("selectable");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FigurePaletteEntityId");
+
+                b.ToTable("figure_colors");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigurePaletteEntity", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.HasKey("Id");
+
+                b.ToTable("figure_palettes");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigurePartEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<int?>("FileId")
+                    .HasColumnType("int")
+                    .HasColumnName("file_id");
+
+                b.Property<int?>("HabboId")
+                    .HasColumnType("int")
+                    .HasColumnName("habbo_id");
+
+                b.Property<string>("Library")
+                    .HasMaxLength(128)
+                    .HasColumnType("varchar(128)")
+                    .HasColumnName("library");
+
+                b.Property<bool>("Listed")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("listed");
+
+                b.Property<int>("Number")
+                    .HasColumnType("int")
+                    .HasColumnName("part_id");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("varchar(8)")
+                    .HasColumnName("type");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Library");
+
+                b.HasIndex("Type", "HabboId");
+
+                b.HasIndex("Type", "Number")
+                    .IsUnique();
+
+                b.ToTable("figure_parts");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureSetEntity", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                b.Property<int>("Club")
+                    .HasColumnType("int")
+                    .HasColumnName("club");
+
+                b.Property<bool>("Colorable")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("colorable");
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<string>("Gender")
+                    .IsRequired()
+                    .HasMaxLength(1)
+                    .HasColumnType("varchar(1)")
+                    .HasColumnName("gender");
+
+                b.Property<string>("HiddenLayers")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar(255)")
+                    .HasColumnName("hidden_layers");
+
+                b.Property<string>("Name")
+                    .HasMaxLength(160)
+                    .HasColumnType("varchar(160)")
+                    .HasColumnName("name");
+
+                b.Property<bool>("Preselectable")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("preselectable");
+
+                b.Property<bool>("Selectable")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("selectable");
+
+                b.Property<bool>("Sellable")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("sellable");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("varchar(8)")
+                    .HasColumnName("type");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.HasIndex("Type");
+
+                b.ToTable("figure_sets");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureSetPartEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                b.Property<int?>("Breed")
+                    .HasColumnType("int")
+                    .HasColumnName("breed");
+
+                b.Property<int>("ColorIndex")
+                    .HasColumnType("int")
+                    .HasColumnName("color_index");
+
+                b.Property<bool>("Colorable")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("colorable");
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<int>("FigurePartEntityId")
+                    .HasColumnType("int")
+                    .HasColumnName("part_id");
+
+                b.Property<int>("FigureSetEntityId")
+                    .HasColumnType("int")
+                    .HasColumnName("set_id");
+
+                b.Property<int>("Index")
+                    .HasColumnType("int")
+                    .HasColumnName("layer_index");
+
+                b.Property<int?>("PaletteMapId")
+                    .HasColumnType("int")
+                    .HasColumnName("palette_map_id");
+
+                b.Property<int>("Position")
+                    .HasColumnType("int")
+                    .HasColumnName("position");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FigurePartEntityId");
+
+                b.HasIndex("FigureSetEntityId", "Position");
+
+                b.ToTable("figure_set_parts");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureSetTypeEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<int>("FigurePaletteEntityId")
+                    .HasColumnType("int")
+                    .HasColumnName("palette_id");
+
+                b.Property<bool>("MandatoryFemale")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("mand_f_0");
+
+                b.Property<bool>("MandatoryFemaleClub")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("mand_f_1");
+
+                b.Property<bool>("MandatoryMale")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("mand_m_0");
+
+                b.Property<bool>("MandatoryMaleClub")
+                    .HasColumnType("tinyint(1)")
+                    .HasColumnName("mand_m_1");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(8)
+                    .HasColumnType("varchar(8)")
+                    .HasColumnName("type");
+
+                b.HasKey("Id");
+
+                b.HasIndex("FigurePaletteEntityId");
+
+                b.HasIndex("Type")
+                    .IsUnique();
+
+                b.ToTable("figure_set_types");
+            });
+
         modelBuilder.Entity("Turbo.Database.Entities.Gamedata.GamedataBuildEntity", b =>
             {
                 var id = b.Property<int>("Id")
@@ -3054,55 +3477,6 @@ partial class AddContentPacks
                 b.HasKey("Id");
 
                 b.ToTable("gamedata_change_sets");
-            });
-
-        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.GamedataFigureEntity", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("int")
-                    .HasColumnName("id");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
-
-                var createdAt = b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasColumnName("created_at");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
-
-                b.Property<string>("Data")
-                    .IsRequired()
-                    .HasMaxLength(512)
-                    .HasColumnType("longtext")
-                    .HasColumnName("data");
-
-                b.Property<string>("Group")
-                    .IsRequired()
-                    .HasMaxLength(32)
-                    .HasColumnType("varchar(32)")
-                    .HasColumnName("record_group");
-
-                b.Property<string>("Key")
-                    .IsRequired()
-                    .HasMaxLength(32)
-                    .HasColumnType("varchar(32)")
-                    .HasColumnName("record_key")
-                    .UseCollation("utf8mb4_bin");
-
-                b.Property<int>("Kind")
-                    .HasColumnType("int")
-                    .HasColumnName("kind");
-
-                b.HasKey("Id");
-
-                b.HasIndex("Kind", "Group");
-
-                b.HasIndex("Kind", "Key")
-                    .IsUnique();
-
-                b.ToTable("gamedata_figure_records");
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Gamedata.GamedataPluginValueEntity", b =>
@@ -3361,6 +3735,10 @@ partial class AddContentPacks
                     .HasMaxLength(512)
                     .HasColumnType("longtext")
                     .HasColumnName("data");
+
+                b.Property<int?>("FigureId")
+                    .HasColumnType("int")
+                    .HasColumnName("figure_id");
 
                 b.Property<int>("HabboFigureVersionEntityId")
                     .HasColumnType("int")
@@ -6658,6 +7036,39 @@ partial class AddContentPacks
                 b.ToTable("pet_speech");
             });
 
+        modelBuilder.Entity("Turbo.Database.Entities.Pets.PetTypeEntity", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<int?>("HabboId")
+                    .HasColumnType("int")
+                    .HasColumnName("habbo_id");
+
+                b.Property<string>("Library")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("varchar(128)")
+                    .HasColumnName("library");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HabboId")
+                    .IsUnique();
+
+                b.HasIndex("Library");
+
+                b.ToTable("pet_types");
+            });
+
         modelBuilder.Entity("Turbo.Database.Entities.Players.ChatStyleLibraryBitmapEntity", b =>
             {
                 var id = b.Property<int>("Id")
@@ -7729,8 +8140,8 @@ partial class AddContentPacks
 
                 b.Property<string>("Figure")
                     .IsRequired()
-                    .HasMaxLength(100)
-                    .HasColumnType("varchar(100)")
+                    .HasMaxLength(279)
+                    .HasColumnType("varchar(279)")
                     .HasColumnName("figure");
 
                 b.Property<int>("Gender")
@@ -11162,6 +11573,17 @@ partial class AddContentPacks
                 b.Navigation("PlayerEntity");
             });
 
+        modelBuilder.Entity("Turbo.Database.Entities.Catalog.PlayerCatalogAdditionsEntity", b =>
+            {
+                b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
+                    .WithMany()
+                    .HasForeignKey("PlayerEntityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("PlayerEntity");
+            });
+
         modelBuilder.Entity("Turbo.Database.Entities.Catalog.PlayerTargetedOfferEntity", b =>
             {
                 b.HasOne("Turbo.Database.Entities.Players.PlayerEntity", "PlayerEntity")
@@ -11277,6 +11699,47 @@ partial class AddContentPacks
                 b.Navigation("PlayerEntity");
 
                 b.Navigation("RoomEntity");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureColorEntity", b =>
+            {
+                b.HasOne("Turbo.Database.Entities.Gamedata.FigurePaletteEntity", "Palette")
+                    .WithMany()
+                    .HasForeignKey("FigurePaletteEntityId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Palette");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureSetPartEntity", b =>
+            {
+                b.HasOne("Turbo.Database.Entities.Gamedata.FigurePartEntity", "Part")
+                    .WithMany()
+                    .HasForeignKey("FigurePartEntityId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("Turbo.Database.Entities.Gamedata.FigureSetEntity", "Set")
+                    .WithMany("Parts")
+                    .HasForeignKey("FigureSetEntityId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Part");
+
+                b.Navigation("Set");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureSetTypeEntity", b =>
+            {
+                b.HasOne("Turbo.Database.Entities.Gamedata.FigurePaletteEntity", "Palette")
+                    .WithMany()
+                    .HasForeignKey("FigurePaletteEntityId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.Navigation("Palette");
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Gamedata.GamedataChangeEntity", b =>
@@ -12492,6 +12955,11 @@ partial class AddContentPacks
         modelBuilder.Entity("Turbo.Database.Entities.Furniture.FurnitureDefinitionEntity", b =>
             {
                 b.Navigation("Furnitures");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Gamedata.FigureSetEntity", b =>
+            {
+                b.Navigation("Parts");
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Gamedata.GamedataChangeSetEntity", b =>

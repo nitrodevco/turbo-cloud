@@ -1,12 +1,18 @@
+using Turbo.Primitives.Settings;
+
 namespace Turbo.Catalog.Configuration;
 
 /// <summary>
 /// The recycler (the catalogue's <c>recycler</c> page): a player trades in a full set of
-/// recyclable furni for one prize. <see cref="NumberOfSlots"/> and <see cref="DucketCost"/> must
-/// equal the client's <c>recycler.number_of_slots</c> and <c>recycler.ducket_cost</c>: the client
-/// fills that many slots and checks that balance before it asks. What a recycle gives is not a
-/// setting: the prize table is rows staff and plugins fill (<c>docs/packs.md</c>, "The recycler").
+/// recyclable furni for one prize. The client fills <see cref="NumberOfSlots"/> slots and checks
+/// for <see cref="DucketCost"/> before it asks, from its <c>recycler.number_of_slots</c> and
+/// <c>recycler.ducket_cost</c>: the hotel's external variables of those names follow these two
+/// settings (docs/settings.md), so a client config kept elsewhere must be changed with them.
+/// Changes apply at once; a client already open has the old two until it loads again. What a
+/// recycle gives is not a setting: the prize table is rows staff and plugins fill
+/// (<c>docs/packs.md</c>, "The recycler").
 /// </summary>
+[LiveSetting]
 public sealed class RecyclerConfig
 {
     /// <summary>Off closes the recycler: the page draws disabled and a recycle is refused.</summary>

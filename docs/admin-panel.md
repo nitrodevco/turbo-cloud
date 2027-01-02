@@ -831,7 +831,7 @@ your own for links:
 | `credits` | Buying credits: the me menu and credit links. |
 | `ducket_info`, `loyalty_info` | The purse's duckets and loyalty points. |
 | `avatar_effects` | The me menu's effects. |
-| `new_additions` | Opened when the catalogue first opens, while that is on. |
+| `new_additions` | Opened when the catalogue opens, for a player who hasn't seen everything on it: an offer on the page, or on a page under it, that wasn't there when they last opened it, moved or added. Not while the page is hidden. The client's variable `catalog.new.additions.page.open.disabled` turns it off. |
 | `limited_sold` | Shows the sold limited items (any page whose name contains it). |
 | `pet_accessories` | A pet's infostand. |
 | `trax_songs` | The jukebox playlist editor. |
