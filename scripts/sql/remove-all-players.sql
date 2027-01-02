@@ -105,6 +105,7 @@ TRUNCATE TABLE player_badges;
 TRUNCATE TABLE player_bonus_rare_progress;
 TRUNCATE TABLE player_bound_clothing;
 TRUNCATE TABLE player_campaign_calendar_doors;
+TRUNCATE TABLE player_catalog_additions;
 TRUNCATE TABLE player_chat_styles_owned;
 TRUNCATE TABLE player_club_gifts;
 TRUNCATE TABLE player_currencies;

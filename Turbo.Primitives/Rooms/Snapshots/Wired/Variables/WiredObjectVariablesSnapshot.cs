@@ -16,4 +16,11 @@ public sealed record WiredObjectVariablesSnapshot
 
     [Id(1)]
     public required List<(WiredVariableId id, WiredVariableValue value)> Values { get; init; }
+
+    /// <summary>
+    /// The wired boxes that have picked this furni, by the ids the client knows them by. Always
+    /// empty for any other target.
+    /// </summary>
+    [Id(2)]
+    public List<int> ConfiguredInWireds { get; init; } = [];
 }

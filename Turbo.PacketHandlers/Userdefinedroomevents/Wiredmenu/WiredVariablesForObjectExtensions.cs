@@ -54,7 +54,7 @@ internal static class WiredVariablesForObjectExtensions
                     TargetType = binding.TargetType,
                     TargetId = echoedTargetId,
                     VariableValues = variables.Values,
-                    ConfiguredInWireds = [],
+                    ConfiguredInWireds = variables.ConfiguredInWireds,
                 },
                 ct
             )

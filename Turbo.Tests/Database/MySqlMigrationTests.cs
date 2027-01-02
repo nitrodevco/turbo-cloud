@@ -315,7 +315,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
         await db.GamedataThemes.ExecuteDeleteAsync(Ct);
 
-        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 6, 36, 4, 17, 11);
+        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 8, 36, 4, 17, 11);
         (await CountsAsync()).Should().Equal(first);
 
         async Task<int[]> CountsAsync() =>
@@ -391,7 +391,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         var variables = await db
             .GamedataVariables.AsNoTracking()
             .ToDictionaryAsync(x => x.Key, x => (x.Value, x.LinkedFile), Ct);
-        variables.Should().HaveCount(6);
+        variables.Should().HaveCount(8);
         variables["furnituredata.url"].Should().Be(("\"https://old\"", "furnidata_json"));
         (await db.GamedataThemes.AsNoTracking().Select(x => x.PluginKey).ToListAsync(Ct))
             .Should()

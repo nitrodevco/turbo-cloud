@@ -223,6 +223,10 @@ public abstract partial class FurnitureWiredLogic(
         return stuffIds;
     }
 
+    /// <summary>Whether this furni is among the box's picks, in either slot.</summary>
+    public bool Picks(RoomObjectId furniId) =>
+        GetStuffIds().Contains(furniId.Value) || GetStuffIds2().Contains(furniId.Value);
+
     /// <summary>
     /// One slot's validated picks, kept against the stored list they came from and the room's
     /// furni version. When validation keeps the stored list as it is, the stored list itself is

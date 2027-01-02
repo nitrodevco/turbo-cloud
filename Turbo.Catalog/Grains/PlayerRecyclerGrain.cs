@@ -33,7 +33,7 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
     /// <summary>Activity point type 0: duckets (the client's <c>hasEnoughDuckets</c>).</summary>
     private static readonly CurrencyKind Duckets = CurrencyKind.ActivityPoints(0);
 
-    private readonly RecyclerConfig _config;
+    private readonly IOptionsMonitor<CatalogConfig> _config;
     private readonly IGrainFactory _grainFactory;
     private readonly IFurnitureDefinitionProvider _definitions;
     private readonly TimeProvider _time;
@@ -45,14 +45,14 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
     private readonly Func<int, int> _roll = Random.Shared.Next;
 
     public PlayerRecyclerGrain(
-        IOptions<CatalogConfig> config,
+        IOptionsMonitor<CatalogConfig> config,
         IGrainFactory grainFactory,
         IFurnitureDefinitionProvider definitions,
         TimeProvider time,
         ILogger<IPlayerRecyclerGrain> logger
     )
     {
-        _config = config.Value.Recycler;
+        _config = config;
         _grainFactory = grainFactory;
         _definitions = definitions;
         _time = time;
@@ -62,24 +62,28 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
     }
 
     public Task<RecyclerStatusSnapshot> GetStatusAsync(CancellationToken ct) =>
-        Task.FromResult(Status());
+        Task.FromResult(Status(Config));
 
     public Task<ImmutableArray<RecyclerPrizeLevelSnapshot>> GetPrizesAsync(CancellationToken ct) =>
-        Task.FromResult<ImmutableArray<RecyclerPrizeLevelSnapshot>>([.. PrizeLevels().Reverse()]);
+        Task.FromResult<ImmutableArray<RecyclerPrizeLevelSnapshot>>([
+            .. PrizeLevels(Config).Reverse(),
+        ]);
 
     public async Task<RecyclerResultSnapshot> RecycleAsync(
         ImmutableArray<RoomObjectId> itemIds,
         CancellationToken ct
     )
     {
-        var levels = PrizeLevels();
+        // Read once: a setting saved while this recycle runs applies to the next.
+        var config = Config;
+        var levels = PrizeLevels(config);
 
-        if (Status().Status != RecyclerStatusType.Open)
+        if (Status(config).Status != RecyclerStatusType.Open)
             return RecyclerResultSnapshot.Failed;
 
         var ids = itemIds.Distinct().ToImmutableArray();
 
-        if (ids.Length != itemIds.Length || ids.Length != _config.NumberOfSlots)
+        if (ids.Length != itemIds.Length || ids.Length != config.NumberOfSlots)
             return RecyclerResultSnapshot.Failed;
 
         var inventory = _grainFactory.GetInventoryGrain(_state.PlayerId);
@@ -92,8 +96,8 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
         var prize = Pick(levels);
         var cause = MovementCause.New(MovementCauses.RECYCLER, _state.PlayerId.Value);
         List<WalletDebitRequest> cost =
-            _config.DucketCost > 0
-                ? [new() { CurrencyKind = Duckets, Amount = _config.DucketCost }]
+            config.DucketCost > 0
+                ? [new() { CurrencyKind = Duckets, Amount = config.DucketCost }]
                 : [];
 
         FurnitureItemSnapshot? given;
@@ -108,7 +112,7 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
                     inventory.RecycleFurnitureAsync(
                         ids,
                         prize.DefinitionId,
-                        PrizeBox()?.Id,
+                        PrizeBox(config)?.Id,
                         _time.GetUtcNow().UtcDateTime,
                         goodsCause,
                         ct
@@ -134,7 +138,7 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
             return RecyclerResultSnapshot.Failed;
         }
 
-        _state.NextAllowedAt = _time.GetUtcNow() + TimeSpan.FromSeconds(_config.CooldownSeconds);
+        _state.NextAllowedAt = _time.GetUtcNow() + TimeSpan.FromSeconds(config.CooldownSeconds);
 
         _logger.LogInformation(
             "Player {PlayerId} recycled {Count} furni for {Prize}",
@@ -146,9 +150,11 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
         return new() { Status = RecyclerFinishedType.Recycled, PrizeId = given?.ItemId.Value ?? 0 };
     }
 
-    private RecyclerStatusSnapshot Status()
+    private RecyclerConfig Config => _config.CurrentValue.Recycler;
+
+    private RecyclerStatusSnapshot Status(RecyclerConfig config)
     {
-        if (!_config.Enabled || _config.NumberOfSlots <= 0 || PrizeLevels().IsEmpty)
+        if (!config.Enabled || config.NumberOfSlots <= 0 || PrizeLevels(config).IsEmpty)
             return new() { Status = RecyclerStatusType.Closed, TimeoutSeconds = 0 };
 
         var wait = _state.NextAllowedAt - _time.GetUtcNow();
@@ -163,9 +169,9 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
     }
 
     /// <summary>The configured levels, lowest first, each with the prizes this hotel has furni for.</summary>
-    private ImmutableArray<RecyclerPrizeLevelSnapshot> PrizeLevels() =>
+    private ImmutableArray<RecyclerPrizeLevelSnapshot> PrizeLevels(RecyclerConfig config) =>
         [
-            .. _config
+            .. config
                 .EffectivePrizeLevels()
                 .OrderBy(x => x.Level)
                 .Select(level => new RecyclerPrizeLevelSnapshot
@@ -190,10 +196,10 @@ internal sealed class PlayerRecyclerGrain : Grain, IPlayerRecyclerGrain
         ];
 
     /// <summary>The furni a prize is wrapped in, when the hotel names one it has.</summary>
-    private FurnitureDefinitionSnapshot? PrizeBox() =>
-        string.IsNullOrWhiteSpace(_config.PrizeBox)
+    private FurnitureDefinitionSnapshot? PrizeBox(RecyclerConfig config) =>
+        string.IsNullOrWhiteSpace(config.PrizeBox)
             ? null
-            : _definitions.TryGetDefinitionByName(_config.PrizeBox);
+            : _definitions.TryGetDefinitionByName(config.PrizeBox);
 
     /// <summary>
     /// The highest level whose one-in-odds roll comes up, else the lowest level; then one of its
