@@ -1,7 +1,7 @@
 ---
 title: "Hotel API: a bot's menu and a sip of a drink"
 date: 2027-01-02
-pr: turbo-cloud@PENDING
+pr: turbo-cloud@c2f0d2813
 breaks: no
 who: "plugins that drive bots or players' avatars."
 ---
