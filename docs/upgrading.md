@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Uploading over Habbo's files (2027-01-01)](#uploading-over-habbos-files-2027-01-01)
 - [Content packs (2027-01-01)](#content-packs-2027-01-01)
 - [Chat styles come in packs (2027-01-01)](#chat-styles-come-in-packs-2027-01-01)
 - [Rooms are exported as packs (2027-01-01)](#rooms-are-exported-as-packs-2027-01-01)
@@ -44,6 +45,16 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Uploading over Habbo's files (2027-01-01)
+
+Only a plugin that calls `IAssetBundleService.UploadFileAsync`, or a script that posts to
+`/api/admin/assets/upload`, has anything to do.
+
+1. Pass `replaceHabbo` (the form field of that name for the route): `true` where a bundle of a Habbo
+   library's name is to replace Habbo's, else `false`. Without it such a file is refused, with why.
+2. `ReadFileAsync` (`/api/admin/import/read`) says beforehand what a file is and whether its name is
+   Habbo's (`IsHabbo`), with nothing kept.
 
 ## Content packs (2027-01-01)
 
