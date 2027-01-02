@@ -147,7 +147,6 @@ internal sealed class GamedataEndpoints(
                     "No hand-item preview is available."
                 )
         );
-        group.MapGet("/furniture/draft/{bundle}", DraftAsync);
         group.MapPost("/furniture", CreateDefinitionsAsync);
         group.MapGet("/furniture/{id:int}", DefinitionAsync);
         group.MapPut("/furniture/{id:int}", UpdateDefinitionAsync);
@@ -484,24 +483,6 @@ internal sealed class GamedataEndpoints(
         }
 
         return null;
-    }
-
-    private async Task<IResult> DraftAsync(string bundle, CancellationToken ct)
-    {
-        try
-        {
-            return
-                await furniture.DraftFromBundleAsync(bundle, ct).ConfigureAwait(false) is { } draft
-                ? Results.Ok(FurnitureDraftResponse.From(draft))
-                : AdminResults.Error(
-                    StatusCodes.Status404NotFound,
-                    $"There is no furniture bundle {bundle} on this server."
-                );
-        }
-        catch (ArgumentException ex)
-        {
-            return AdminResults.Error(StatusCodes.Status422UnprocessableEntity, ex.Message);
-        }
     }
 
     private async Task<IResult> CreateDefinitionsAsync(

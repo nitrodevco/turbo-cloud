@@ -233,9 +233,9 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   every furniture Habbo has without `ids`, and `.../habbo-values/preview` counts what it would
   change. It is one change set (`habbo values`) that rolls back as one. The hotel's own furniture and the fields not chosen are left alone.
   The editor also offers **Use Habbo's** beside each field of one definition that differs.
-- **Furniture of the hotel's own** is made from its bundle. Once a furniture bundle is uploaded
-  (see `docs/asset-bundles.md`), `GET /api/admin/gamedata/furniture/draft/{bundle}` reads what its own
-  asset data says (`FurnitureAssetReader`) and prefills a definition: the classname is the
+- **Furniture of the hotel's own** is made from its bundle. Dropped on the Import page
+  (`docs/admin-panel.md`, *Import*), a furniture bundle's own asset data is read
+  (`FurnitureAssetReader`, in the answer of `POST /api/admin/import/read`) and prefills a definition: the classname is the
   bundle's name; `xdim`, `ydim` and `height` are its logic's dimensions; `directions` are its
   logic's directions; `states` counts its state animations as an import does; it is a wall item
   when its logic or visualization is one only wall items have (`furniture_stickie`,

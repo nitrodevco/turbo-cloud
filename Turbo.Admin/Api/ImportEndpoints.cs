@@ -23,14 +23,16 @@ namespace Turbo.Admin.Api;
 /// and what it would make, with nothing kept, and keeping a picture or a sound where the client asks
 /// for it. What the page does with the rest has a route already: a library is kept by
 /// <c>/assets/upload</c>, its furni made by <c>/gamedata/furniture</c> and its clothing by
-/// <c>/gamedata/clothing</c>; a pack, a catalog capture and a reward track capture each have their
-/// own preview and import.
+/// <c>/gamedata/clothing</c>, and the chat bubbles' library taken in by
+/// <c>/content/chat-styles/import</c>; a pack, a room, a catalog capture and a reward track capture
+/// each have their own preview and import.
 /// </summary>
 internal sealed class ImportEndpoints(
     IGrainFactory grainFactory,
     IAssetBundleService bundles,
     IGamedataFurnitureService furniture,
     IGamedataClothingService clothing,
+    IChatStyleService chatStyles,
     AssetFiles files,
     AdminActionLog audit,
     ILogger<ImportEndpoints> logger
@@ -48,13 +50,14 @@ internal sealed class ImportEndpoints(
             .RequireAnyPermission(
                 NO_ACCESS,
                 PermissionNodes.Admin.GAMEDATA_VIEW,
-                PermissionNodes.Admin.CATALOG_VIEW
+                PermissionNodes.Admin.CATALOG_VIEW,
+                PermissionNodes.Admin.CONTENT_VIEW
             );
 
         group
             .MapPost("/read", ReadAsync)
             .ChecksInHandler(
-                "It keeps nothing. What a library would make needs the gamedata's node, and only the file says whether it is one."
+                "It keeps nothing. What a library would make needs the gamedata's node and what chat bubbles would change the content's, and only the file says which it is."
             );
         group
             .MapPost("/files", KeepAsync)
@@ -83,29 +86,35 @@ internal sealed class ImportEndpoints(
             await files.PlaceAsync(name, file.FileName, file.Data, ct).ConfigureAwait(false) is
             { } placing
         )
-            return Results.Ok(new ImportReadResponse(null, placing, null));
-
-        if (
-            !await grainFactory
-                .HoldsAsync(http, PermissionNodes.Admin.GAMEDATA_VIEW, ct)
-                .ConfigureAwait(false)
-        )
-            return AdminResults.Error(StatusCodes.Status403Forbidden, NO_BUNDLES);
+            return Results.Ok(new ImportReadResponse(File: placing));
 
         try
         {
+            if (
+                await chatStyles.PreviewBundleAsync(file.Data, ct).ConfigureAwait(false) is
+                { } styles
+            )
+                return await grainFactory
+                    .HoldsAsync(http, PermissionNodes.Admin.CONTENT_VIEW, ct)
+                    .ConfigureAwait(false)
+                    ? Results.Ok(new ImportReadResponse(ChatStyles: styles))
+                    : AdminResults.Error(StatusCodes.Status403Forbidden, ContentAccess.NO_ACCESS);
+
+            if (
+                !await grainFactory
+                    .HoldsAsync(http, PermissionNodes.Admin.GAMEDATA_VIEW, ct)
+                    .ConfigureAwait(false)
+            )
+                return AdminResults.Error(StatusCodes.Status403Forbidden, NO_BUNDLES);
+
             var read = await bundles
                 .ReadFileAsync(name, file.FileName, file.Data, ct)
                 .ConfigureAwait(false);
 
             return Results.Ok(
                 read.Gamedata is { } gamedata
-                    ? new ImportReadResponse(null, null, AssetUploadNames.Of(gamedata))
-                    : new ImportReadResponse(
-                        await BundleAsync(read, ct).ConfigureAwait(false),
-                        null,
-                        null
-                    )
+                    ? new ImportReadResponse(Gamedata: AssetUploadNames.Of(gamedata))
+                    : new ImportReadResponse(await BundleAsync(read, ct).ConfigureAwait(false))
             );
         }
         catch (ArgumentException ex)

@@ -9,7 +9,6 @@ using Microsoft.Extensions.Logging;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Media;
 using Turbo.Database.Context;
-using Turbo.Database.Extensions;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -28,16 +27,12 @@ namespace Turbo.Admin.Catalog;
 public sealed class AdminCatalogImages(
     IDbContextFactory<TurboDbContext> database,
     IAssetBundleStore store,
-    TimeProvider time,
     ILogger<AdminCatalogImages> logger,
     MediaLibrary? media = null
 )
 {
     /// <summary>The most pictures a page of the list holds: enough for the picker to take them all.</summary>
     public const int PAGE_SIZE_MAX = 5000;
-
-    /// <summary>The largest picture an upload may be.</summary>
-    public const int UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
 
     /// <summary>Every picture.</summary>
     public const string SHOW_ALL = "all";
@@ -148,49 +143,6 @@ public sealed class AdminCatalogImages(
     public static string ContentTypeOf(ReadOnlySpan<byte> head) =>
         head.StartsWith(PngSignature) ? "image/png" : "image/gif";
 
-    /// <summary>
-    /// Writes an uploaded GIF or PNG into the folder as the picture <paramref name="name"/> (the
-    /// file's name when none is given), replacing one of the name. Throws
-    /// <see cref="ArgumentException"/>, with why, for a name, file or size it can't take.
-    /// </summary>
-    public async Task<CatalogImageItem> UploadAsync(
-        string? name,
-        string fileName,
-        byte[] data,
-        PlayerId player,
-        CancellationToken ct
-    )
-    {
-        var file = Checked(name, fileName, data);
-        var hash = await store.WriteAsync(KIND, file, data, ct).ConfigureAwait(false);
-
-        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbScope = db.ConfigureAwait(false);
-
-        await db.KeepUploadAsync(
-                KIND,
-                file,
-                hash,
-                data.LongLength,
-                time.GetUtcNow().UtcDateTime,
-                ct
-            )
-            .ConfigureAwait(false);
-
-        logger.LogInformation(
-            "Player {PlayerId} uploaded the catalog picture {File} ({Hash})",
-            player,
-            file,
-            hash
-        );
-
-        return ItemOf(
-            file,
-            await UsageAsync(db, ct).ConfigureAwait(false),
-            await ElsewhereAsync(ct).ConfigureAwait(false)
-        );
-    }
-
     /// <summary>Deletes a picture's file, and its record when it has one; false when it had neither.</summary>
     public async Task<bool> DeleteAsync(string name, PlayerId player, CancellationToken ct)
     {
@@ -222,45 +174,6 @@ public sealed class AdminCatalogImages(
 
         return true;
     }
-
-    /// <summary>
-    /// The file an upload is written as: <paramref name="name"/>, or the file's own when none
-    /// is given, with <c>.gif</c> after it. Throws <see cref="ArgumentException"/>, with why,
-    /// for a name, file or size that can't be taken.
-    /// </summary>
-    private string Checked(string? name, string fileName, byte[] data)
-    {
-        if (data.Length == 0)
-            throw new ArgumentException("The file is empty.");
-
-        if (data.Length > UPLOAD_MAX_BYTES)
-            throw new ArgumentException(
-                $"A picture is at most {UPLOAD_MAX_BYTES / (1024 * 1024)} MB."
-            );
-
-        if (!IsGif(data) && !data.AsSpan().StartsWith(PngSignature))
-            throw new ArgumentException($"{fileName} is not a GIF or a PNG.");
-
-        var given = string.IsNullOrWhiteSpace(name)
-            ? Path.GetFileNameWithoutExtension(fileName)
-            : name.Trim();
-
-        // The client asks for <name>.gif, so that is the file, whichever the picture is.
-        if (IsPictureFile(given))
-            given = given[..^GIF.Length];
-
-        var file = given + GIF;
-
-        if (given.Length == 0 || !store.IsValidName(KIND, file))
-            throw new ArgumentException(
-                $"\"{given}\" can't be a picture's name: letters, digits, _ - and . only."
-            );
-
-        return file;
-    }
-
-    private static bool IsGif(ReadOnlySpan<byte> data) =>
-        data.StartsWith("GIF87a"u8) || data.StartsWith("GIF89a"u8);
 
     private static bool IsPictureFile(string file) =>
         file.EndsWith(GIF, StringComparison.OrdinalIgnoreCase)

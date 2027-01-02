@@ -98,13 +98,10 @@ public interface IGamedataFurnitureService
     );
 
     /// <summary>
-    /// The definition a furniture bundle's own data says it would be (<see cref="FurnitureDraft"/>).
-    /// Null when there is no furniture bundle of that name with a file. Throws
-    /// <see cref="System.ArgumentException"/> when its file can't be read.
+    /// The definition a furniture bundle's own data says it would be (<see cref="FurnitureDraft"/>),
+    /// if the <c>.nitro</c> file were kept under the name <paramref name="bundle"/>. Throws
+    /// <see cref="System.ArgumentException"/> when the file can't be read.
     /// </summary>
-    public Task<FurnitureDraft?> DraftFromBundleAsync(string bundle, CancellationToken ct);
-
-    /// <summary>The same for a <c>.nitro</c> bundle the hotel need not have: what it would make if it were kept under the name.</summary>
     public Task<FurnitureDraft> DraftFromFileAsync(
         string bundle,
         byte[] data,

@@ -92,11 +92,7 @@ internal sealed class PackEndpoints(
             .ConfigureAwait(false);
 
         return Results.Ok(
-            new PackListResponse(
-                [.. installed.Select(PackView.From)],
-                held.Count > 0,
-                packs.MaxUploadBytes
-            )
+            new PackListResponse([.. installed.Select(PackView.From)], held.Count > 0)
         );
     }
 

@@ -205,6 +205,47 @@ public sealed class ChatStyleServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task a_bundle_says_what_it_would_change_before_it_is_taken_in()
+    {
+        var preview = await _styles.PreviewBundleAsync(Bundle(), Ct);
+
+        (preview!.Styles, preview.Added, preview.Updated, preview.IsUnchanged)
+            .Should()
+            .Be((3, 1, 2, false));
+        preview
+            .Items.Select(x => (x.ClientStyleId, x.AssetId, x.Action))
+            .Should()
+            .Equal(
+                (24, "bats", FurnitureImportAction.Update),
+                (0, "normal", FurnitureImportAction.Update),
+                (37, "ambassador", FurnitureImportAction.Add)
+            );
+        preview.Items[0].Changes.Should().Contain(["assetId", "regPoints", "chat_bubble_base"]);
+
+        // Said, and nothing of it done.
+        (await _styles.ListAsync(Ct)).Styles.Should().HaveCount(2).And.NotContain(x => x.Drawable);
+
+        await _styles.ImportBundleAsync(Bundle(), STAFF, Ct);
+
+        // The same file again changes nothing, until the hotel changes a bubble's look.
+        (await _styles.PreviewBundleAsync(Bundle(), Ct))!.IsUnchanged.Should().BeTrue();
+
+        await using (var ctx = await _db.CreateDbContextAsync(Ct))
+            await ctx
+                .PlayerChatStyles.Where(x => x.ClientStyleId == 24)
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.AllowHtml, true), Ct);
+
+        var again = await _styles.PreviewBundleAsync(Bundle(), Ct);
+
+        again!.IsUnchanged.Should().BeFalse();
+        again.Items.Should().ContainSingle().Which.Changes.Should().Equal("allowHTML");
+
+        // Any other file is none of the chat bubbles' library.
+        (await _styles.PreviewBundleAsync("just words"u8.ToArray(), Ct)).Should().BeNull();
+        (await _styles.PreviewBundleAsync(NitroConverterTests.Swf(), Ct)).Should().BeNull();
+    }
+
+    [Fact]
     public async Task a_style_changed_is_built_into_the_bundle_and_one_it_cant_keep_changes_nothing()
     {
         await _styles.ImportBundleAsync(Bundle(), STAFF, Ct);
@@ -827,7 +868,7 @@ public sealed class ChatStyleServiceTests : IDisposable
     /// (24, the club's, with a colour layer), normal (0) and ambassador (37), and one bitmap of
     /// the library's own.
     /// </summary>
-    private static byte[] Bundle()
+    internal static byte[] Bundle()
     {
         var images = new ImageBundle();
 

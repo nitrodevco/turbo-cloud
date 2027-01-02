@@ -20,8 +20,8 @@ namespace Turbo.Tests.Support;
 /// <summary>
 /// The furni library (<see cref="GamedataFurnitureService"/>) over a test database, the hotel
 /// around it faked: the logics the fakes say are registered
-/// (<see cref="RegisteredLogics.RegisterLogics(Fakes, IReadOnlyList{string})"/>), no bundle store
-/// and no installed pack unless a test brings one.
+/// (<see cref="RegisteredLogics.RegisterLogics(Fakes, IReadOnlyList{string})"/>), and no installed
+/// pack unless a test brings one.
 /// </summary>
 internal static class TestFurniLibrary
 {
@@ -29,7 +29,6 @@ internal static class TestFurniLibrary
         SqliteDb db,
         Fakes fakes,
         GamedataWriteLock? writes = null,
-        IAssetBundleStore? bundles = null,
         FurnitureBehaviourLibrary? behaviours = null,
         IPackRetry? retry = null
     )
@@ -75,7 +74,6 @@ internal static class TestFurniLibrary
             new FurnitureStatusIndex(db, habboItems, furnitureFiles, offers, logics, behaviours),
             writes ?? new GamedataWriteLock(),
             logics,
-            bundles ?? fakes.Create<IAssetBundleStore>(),
             behaviours,
             TimeProvider.System,
             NullLogger<GamedataFurnitureService>.Instance,

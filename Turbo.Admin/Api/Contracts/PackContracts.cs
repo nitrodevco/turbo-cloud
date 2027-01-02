@@ -179,14 +179,10 @@ public sealed record PackView(
 }
 
 /// <summary>
-/// The packs the hotel has, whether the staff member may install one (the node of any one
-/// section is enough to try), and the largest the server takes.
+/// The packs the hotel has, and whether the staff member may install one (the node of any one
+/// section is enough to try).
 /// </summary>
-public sealed record PackListResponse(
-    IReadOnlyList<PackView> Packs,
-    bool CanInstall,
-    long MaxUploadBytes
-);
+public sealed record PackListResponse(IReadOnlyList<PackView> Packs, bool CanInstall);
 
 /// <summary>One pack with what the hotel holds of it, each item under what it last became.</summary>
 public sealed record PackDetailResponse(PackView Pack, PackReportView Ledger);

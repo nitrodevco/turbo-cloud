@@ -73,11 +73,11 @@ player's page, and the [public site](public-site.md)'s Play button, which needs 
 What Habbo's files don't say, a [content pack](packs.md) brings: a zip of data for the hotel's own
 tables. Nothing below needs one.
 
-1. On the panel's **Packs** page, **Install** the pack's zip.
-2. The plan shows every item and what would become of it, before anything is written. On a hotel that
+1. Drop the pack's zip on the panel's **Import** page.
+2. Its plan shows every item and what would become of it, before anything is written. On a hotel that
    has some of this already, an equal row is adopted, and one that differs stays the hotel's unless you
    tick the pack's.
-3. Confirm the install. The pack's row then lists what the hotel holds of it.
+3. Press **Install**. The pack's row on the **Packs** page then lists what the hotel holds of it.
 
 ```bash
 B=http://127.0.0.1:8090/api/admin/packs; A="Authorization: Bearer $TOKEN"

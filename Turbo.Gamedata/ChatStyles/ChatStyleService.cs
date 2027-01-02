@@ -4,11 +4,9 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +20,6 @@ using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
-using Turbo.Gamedata.Habbo.Client;
 using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -473,6 +470,63 @@ internal sealed partial class ChatStyleService(
             player,
             ct
         );
+
+    public async Task<ChatStyleBundlePreview?> PreviewBundleAsync(
+        byte[] bundle,
+        CancellationToken ct
+    )
+    {
+        if (!ChatStyleLibrary.IsBundle(bundle))
+            return null;
+
+        var read = ChatStyleLibrary.ReadBundle(bundle);
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var rows = (
+            await dbCtx
+                .PlayerChatStyles.AsNoTracking()
+                .Include(x => x.Bitmaps)
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        ).ToDictionary(x => x.ClientStyleId);
+        var library = await dbCtx
+            .ChatStyleLibraryBitmaps.AsNoTracking()
+            .ToDictionaryAsync(x => x.Name, x => x.Data, ct)
+            .ConfigureAwait(false);
+        var items = ImmutableArray.CreateBuilder<ChatStyleClientChange>();
+        var isInOrder = true;
+
+        foreach (var (style, order) in read.Styles.Select((x, i) => (x, i)))
+        {
+            if (!rows.TryGetValue(style.Id, out var row))
+            {
+                items.Add(ChangeOf(style, null, FurnitureImportAction.Add));
+
+                continue;
+            }
+
+            isInOrder &= row.SortOrder == order;
+
+            if (LookOf(row) != LookOf(style))
+                items.Add(ChangeOf(style, row, FurnitureImportAction.Update));
+        }
+
+        return new ChatStyleBundlePreview
+        {
+            Styles = read.Styles.Count,
+            Added = items.Count(x => x.Action == FurnitureImportAction.Add),
+            Updated = items.Count(x => x.Action == FurnitureImportAction.Update),
+            IsUnchanged =
+                items.Count == 0
+                && isInOrder
+                && library.Count == read.Library.Count
+                && read.Library.All(x =>
+                    library.TryGetValue(x.Name, out var held) && held.AsSpan().SequenceEqual(x.Data)
+                ),
+            Items = items.ToImmutable(),
+        };
+    }
 
     /// <summary>
     /// Styles taken in: each style read gets its look, and one the hotel lacks is added with who may

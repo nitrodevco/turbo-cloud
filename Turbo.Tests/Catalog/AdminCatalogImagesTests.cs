@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Turbo.Admin.Assets;
 using Turbo.Admin.Catalog;
 using Turbo.Admin.Media;
 using Turbo.Database.Entities.Assets;
@@ -49,18 +50,23 @@ public sealed class AdminCatalogImagesTests : IDisposable
     }
 
     private AdminCatalogImages Images =>
-        new(_db, _folder.Store, TimeProvider.System, NullLogger<AdminCatalogImages>.Instance);
+        new(_db, _folder.Store, NullLogger<AdminCatalogImages>.Instance);
+
+    /// <summary>A picture brought in as the Import page does: under the name a page gives, as the .gif the client asks for.</summary>
+    private Task PutAsync(string name, byte[] data) =>
+        new AssetFiles(
+            _db,
+            _folder.Store,
+            TimeProvider.System,
+            NullLogger<AssetFiles>.Instance
+        ).KeepAtAsync($"c_images/catalogue/{name}.gif", data, false, PlayerId.Parse(1), Ct);
 
     [Fact]
     public async Task Upload_KeepsTheGifTheClientAsksFor_WithThePagesThatShowIt()
     {
-        var item = await Images.UploadAsync(
-            null,
-            "catalog_header_furni.gif",
-            Gif,
-            PlayerId.Parse(1),
-            Ct
-        );
+        await PutAsync("catalog_header_furni", Gif);
+
+        var item = (await Images.ListAsync("header_furni", null, 0, 50, Ct))!.Items.Single();
 
         item.Name.Should().Be("catalog_header_furni");
         item.File.Should().Be("catalog_header_furni.gif");
@@ -78,15 +84,11 @@ public sealed class AdminCatalogImagesTests : IDisposable
     }
 
     [Fact]
-    public async Task Upload_KeepsAPngUnderTheGifName_AndNamesItAsGiven()
+    public async Task Upload_KeepsAPngUnderTheGifName()
     {
-        var item = await Images.UploadAsync(
-            "event_banner",
-            "whatever.png",
-            Png,
-            PlayerId.Parse(1),
-            Ct
-        );
+        await PutAsync("event_banner", Png);
+
+        var item = (await Images.ListAsync(null, null, 0, 50, Ct))!.Items.Single();
 
         item.File.Should().Be("event_banner.gif");
         item.Pages.Should().BeEmpty();
@@ -99,9 +101,8 @@ public sealed class AdminCatalogImagesTests : IDisposable
     [Fact]
     public async Task Upload_RefusesWhatIsNotAPicture_AndANameWithAPath()
     {
-        var notPicture = () =>
-            Images.UploadAsync("x", "notes.txt", "hello"u8.ToArray(), PlayerId.Parse(1), Ct);
-        var withPath = () => Images.UploadAsync("../escape", "a.gif", Gif, PlayerId.Parse(1), Ct);
+        var notPicture = () => PutAsync("x", "hello"u8.ToArray());
+        var withPath = () => PutAsync("../../../escape", Gif);
 
         await notPicture
             .Should()
@@ -110,14 +111,14 @@ public sealed class AdminCatalogImagesTests : IDisposable
         await withPath
             .Should()
             .ThrowAsync<ArgumentException>()
-            .WithMessage("*can't be a picture's name*");
+            .WithMessage("*can't be a file's name*");
         Directory.Exists(Path.Combine(_folder.Store.Root, "c_images/catalogue")).Should().BeFalse();
     }
 
     [Fact]
     public async Task List_IsThePicturesInTheFolder_HoweverTheyGotThere()
     {
-        await Images.UploadAsync("unused_one", "a.gif", Gif, PlayerId.Parse(1), Ct);
+        await PutAsync("unused_one", Gif);
         var folder = Path.Combine(_folder.Store.Root, "c_images/catalogue");
         await File.WriteAllBytesAsync(Path.Combine(folder, "catalog_header_furni.gif"), Gif, Ct);
         await File.WriteAllBytesAsync(Path.Combine(folder, "hand_placed.png"), Png, Ct);
@@ -154,8 +155,8 @@ public sealed class AdminCatalogImagesTests : IDisposable
     public async Task List_KeepsWhatTheFrontPageShowsOutOfTheUnused_AndSaysWhatShowsIt()
     {
         // The folder is the client's image library's: a featured item's promo is in it too.
-        await Images.UploadAsync("unused_one", "a.gif", Gif, PlayerId.Parse(1), Ct);
-        await Images.UploadAsync("feature_xmas", "b.gif", Gif, PlayerId.Parse(1), Ct);
+        await PutAsync("unused_one", Gif);
+        await PutAsync("feature_xmas", Gif);
         _db.Insert(
             new CatalogFeaturedItemEntity
             {
@@ -171,7 +172,6 @@ public sealed class AdminCatalogImagesTests : IDisposable
         var images = new AdminCatalogImages(
             _db,
             _folder.Store,
-            TimeProvider.System,
             NullLogger<AdminCatalogImages>.Instance,
             new MediaLibrary(
                 _db,
@@ -195,7 +195,7 @@ public sealed class AdminCatalogImagesTests : IDisposable
     [Fact]
     public async Task Delete_TakesTheFileAndItsRow()
     {
-        await Images.UploadAsync("old_banner", "a.gif", Gif, PlayerId.Parse(1), Ct);
+        await PutAsync("old_banner", Gif);
 
         (await Images.DeleteAsync("old_banner", PlayerId.Parse(1), Ct)).Should().BeTrue();
 

@@ -5,12 +5,13 @@ namespace Turbo.Admin.Api.Contracts;
 
 /// <summary>
 /// What a file dropped on the Import page is, with nothing kept (<c>ImportReading</c>): a library,
-/// a picture or sound, or a gamedata file. Exactly one is set.
+/// a picture or sound, the chat bubbles' library, or a gamedata file. Exactly one is set.
 /// </summary>
 public sealed record ImportReadResponse(
-    ImportBundleResponse? Bundle,
-    AssetFilePlacing? File,
-    string? Gamedata
+    ImportBundleResponse? Bundle = null,
+    AssetFilePlacing? File = null,
+    ChatStyleBundlePreview? ChatStyles = null,
+    string? Gamedata = null
 );
 
 /// <summary>

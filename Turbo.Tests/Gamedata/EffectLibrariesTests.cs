@@ -323,7 +323,7 @@ public sealed class EffectLibrariesTests : IDisposable
         );
 
     private Task<AssetBundleSnapshot> UploadAsync(string name, byte[] library) =>
-        _assets.UploadAsync(AssetBundleKind.Effect, null, $"{name}.nitro", library, STAFF, Ct);
+        _assets.KeepAsync(AssetBundleKind.Effect, name, library, STAFF, Ct);
 
     private async Task<NitroBundle> StoredAsync(string name) =>
         NitroBundle.Read(

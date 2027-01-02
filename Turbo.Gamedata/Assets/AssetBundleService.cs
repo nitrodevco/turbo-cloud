@@ -51,9 +51,6 @@ internal sealed partial class AssetBundleService(
     IPackRetry? retry = null
 ) : IAssetBundleService
 {
-    private const string SWF = ".swf";
-    private const string HAB = ".hab";
-
     /// <summary>The template bundle the effects' icons are in, and what each is named there.</summary>
     private const string EFFECT_ICON_LIBRARY = "habbo-inventory-com";
     private const string EFFECT_ICON_PREFIX = EFFECT_ICON_LIBRARY + "-fx_icon_";
@@ -373,28 +370,6 @@ internal sealed partial class AssetBundleService(
         return true;
     }
 
-    public async Task<AssetBundleSnapshot> UploadAsync(
-        AssetBundleKind kind,
-        string? name,
-        string fileName,
-        byte[] data,
-        PlayerId player,
-        CancellationToken ct
-    )
-    {
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
-
-        if (extension is not (SWF or HAB or AssetBundleStore.EXTENSION))
-            throw new ArgumentException("A bundle is uploaded as a .swf, .hab or .nitro file.");
-
-        CheckFile(data);
-        name = NameOf(name, fileName);
-
-        var bundle = ToBundle(kind, name, extension, data);
-
-        return await KeepAsync(kind, name, bundle, player, ct).ConfigureAwait(false);
-    }
-
     public async Task<AssetUploadResult> UploadFileAsync(
         string? name,
         string fileName,
@@ -506,7 +481,7 @@ internal sealed partial class AssetBundleService(
 
         return (
             found,
-            AssetTypeOf(found) is null ? converted.Write() : ToBundle(found, name, SWF, data)
+            AssetTypeOf(found) is null ? converted.Write() : ToBundle(found, name, data)
         );
     }
 
@@ -645,20 +620,13 @@ internal sealed partial class AssetBundleService(
         };
 
     /// <summary>
-    /// The upload as the bundle to keep: a library converted, a <c>.nitro</c> as it is once it
-    /// reads, one of the old layout repacked as the current one.
+    /// The library as the bundle to keep. Throws <see cref="ArgumentException"/>, with why, for one
+    /// that can't be converted.
     /// </summary>
-    private static byte[] ToBundle(AssetBundleKind kind, string name, string extension, byte[] data)
+    private static byte[] ToBundle(AssetBundleKind kind, string name, byte[] data)
     {
         try
         {
-            if (extension == AssetBundleStore.EXTENSION && !LegacyNitroBundle.IsLegacy(data))
-            {
-                NitroBundle.Read(data);
-
-                return data;
-            }
-
             return NitroConverter.Convert(data, name, AssetTypeOf(kind)).Write();
         }
         catch (AssetFormatException ex)

@@ -112,12 +112,12 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
 
         var uploaded = await SendAsync(
             HttpMethod.Post,
-            "/api/admin/assets/bundles",
-            Upload("lamp.swf", "furniture")
+            "/api/admin/assets/upload",
+            Any("lamp.swf", NitroConverterTests.Swf())
         );
 
         uploaded.StatusCode.Should().Be(HttpStatusCode.OK);
-        var bundle = await JsonAsync(uploaded);
+        var bundle = (await JsonAsync(uploaded)).GetProperty("bundle");
         bundle.GetProperty("kind").GetString().Should().Be("furniture");
         bundle.GetProperty("name").GetString().Should().Be("lamp");
         bundle.GetProperty("source").GetString().Should().Be("upload");
@@ -317,30 +317,6 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task An_upload_it_can_not_take_says_why()
-    {
-        await _server.StartAsync(Ct);
-
-        var response = await SendAsync(
-            HttpMethod.Post,
-            "/api/admin/assets/bundles",
-            Upload("lamp.txt", "furniture")
-        );
-
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await response.Content.ReadAsStringAsync(Ct)).Should().Contain(".swf, .hab or .nitro");
-        (
-            await SendAsync(
-                HttpMethod.Post,
-                "/api/admin/assets/bundles",
-                Upload("lamp.swf", "chairs")
-            )
-        )
-            .StatusCode.Should()
-            .Be(HttpStatusCode.BadRequest);
-    }
-
-    [Fact]
     public async Task Only_staff_who_may_change_the_gamedata_upload_delete_and_sync()
     {
         await _server.StartAsync(Ct);
@@ -357,8 +333,8 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/admin/assets/bundles",
-                Upload("lamp.swf", "furniture")
+                "/api/admin/assets/upload",
+                Any("lamp.swf", NitroConverterTests.Swf())
             )
         )
             .StatusCode.Should()
@@ -512,31 +488,6 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             .Files.Keys.Should()
             .BeEquivalentTo("old_chest.json", "old_chest.png", "old_chest_spritesheet.json");
         bundle.AssetData("old_chest")!.ContainsKey("spritesheet").Should().BeFalse();
-
-        // Kept with a kind given, too.
-        var withKind = new MultipartFormDataContent
-        {
-            {
-                new ByteArrayContent(LegacyNitroBundleTests.Legacy("old_box")),
-                "file",
-                "old_box.nitro"
-            },
-            { new StringContent("furniture"), "kind" },
-        };
-        var kept = await SendAsync(HttpMethod.Post, "/api/admin/assets/bundles", withKind);
-
-        kept.StatusCode.Should().Be(HttpStatusCode.OK, await kept.Content.ReadAsStringAsync(Ct));
-        NitroBundle
-            .IsNitro(
-                await (
-                    await SendAsync(
-                        HttpMethod.Get,
-                        "/api/admin/assets/bundles/furniture/old_box/file"
-                    )
-                ).Content.ReadAsByteArrayAsync(Ct)
-            )
-            .Should()
-            .BeTrue();
     }
 
     [Fact]
@@ -745,19 +696,6 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
         return new MultipartFormDataContent { { file, "file", fileName } };
-    }
-
-    private static MultipartFormDataContent Upload(string fileName, string kind)
-    {
-        var file = new ByteArrayContent(NitroConverterTests.Swf());
-
-        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-
-        return new MultipartFormDataContent
-        {
-            { file, "file", fileName },
-            { new StringContent(kind), "kind" },
-        };
     }
 
     private async Task<HttpResponseMessage> SendAsync(

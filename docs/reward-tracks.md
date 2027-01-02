@@ -66,7 +66,7 @@ after the ids, under the staff member who installed it.
 | `GET /api/admin/reward-tracks/{id}` | `{ track, warnings, furni }`: the whole track (below), what this hotel cannot do of it, and the furni each furni prize gives here (`prizeId`, `definitionId`, `name`) |
 | `PUT /api/admin/reward-tracks/{id}` | saves the track in the body (added, or replaced whole) and answers as `GET` does; 400 with the reason when it is invalid |
 | `DELETE /api/admin/reward-tracks/{id}` | removes it (204, or 404) |
-| `POST /api/admin/reward-tracks/import/preview` | the plan of an import, nothing changed |
+| `POST /api/admin/reward-tracks/import/preview` | the plan of taking in a capture of Habbo's, as the panel's [Import](admin-panel.md#import) page does, nothing changed |
 | `POST /api/admin/reward-tracks/import` | makes it: every added or changed track saved in one transaction |
 | `POST /api/admin/reward-tracks/order` | `{ trackIds }`: the tracks in this order, any not named after them in the order they had; answers `{ tracks }` as the list; 400 for an id no track has or named twice |
 | `POST /api/admin/reward-tracks/reload` | reads the tables again (after an edit by hand) |

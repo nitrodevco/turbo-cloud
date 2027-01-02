@@ -7,12 +7,15 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Furniture;
+using Turbo.Gamedata.ChatStyles;
+using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Furniture;
+using Turbo.Habbo.Client;
 using Turbo.Primitives.Admin.Snapshots;
-using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -20,6 +23,7 @@ using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
+using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Gamedata;
@@ -44,6 +48,7 @@ public sealed class ImportEndpointsTests : IAsyncDisposable
 
     private readonly FigureHotel _hotel = new();
     private readonly HttpClient _client = new();
+    private readonly ChatStyleServiceTests.Host _habbo = new();
     private readonly IHostedService _server;
     private readonly string _url = $"http://127.0.0.1:{TestPorts.Free()}";
 
@@ -65,12 +70,7 @@ public sealed class ImportEndpointsTests : IAsyncDisposable
         fakes.Handlers["HasAsync"] = call => Task.FromResult(_holds((string)call.Args[0]!));
         fakes.RegisterLogics(["default_floor", PurchasableClothing.LOGIC_NAME], ["default_wall"]);
 
-        var furniture = TestFurniLibrary.Create(
-            _hotel.Db,
-            fakes,
-            _hotel.Writes,
-            _hotel.Folder.Store
-        );
+        var furniture = TestFurniLibrary.Create(_hotel.Db, fakes, _hotel.Writes);
 
         fakes.Instances[(typeof(IDbContextFactory<TurboDbContext>), null)] = _hotel.Db;
         fakes.Instances[(typeof(IAssetBundleStore), null)] = _hotel.Folder.Store;
@@ -84,6 +84,22 @@ public sealed class ImportEndpointsTests : IAsyncDisposable
             furniture,
             NullLogger<GamedataClothingService>.Instance
         );
+        fakes.Instances[(typeof(IChatStyleService), null)] = new ChatStyleService(
+            _hotel.Db,
+            _hotel.Folder.Store,
+            fakes.Create<IChatStyleProvider>(),
+            new HabboClientService(
+                _habbo,
+                _hotel.Folder.Store.ClientOptions(
+                    new TestOptionsMonitor<GamedataConfig>(new GamedataConfig())
+                ),
+                TimeProvider.System,
+                NullLogger<HabboClientService>.Instance
+            ),
+            Options.Create(new GamedataConfig()),
+            TimeProvider.System,
+            NullLogger<ChatStyleService>.Instance
+        );
         (_server, _, _) = AdminApiServerTests.Build(_url, fakes, NullLoggerFactory.Instance);
     }
 
@@ -93,6 +109,7 @@ public sealed class ImportEndpointsTests : IAsyncDisposable
     {
         _client.Dispose();
         await _server.StopAsync(CancellationToken.None);
+        _habbo.Dispose();
         _hotel.Dispose();
     }
 
@@ -398,6 +415,57 @@ public sealed class ImportEndpointsTests : IAsyncDisposable
 
         _holds = node => node == PermissionNodes.Admin.PANEL;
         (await ReadAsync("ABC01.png", picture)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task The_chat_bubbles_library_says_which_bubbles_it_brings_and_is_taken_in_as_one()
+    {
+        const string FILE = $"{ChatStyleLibrary.LIBRARY}.nitro";
+
+        await StartAsync();
+
+        var bubbles = ChatStyleServiceTests.Bundle();
+        var read = (await JsonAsync(await ReadAsync(FILE, bubbles))).GetProperty("chatStyles");
+
+        read.GetProperty("styles").GetInt32().Should().Be(3);
+        read.GetProperty("added").GetInt32().Should().Be(3);
+        (await KeptAsync()).Should().BeEmpty();
+
+        // The bubbles are the content's: who may not see it is told nothing of them.
+        _holds = node => node != PermissionNodes.Admin.CONTENT_VIEW;
+        (await ReadAsync(FILE, bubbles)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        // And who sees only the content is told of them, and nothing of the other bundles.
+        _holds = node => node is PermissionNodes.Admin.PANEL or PermissionNodes.Admin.CONTENT_VIEW;
+        (await ReadAsync(FILE, bubbles)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await ReadAsync($"{SHIRT}.nitro", Shirt()))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Forbidden);
+        (await PostAsync("/content/chat-styles/import", Form(FILE, bubbles)))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.Forbidden);
+
+        _holds = _ => true;
+        (await PostAsync("/content/chat-styles/import", Form(FILE, bubbles)))
+            .StatusCode.Should()
+            .Be(HttpStatusCode.OK);
+        (await KeptAsync()).Should().Equal(0, 24, 37);
+        (await JsonAsync(await ReadAsync(FILE, bubbles)))
+            .GetProperty("chatStyles")
+            .GetProperty("isUnchanged")
+            .GetBoolean()
+            .Should()
+            .BeTrue();
+
+        async Task<List<int>> KeptAsync()
+        {
+            await using var db = await _hotel.Db.CreateDbContextAsync(Ct);
+
+            return await db
+                .PlayerChatStyles.Select(x => x.ClientStyleId)
+                .OrderBy(x => x)
+                .ToListAsync(Ct);
+        }
     }
 
     [Fact]

@@ -12,7 +12,6 @@ using Turbo.Assets.Nitro;
 using Turbo.Catalog.Editing;
 using Turbo.Catalog.Providers;
 using Turbo.Database.Entities.Assets;
-using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Pets;
@@ -715,7 +714,6 @@ public sealed class FurnitureContentTests
             _furniture = TestFurniLibrary.Create(
                 Db,
                 _fakes,
-                bundles: _assets.Store,
                 behaviours: new FurnitureBehaviourLibrary(Packs.Installer, numbers),
                 retry: Packs.Installer
             );

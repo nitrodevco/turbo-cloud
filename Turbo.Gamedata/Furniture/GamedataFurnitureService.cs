@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Data;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -20,9 +19,7 @@ using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Database.Furniture;
-using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
-using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Habbo.Libraries;
@@ -58,7 +55,6 @@ internal sealed partial class GamedataFurnitureService(
     FurnitureStatusIndex statuses,
     GamedataWriteLock writes,
     IRoomObjectLogicProvider logics,
-    IAssetBundleStore bundles,
     FurnitureBehaviourLibrary behaviours,
     TimeProvider time,
     ILogger<GamedataFurnitureService> logger,
@@ -580,23 +576,6 @@ internal sealed partial class GamedataFurnitureService(
         && !logics.LogicTypesFor(type).Contains(logic, StringComparer.Ordinal)
             ? $"{logic} is not a logic a {(type == ProductType.Wall ? "wall" : "floor")} item can run."
             : null;
-
-    public async Task<FurnitureDraft?> DraftFromBundleAsync(string bundle, CancellationToken ct)
-    {
-        if (!bundles.IsValidName(bundle))
-            return null;
-
-        var path = bundles.FullPathOf(AssetBundleKind.Furniture, bundle);
-
-        return File.Exists(path)
-            ? await DraftFromFileAsync(
-                    bundle,
-                    await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false),
-                    ct
-                )
-                .ConfigureAwait(false)
-            : null;
-    }
 
     public async Task<FurnitureDraft> DraftFromFileAsync(
         string bundle,

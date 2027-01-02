@@ -1,6 +1,7 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Uploads go through Import (2027-01-01)](#uploads-go-through-import-2027-01-01)
 - [Uploading over Habbo's files (2027-01-01)](#uploading-over-habbos-files-2027-01-01)
 - [Content packs (2027-01-01)](#content-packs-2027-01-01)
 - [Chat styles come in packs (2027-01-01)](#chat-styles-come-in-packs-2027-01-01)
@@ -45,6 +46,27 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Uploads go through Import (2027-01-01)
+
+Only a script that uploads through the admin API, or a plugin that calls
+`IAssetBundleService.UploadAsync` or `IGamedataFurnitureService.DraftFromBundleAsync`, has anything to do.
+
+| Removed | In its place |
+| --- | --- |
+| `POST /api/admin/assets/bundles` (`file`, `kind`, `name`) | `POST /api/admin/assets/upload` (`file`, `name`, `replaceHabbo`), which finds the kind itself and answers `{ type, bundle }` |
+| `POST /api/admin/catalog/images` (`file`, `name`) | `POST /api/admin/import/files` with `path` `c_images/catalogue/<name>.gif` |
+| `POST /api/admin/catalog/icons` (`file`, `number`) | the same with `path` `c_images/catalogue/icon_<number>.png` |
+| `POST /api/admin/assets/broken/badge-picture` (`file`, `code`) | the same with `path` `c_images/album1584/<code>.gif` |
+| `POST /api/admin/media` (`files`, `folder`) | the same, once a file, with `path` `c_images/<folder>/<name>` |
+| `GET /api/admin/gamedata/furniture/draft/{bundle}` | `POST /api/admin/import/read` with the bundle's file, whose `bundle.furniture` is the draft |
+| `IAssetBundleService.UploadAsync` | `UploadFileAsync` |
+| `IGamedataFurnitureService.DraftFromBundleAsync` | `DraftFromFileAsync` with the bundle's file |
+
+1. `POST /api/admin/import/files` answers 204. It refuses a path that has one of Habbo's files unless
+   the form's `replaceHabbo` is `true`.
+2. `GET /api/admin/packs` no longer answers `maxUploadBytes`.
+3. The panel's `/rooms/import`, `/catalog/import` and `/reward-tracks/import` are gone: bookmark `/import`.
 
 ## Uploading over Habbo's files (2027-01-01)
 
@@ -95,13 +117,13 @@ of a content pack (`docs/packs.md`, *Chat styles*).
 ## Rooms are exported as packs (2027-01-01)
 
 A room is a file in a pack's `content/rooms/` folder (`docs/packs.md`, *Rooms*), and a room's
-Export makes a pack of it. **Rooms → Import** still takes one file.
+Export makes a pack of it. The panel's **Import** page still takes one file.
 
 **The hotel:**
 
 1. **Exporting a room** is its Export button as before, which now opens Make a pack with the
    room chosen and downloads a zip. It needs `admin.content.view` beside `admin.rooms.export`.
-2. **Importing one** is installing that pack on the Packs page, or **Rooms → Import** with the file
+2. **Importing one** is installing that pack on the Packs page, or dropping on the **Import** page the file
    in its `content/rooms/` folder. A room file saved before still reads there, and so does one the QX
    script **Room Copy** wrote.
 3. A room built from a pack keeps the name its file has, and goes into the navigator category its

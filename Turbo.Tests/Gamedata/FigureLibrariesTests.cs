@@ -2,29 +2,14 @@ using System.Text;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Turbo.Assets.Conversion;
 using Turbo.Assets.Nitro;
-using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata;
-using Turbo.Gamedata.Assets;
-using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
-using Turbo.Gamedata.Files;
-using Turbo.Gamedata.Furniture;
-using Turbo.Gamedata.Habbo;
-using Turbo.Gamedata.Plugins;
-using Turbo.Primitives.Catalog.Providers;
-using Turbo.Primitives.Catalog.Tags;
-using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Settings;
-using Turbo.Tests.Assets;
-using Turbo.Tests.Support;
 using Xunit;
 
 namespace Turbo.Tests.Gamedata;
@@ -265,14 +250,7 @@ public sealed class FigureLibrariesTests : IDisposable
     }
 
     private Task UploadAsync(string name, byte[] library) =>
-        _hotel.Assets.UploadAsync(
-            AssetBundleKind.Figure,
-            null,
-            $"{name}.nitro",
-            library,
-            STAFF,
-            Ct
-        );
+        _hotel.Assets.KeepAsync(AssetBundleKind.Figure, name, library, STAFF, Ct);
 
     /// <summary>The parts the stored library's pictures and its sheet's frames are named for.</summary>
     private async Task<List<(string Type, int Number)>> StoredPartsAsync(string name)

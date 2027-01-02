@@ -30,7 +30,6 @@ public sealed class AdminBrokenAssets(
     IAssetBundleService bundles,
     IAssetPublishService publishing,
     AdminCatalogImages catalogImages,
-    AssetFiles files,
     IPluginAdministration plugins,
     TimeProvider time,
     ILogger<AdminBrokenAssets> logger
@@ -192,15 +191,6 @@ public sealed class AdminBrokenAssets(
 
         return true;
     }
-
-    /// <summary>
-    /// Keeps an uploaded GIF or PNG as the picture of the badge <paramref name="code"/>
-    /// (<c>c_images/album1584/&lt;code&gt;.gif</c>, the file the client asks for): the one picture
-    /// the panel had no upload for. Throws <see cref="ArgumentException"/>, with why, for a code or
-    /// file it can't take.
-    /// </summary>
-    public Task UploadBadgeAsync(string code, byte[] data, PlayerId player, CancellationToken ct) =>
-        files.KeepAsync(AssetBundleKind.Badge, $"{code.Trim()}.gif", data, player, ct);
 
     /// <summary>Brings ignored broken assets back into the list; false when none of them was ignored.</summary>
     public async Task<bool> UnignoreAsync(
@@ -458,8 +448,8 @@ public sealed class AdminBrokenAssets(
 
     private static string[] FixesOf(AssetBundleKind? kind) =>
         kind is not { } known ? []
-        // Its own upload is the media library's, which has a folder to put it in.
-        : known == AssetBundleKind.LibraryImage ? [TAKE_FROM_HABBO]
+        // The server makes it of its furni's bundle: there is no file to bring.
+        : known == AssetBundleKind.FurniIcon ? [TAKE_FROM_HABBO]
         : FromHabbo.Contains(known) ? [TAKE_FROM_HABBO, UPLOAD]
         : [UPLOAD];
 

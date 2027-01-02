@@ -529,7 +529,7 @@ fails is logged, and the history keeps how many addresses were purged and why on
 The **Checks** tab of Sync & publish, under the checks and the window templates' problems (what
 the last build from Habbo's HTML client could not pack as the client wants it), lists everything players can't load, from four sources, each
 with the fixes that apply (`habbo`: take it from Habbo with a sync, or the catalog pictures by name;
-`upload`; `publish`):
+`upload`: the [Import](admin-panel.md#import) page, set to keep the next file under the missing one's name; `publish`):
 
 | Source | What it lists |
 | --- | --- |
@@ -601,7 +601,6 @@ runs at a time; starting another while one runs is 409.
 | `GET /assets/bundles/{kind}/{name}` | `AssetBundle` and `{ path, files: [ { name, size } ], effectDurationSeconds }`: what the zip holds, and for an effect how long one use lasts (null: the hotel's usual length). |
 | `PUT /assets/effects/{id}/duration` | Body `{ seconds }`, null for the hotel's usual length. 204; 404 for an effect the hotel has no row of, 400 for less than a second. |
 | `GET /assets/bundles/{kind}/{name}/file` | The `.nitro` file. |
-| `POST /assets/bundles` | Multipart `file` (a `.swf`, `.hab` or `.nitro`), `kind`, and `name` (default: the file's). Converts and keeps it as an upload; answers the `AssetBundle`. |
 | `POST /assets/upload` | Multipart `file`, `name` (default: the file's) and `replaceHabbo` (`true` to keep it over Habbo's library of that name, else 400), any bundle or gamedata file, found by its content (see Uploading). `{ type: "bundle", bundle: AssetBundle }` or `{ type: "gamedata", gamedata: "furnidata"\|"productdata"\|"figuredata"\|"figuremap"\|"effectmap"\|"texts"\|"variables" }`; 422 with why when it can't be told what it is, 400 for a file it can't take. |
 | `GET /assets/pending?relist=` | What a sync would download, without downloading it: `{ domain, revision, listedAt, kinds: [ { kind, listed, habboLibraries, upToDate, uploads, new, updated, items: [ { name, reason: "new"\|"updated", habboRevision, hotelRevision, error } ], truncated } ] }`, furniture, clothing, effects, pets, room libraries, badges, catalog icons and pictures, image library pictures and trax samples. Habbo's lists are read again after `SyncPreviewMinutes`, or now with `relist=true`; 502 when Habbo can't be read. |
 | `DELETE /assets/bundles/{kind}/{name}` | 204. A Habbo library is downloaded again by the next sync. |
@@ -625,7 +624,6 @@ runs at a time; starting another while one runs is 409.
 | `GET /assets/broken` | `{ sources: [ { id, title, read, note, count } ], items: [ { source, key, title, kind, name, detail, count, actions: ("habbo"\|"upload"\|"publish")[], link, ignored: { note, playerId, playerName, ignoredAt } \| null } ] }`. A source's `count` leaves out the ignored. |
 | `POST /assets/broken/ignore` | Body `{ source, key, note }`; 204. |
 | `POST /assets/broken/unignore` | Body `{ source, key }`; 204, 404 when it was not ignored. |
-| `POST /assets/broken/badge-picture` | Multipart `code` and `file` (a GIF or a PNG): kept as `c_images/album1584/<code>.gif`, recorded so a publish sends it; 204, 400 with why. |
 
 `AssetBundle`: `{ kind, name, revision, source: "habbo"|"upload"|"built", hash, size, ids: number[], error,
 updatedAt, used }`. `used` is whether the hotel names it: a furniture definition for furniture, a

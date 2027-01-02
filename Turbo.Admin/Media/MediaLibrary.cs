@@ -53,9 +53,6 @@ public sealed class MediaLibrary(
     /// <summary>The largest image an upload may be.</summary>
     public const int UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
 
-    /// <summary>The folder under the image library an upload goes to when none is chosen.</summary>
-    public const string UPLOAD_FOLDER = "uploads";
-
     /// <summary>The kind of a catalog picture (<c>c_images/catalogue</c>).</summary>
     public const string KIND_CATALOG_PICTURE = "catalogue-picture";
 
@@ -228,122 +225,8 @@ public sealed class MediaLibrary(
     }
 
     /// <summary>
-    /// Keeps each file in the image library's <paramref name="folder"/> (<see cref="UPLOAD_FOLDER"/>
-    /// when none), recorded so a publish sends it; a file that is no PNG, GIF, JPEG or WebP of its
-    /// name's type, too large or badly named is refused with why, and the rest kept. The catalog's
-    /// pictures and icons are not uploaded here: <see cref="AdminCatalogImages.UploadAsync"/> and
-    /// <see cref="UploadCatalogIconAsync"/> take those, under the catalog's own permission.
-    /// </summary>
-    public async Task<MediaUploadResponse> UploadAsync(
-        IReadOnlyList<(string FileName, byte[] Data)> files,
-        string? folder,
-        PlayerId player,
-        CancellationToken ct
-    )
-    {
-        var kept = new List<string>();
-        var refused = new List<MediaRefusal>();
-        var under = (folder ?? "").Trim().Trim('/').Replace('\\', '/');
-
-        if (under.Length == 0)
-            under = UPLOAD_FOLDER;
-
-        foreach (var (fileName, data) in files)
-        {
-            var name = Path.GetFileName(fileName.Replace('\\', '/'));
-
-            if (Problem(name, data) is { } why)
-            {
-                refused.Add(new(fileName, why));
-                continue;
-            }
-
-            try
-            {
-                var path = $"{under}/{name}";
-
-                if (KeptElsewhere(path) is { } where)
-                {
-                    refused.Add(new(fileName, where));
-                    continue;
-                }
-
-                if (!store.IsValidName(AssetBundleKind.LibraryImage, path))
-                {
-                    refused.Add(
-                        new(
-                            fileName,
-                            $"\"{path}\" can't be a path: letters, digits, _ - . and / only."
-                        )
-                    );
-                    continue;
-                }
-
-                await KeepAsync(AssetBundleKind.LibraryImage, path, data, ct).ConfigureAwait(false);
-                kept.Add($"library:{path}");
-
-                logger.LogInformation(
-                    "Player {PlayerId} uploaded the image {Path} to the media library",
-                    player,
-                    path
-                );
-            }
-            catch (ArgumentException ex)
-            {
-                refused.Add(new(fileName, ex.Message));
-            }
-        }
-
-        _index = null;
-
-        var index = await IndexAsync(ct).ConfigureAwait(false);
-
-        return new MediaUploadResponse(
-            [
-                .. kept.Select(index.Find)
-                    .OfType<Entry>()
-                    .Select(x => ImageOf(x, index, withUses: false)),
-            ],
-            refused
-        );
-    }
-
-    /// <summary>
-    /// Keeps a PNG as the catalog icon of a number (<c>icon_&lt;n&gt;.png</c>), replacing the one it
-    /// has, recorded so a publish sends it. Answers the icon, or why the file is refused.
-    /// </summary>
-    public async Task<(MediaImage? Icon, string? Error)> UploadCatalogIconAsync(
-        int number,
-        byte[] data,
-        PlayerId player,
-        CancellationToken ct
-    )
-    {
-        if (number <= 0)
-            return (null, "An icon's number is 1 or more.");
-
-        var name = CatalogIconFile(number);
-
-        if (Problem(name, data) is { } why)
-            return (null, why);
-
-        await KeepAsync(AssetBundleKind.CatalogIcon, name, data, ct).ConfigureAwait(false);
-
-        logger.LogInformation("Player {PlayerId} uploaded the catalog icon {Name}", player, name);
-
-        _index = null;
-
-        var index = await IndexAsync(ct).ConfigureAwait(false);
-
-        return index.Find(CatalogIconId(number)) is { } entry
-            ? (ImageOf(entry, index, withUses: false), null)
-            : (null, "The icon was not kept.");
-    }
-
-    /// <summary>
     /// Why <paramref name="data"/>, the file called <paramref name="file"/> where it comes from,
-    /// can't be a catalog icon, as <see cref="UploadCatalogIconAsync"/> would refuse it; null
-    /// when it can.
+    /// can't be a catalog icon (<see cref="KeepCatalogIconAsync"/>); null when it can.
     /// </summary>
     public static string? CatalogIconProblem(string file, byte[] data) =>
         Path.GetExtension(file).Equals(CATALOG_ICON_TYPE, StringComparison.OrdinalIgnoreCase)
@@ -361,6 +244,9 @@ public sealed class MediaLibrary(
         CancellationToken ct
     )
     {
+        if (Problem(CATALOG_ICON_TYPE, data) is { } why)
+            return (null, why);
+
         var hash = store.HashOf(data);
         var uploaded = await UploadedCatalogIconsAsync(ct).ConfigureAwait(false);
 
@@ -386,10 +272,15 @@ public sealed class MediaLibrary(
             .OfType<int>()
             .DefaultIfEmpty(0)
             .Max();
-        var (icon, error) = await UploadCatalogIconAsync(taken + 1, data, player, ct)
-            .ConfigureAwait(false);
+        var number = taken + 1;
+        var name = CatalogIconFile(number);
 
-        return icon is null ? (null, error) : (taken + 1, null);
+        await KeepAsync(AssetBundleKind.CatalogIcon, name, data, ct).ConfigureAwait(false);
+        Changed();
+
+        logger.LogInformation("Player {PlayerId} uploaded the catalog icon {Name}", player, name);
+
+        return (number, null);
     }
 
     /// <summary>The hash of each catalog icon that was uploaded, by its number: Habbo's are told by their number alone.</summary>
@@ -879,14 +770,15 @@ public sealed class MediaLibrary(
         };
     }
 
-    /// <summary>Where staff upload the file a path under the library is of, when that isn't here; null for the library's own.</summary>
+    /// <summary>Why an image can't be renamed to a path under the library that is another kind's; null for the library's own.</summary>
     private static string? KeptElsewhere(string path) =>
         ImageLibraryPaths.OwnerOf(path).Kind switch
         {
             AssetBundleKind.LibraryImage => null,
             AssetBundleKind.Badge =>
                 "A .gif in album1584 is a badge's picture, which the badges keep: put this one in another folder.",
-            _ => "The catalog's pictures and icons are uploaded on Catalog > Images.",
+            _ =>
+                "The catalog keeps its own pictures and icons in that folder: put this one in another.",
         };
 
     private static bool IsGif(string name) =>

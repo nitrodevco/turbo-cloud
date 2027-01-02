@@ -64,21 +64,6 @@ public interface IAssetBundleService
     );
 
     /// <summary>
-    /// Keeps <paramref name="data"/> as an uploaded bundle: an SWF or a <c>.hab</c> converted, a
-    /// <c>.nitro</c> as it is once it reads. <paramref name="name"/> defaults to the file's name
-    /// without its extension. Throws <see cref="System.ArgumentException"/>, with why, for a name,
-    /// file or size it can't take.
-    /// </summary>
-    Task<AssetBundleSnapshot> UploadAsync(
-        AssetBundleKind kind,
-        string? name,
-        string fileName,
-        byte[] data,
-        PlayerId player,
-        CancellationToken ct
-    );
-
-    /// <summary>
     /// Takes a file whatever it is, found by its content: a library (an SWF, a <c>.hab</c> or a
     /// <c>.nitro</c>) is kept as an uploaded bundle of the kind its asset data says - furniture,
     /// a pet, an effect or clothing, or, when the data says none, the kind a bundle of its name

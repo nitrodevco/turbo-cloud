@@ -24,7 +24,6 @@ using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Files;
 using Turbo.Gamedata.Furniture;
-using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Gamedata.Plugins;
 using Turbo.Habbo;
@@ -1709,10 +1708,9 @@ public sealed class AssetSyncTests : IAsyncDisposable
             )
             .Write();
 
-        await assets.UploadAsync(
+        await assets.KeepAsync(
             AssetBundleKind.Figure,
-            null,
-            "shirt_U_mine.nitro",
+            "shirt_U_mine",
             shirt,
             PlayerId.Parse(1),
             Ct

@@ -17,8 +17,7 @@ A new hotel has what `setup` gave it (room layouts, the navigator, currencies, a
 reward tracks and a table for the recycler if you want them, [Database](database.md#a-new-hotels-rows))
 and what it took in of Habbo's ([The First Hotel](first-hotel.md)). A **content pack** brings more: furni,
 clothing, effects, pets, catalog pages, chat bubbles, rooms, achievements, recycler prizes, and the texts
-that name them. It is a zip, installed on the panel's **Import** page beside any other file, or on its **Packs** page
-([Admin panel](admin-panel.md#import)).
+that name them. It is a zip, installed on the panel's **Import** page beside any other file ([Admin panel](admin-panel.md#import)).
 
 A pack is installed once, and what it brings becomes the hotel's. Every item is written into the
 hotel's own tables, through the same editor the panel saves that data with, and staff change or
@@ -27,8 +26,7 @@ Installing a newer version of a pack brings what it gave up to date.
 
 A pack is not a [plugin](extensions.md). A plugin is code, a theme or changes to the client, which work while
 the plugin is loaded and are gone when it is not. A pack holds the hotel's data and nothing that
-runs. Each has its own page in the panel, and a zip uploaded on the wrong one is refused with the
-name of the right one.
+runs. A zip that is the one is refused where the other goes, with the name of the right page.
 
 > [!NOTE]
 > Nothing is installed by itself. The server installs a pack when staff install it, after showing them
@@ -189,7 +187,7 @@ content/
   ([Asset bundles](asset-bundles.md#uploading)), so a sync of Habbo's libraries leaves it alone,
   and it goes to players with the next publish. The ledger keeps its hash: a changed file is a
   changed item. It is a `.nitro` as this server keeps them; convert an SWF or an older `.nitro`
-  by uploading it on the Assets page and making the pack from that hotel.
+  by importing it and making the pack from that hotel.
 - **Habbo's furni and libraries are Habbo's.** A furni whose kind and classname Habbo has in
   any release the hotel took in, or a bundle the hotel has from Habbo, is never written by a
   pack: it stays as the hotel's own, and ticking the pack's refuses it with that reason
@@ -646,7 +644,7 @@ a room goes to the player the pack's rooms were built for. Nothing else of the p
 
 ## Installing a pack
 
-**Install**, on the Packs page, takes the zip and shows its plan: what would become of every item, with
+The [Import](admin-panel.md#import) page takes the zip and shows its plan: what would become of every item, with
 nothing installed. Each section runs as a dry run through its editor, so the plan gives the same report the
 install does.
 
@@ -666,7 +664,7 @@ installed. The pack is marked **not finished** until an install comes to its end
 this server has no section for is reported and left alone: a newer pack on an older server installs
 what the server knows.
 
-**Install again**, on a pack's row, does the same from the files the server keeps. Use it after freeing a
+**Install again**, on a pack's row of the Packs page, does the same from the files the server keeps. Use it after freeing a
 name an item was refused for, to try what waits, to bring back what staff deleted, or to put the pack's
 values back over rows staff changed.
 
@@ -838,7 +836,7 @@ Under `/api/admin/packs`, for staff with `admin.content.view`:
 
 | Route | Does |
 | --- | --- |
-| `GET /` | The packs the hotel has, whether the caller may install any, and the largest the server takes |
+| `GET /` | The packs the hotel has, and whether the caller may install any |
 | `POST /plan` (form: the zip as `file`, the install's options as JSON in `options`) | The report of what installing the zip would do, with nothing installed |
 | `POST /install` (the same form) | Installs it, and answers the same report |
 | `GET /installed/{key}` | One pack and what the hotel holds of it |

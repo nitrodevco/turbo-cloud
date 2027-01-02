@@ -60,7 +60,6 @@ internal sealed class AssetEndpoints(
                 )
             )
         );
-        group.MapPost("/bundles", UploadAsync);
         group.MapPost("/upload", UploadFileAsync);
         group.MapGet("/pending", (bool? relist, CancellationToken ct) => PendingAsync(relist, ct));
         group.MapDelete("/bundles/{kind}/{name}", DeleteAsync);
@@ -131,32 +130,6 @@ internal sealed class AssetEndpoints(
             ? TypedResults.PhysicalFile(path, NITRO_CONTENT_TYPE, Path.GetFileName(path))
             : AdminResults.Error(StatusCodes.Status404NotFound, NO_BUNDLE);
     }
-
-    private Task<IResult> UploadAsync(HttpContext http, CancellationToken ct) =>
-        WithFileAsync(http, ct, file =>
-        {
-            if (!AssetContractNames.TryParseKind(file.Form["kind"], out var kind))
-                return Task.FromResult(
-                    AdminResults.Error(StatusCodes.Status400BadRequest, BAD_KIND)
-                );
-
-            return RefusedAsync(http, file.FileName, async () =>
-                Results.Ok(
-                    AssetBundleResponse.From(
-                        await bundles
-                            .UploadAsync(
-                                kind,
-                                file.Form["name"].FirstOrDefault(),
-                                file.FileName,
-                                file.Data,
-                                AdminIdentity.Of(http).PlayerId,
-                                ct
-                            )
-                            .ConfigureAwait(false)
-                    )
-                )
-            );
-        });
 
     /// <summary>
     /// Any file, found by its content: a library kept as the kind of bundle it is, a gamedata file

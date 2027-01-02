@@ -278,14 +278,16 @@ public sealed class AssetBundleServiceTests : IDisposable
     [Fact]
     public async Task An_upload_is_converted_kept_opened_and_deleted()
     {
-        var uploaded = await _service.UploadAsync(
-            AssetBundleKind.Furniture,
-            null,
-            "lamp.swf",
-            NitroConverterTests.Swf(),
-            PlayerId.Parse(1),
-            Ct
-        );
+        var uploaded = (
+            await _service.UploadFileAsync(
+                null,
+                "lamp.swf",
+                NitroConverterTests.Swf(),
+                false,
+                PlayerId.Parse(1),
+                Ct
+            )
+        ).Bundle!;
 
         uploaded
             .Should()
@@ -330,10 +332,9 @@ public sealed class AssetBundleServiceTests : IDisposable
             .Assets.Conversion.NitroConverter.Convert(NitroConverterTests.Swf())
             .Write();
 
-        var uploaded = await _service.UploadAsync(
+        var uploaded = await _service.KeepAsync(
             AssetBundleKind.Effect,
             "Dance1",
-            "my_dance.nitro",
             nitro,
             PlayerId.Parse(1),
             Ct
@@ -344,44 +345,29 @@ public sealed class AssetBundleServiceTests : IDisposable
         uploaded.Hash.Should().Be(GamedataBytes.Hash(nitro));
     }
 
-    [Theory]
-    [InlineData("chair.txt", null, "a .swf, .hab or .nitro")]
-    [InlineData("chair.swf", "bad name", "can't be a bundle's name")]
-    [InlineData("chair.nitro", null, "can't be taken")]
-    [InlineData("chair.swf", null, "can't be taken")]
-    public async Task An_upload_it_can_not_take_is_refused_with_why(
-        string fileName,
-        string? name,
-        string why
-    )
-    {
-        var act = () =>
-            _service.UploadAsync(
-                AssetBundleKind.Furniture,
-                name,
-                fileName,
-                "not a library"u8.ToArray(),
-                PlayerId.Parse(1),
-                Ct
-            );
-
-        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain(why);
-    }
-
     [Fact]
-    public async Task An_upload_larger_than_the_limit_is_refused()
+    public async Task An_upload_it_can_not_take_is_refused_with_why()
     {
-        var act = () =>
-            _service.UploadAsync(
-                AssetBundleKind.Furniture,
-                null,
-                "big.swf",
-                new byte[(1024 * 1024) + 1],
-                PlayerId.Parse(1),
-                Ct
-            );
+        await RefusesAsync("chair.txt", null, "not a library"u8.ToArray(), "neither a library");
+        await RefusesAsync(
+            "chair.swf",
+            "bad name",
+            NitroConverterTests.Swf(),
+            "can't be a bundle's name"
+        );
+        // It starts as a library does, and ends there.
+        await RefusesAsync("chair.swf", null, NitroConverterTests.Swf()[..40], "can't be taken");
+        await RefusesAsync("big.swf", null, new byte[(1024 * 1024) + 1], "larger than 1 MB");
 
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*larger than 1 MB*");
+        async Task RefusesAsync(string fileName, string? name, byte[] data, string why)
+        {
+            var act = () =>
+                _service.UploadFileAsync(name, fileName, data, true, PlayerId.Parse(1), Ct);
+
+            (await act.Should().ThrowAsync<ArgumentException>(fileName))
+                .Which.Message.Should()
+                .Contain(why);
+        }
     }
 
     private void Bundle(
