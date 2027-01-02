@@ -71,8 +71,7 @@ player's page, and the [public site](public-site.md)'s Play button, which needs 
 ## Installing a Pack
 
 What Habbo's files don't say, a [content pack](packs.md) brings: a plugin with no code, only data for
-the hotel's own tables. Nothing below needs one. [Turbo's](packs.md#turbos-packs) are in the `nitrodevco/turbo-packs`
-repository, one folder each.
+the hotel's own tables. Nothing below needs one.
 
 1. Let the server take packages: `Turbo:Plugin:UploadEnabled` is `true`
    ([Plugins](admin-panel.md#plugins)).

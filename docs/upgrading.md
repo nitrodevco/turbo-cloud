@@ -75,11 +75,6 @@ A reward track may be an item of a plugin's `content/reward-tracks.json` (`docs/
 **The hotel:**
 
 1. Nothing changes for the tracks a hotel has.
-2. A hotel whose two tracks of Habbo's have furni prizes that name no furni (the Reward tracks page
-   lists each as "it names no furni this hotel has") installs the `habbo-reward-tracks` pack from the
-   Plugins page, once Habbo's furniture is in, and ticks **Replace the rows the hotel keeps as its
-   own** in the plan. The pack's tracks take the place of the hotel's two, whole; players keep their
-   points and what they claimed.
 
 ## Rooms are exported as packs (2027-01-01)
 

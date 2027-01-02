@@ -26,8 +26,7 @@ premium, order), `reward_track_task_levels` (count, points, premium) and `reward
 (id, points, product type, reward type id, extra params, amount, premium, furni definition, name,
 order). A new hotel gets Habbo's two with its other starting rows (`setup --data reward-tracks`,
 [A new hotel's rows](database.md#a-new-hotels-rows)), as its client was sent them at login on
-2026-10-18 (build WIN63-202610151745), and the `habbo-reward-tracks` pack holds the same two
-([Tracks in a pack](#tracks-in-a-pack)): Introduction (blue, 30 tasks, 61 levels, 49 prizes,
+2026-10-18 (build WIN63-202610151745): Introduction (blue, 30 tasks, 61 levels, 49 prizes,
 premium 100 credits / 100 diamonds, boost 1.2) and Habboween 2026 (red, 17 tasks, 31 levels, 60
 prizes from 100 to 1650 points, premium 75 / 75, boost 1.2). A track listed under the
 old `Turbo:RewardTracks:Tracks` that the database lacks is moved in when the server starts (a
@@ -145,8 +144,6 @@ definition).
   install is told to replace them.
 - Deleting the plugin's data removes its tracks, except one a player has points on or bought
   the premium of: that track stays, as the hotel's own.
-
-`habbo-reward-tracks`, in `nitrodevco/turbo-packs`, is Habbo's two tracks.
 
 ## Rules, from the AS3 RewardTrack classes
 

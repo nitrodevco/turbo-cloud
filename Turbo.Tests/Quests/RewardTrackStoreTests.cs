@@ -14,8 +14,8 @@ namespace Turbo.Tests.Quests;
 
 /// <summary>
 /// Reward tracks are kept in the database, not configuration: a configured track is moved in,
-/// and a saved change is what players get next, without a restart. Habbo's own tracks are
-/// content staff install (the <c>habbo-reward-tracks</c> pack, <c>RewardTrackContentTests</c>).
+/// and a saved change is what players get next, without a restart. Habbo's own tracks are rows
+/// <c>setup</c> offers a new hotel (<c>scripts/sql/fresh-start/reward-tracks.sql</c>).
 /// </summary>
 public sealed class RewardTrackStoreTests : IDisposable
 {

@@ -8,18 +8,18 @@
 - [Who may install what](#who-may-install-what)
 - [Uninstalling](#uninstalling)
 - [Making a pack from a hotel](#making-a-pack-from-a-hotel)
-- [Turbo's packs](#turbos-packs)
 - [Writing a section](#writing-a-section)
 - [Routes](#routes)
 
 ## Introduction
 
-A new hotel has what `setup` gave it and what it took in of Habbo's ([The First Hotel](first-hotel.md)).
-A **pack** brings more: furni, catalog pages, chat bubbles, rooms, achievements, recycler prizes. It is a
-plugin with
-a `content/` folder, installed, updated, rolled back and uninstalled from the Plugins page as any
-plugin is ([Admin panel](admin-panel.md#plugins)), from an upload or a GitHub link. There is no
-second package format and no second place to install from.
+A new hotel has what `setup` gave it (room layouts, the navigator, currencies, and Habbo's achievements,
+reward tracks and a table for the recycler if you want them, [Database](database.md#a-new-hotels-rows))
+and what it took in of Habbo's ([The First Hotel](first-hotel.md)). A **pack** brings more: furni,
+catalog pages, chat bubbles, rooms, achievements, recycler prizes. It is a plugin with a `content/`
+folder, installed, updated, rolled back and uninstalled from the Plugins page as any plugin is
+([Admin panel](admin-panel.md#plugins)), from an upload or a GitHub link. There is no second package
+format and no second place to install from.
 
 Content differs from the rest of a plugin's files in one way: it becomes the hotel's. A plugin's
 theme, patches and `gamedata/` are served while the plugin is loaded and gone when it is not
@@ -571,17 +571,6 @@ plugin's own files.
 Both are `POST /plugins/{key}/package` with `content`. A pack names the hotel's own plugin
 (`hotel`) and sends `contentOnly`, which leaves that plugin's files out and needs at least one
 section.
-
-## Turbo's packs
-
-The official packs are in the `nitrodevco/turbo-packs` repository, one folder per pack. Link the
-repository on the Plugins page and name the pack's folder, or upload the folder as a zip. What every
-new hotel starts with (room layouts, the navigator, currencies, Habbo's achievements, a table for the
-recycler) needs no pack: `setup` fills it in from `scripts/sql/fresh-start/` ([Database](database.md)).
-
-`habbo-reward-tracks` is Habbo's two reward tracks, Introduction and Habboween 2026, as its
-client was sent them on 2026-10-18 ([Reward tracks](reward-tracks.md#tracks-in-a-pack)). Install
-it at any time: a track is given once the hotel has the furni its prizes name.
 
 ## Writing a section
 
