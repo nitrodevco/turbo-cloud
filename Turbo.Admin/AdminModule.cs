@@ -20,6 +20,7 @@ using Turbo.Admin.Permissions;
 using Turbo.Admin.Players;
 using Turbo.Admin.Rooms;
 using Turbo.Admin.Search;
+using Turbo.Admin.Tables;
 using Turbo.Admin.Telemetry;
 using Turbo.Contracts.Plugins;
 using Turbo.Primitives.Packs;
@@ -68,6 +69,8 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<AdminCatalogAudit>();
         services.AddSingleton<AdminCatalogImport>();
         services.AddSingleton<AdminJobs>();
+        services.AddSingleton<DatabaseWorkLock>();
+        services.AddSingleton<AdminTableOptimizer>();
         services.AddSingleton<AdminDatabaseBackups>();
         services.AddHostedService(sp => sp.GetRequiredService<AdminDatabaseBackups>());
         services.AddSingleton<AdminCatalogPageMerge>();

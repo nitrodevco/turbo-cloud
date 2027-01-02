@@ -12,6 +12,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Admin.Configuration;
+using Turbo.Admin.Tables;
 using Turbo.Database.Backups;
 using Turbo.Database.Context;
 using Turbo.Primitives.Players;
@@ -24,16 +25,17 @@ namespace Turbo.Admin.Backups;
 /// <see cref="AdminConfig.DatabaseBackupDirectory"/>, readable by the server's user only, kept
 /// <see cref="AdminConfig.DatabaseBackupKeepMinutes"/> to download and then deleted. A file is
 /// written whole before it is listed, so a failure leaves nothing, never a cut-off backup. One is
-/// built at a time. The list is this process's: stopping deletes its files, and a file left by a
+/// built at a time (<see cref="DatabaseWorkLock"/>). The list is this process's: stopping deletes its files, and a file left by a
 /// server that did not stop cleanly is never offered and is deleted once its time is up.
 /// </summary>
 internal sealed class AdminDatabaseBackups(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     DatabaseDump dump,
+    DatabaseWorkLock work,
     IOptions<AdminConfig> config,
     TimeProvider time,
     ILogger<AdminDatabaseBackups> logger
-) : IHostedService, IDisposable
+) : IHostedService
 {
     /// <summary>What every backup's file is named, so clearing the folder takes only those.</summary>
     private const string FILE_PREFIX = "turbo-backup-";
@@ -41,7 +43,6 @@ internal sealed class AdminDatabaseBackups(
     private const string DEFAULT_FOLDER = "turbo-backups";
 
     private readonly ConcurrentDictionary<Guid, AdminDatabaseBackup> _backups = new();
-    private readonly SemaphoreSlim _building = new(1, 1);
 
     /// <summary>How long a backup is kept to download: at least a minute.</summary>
     public int KeepMinutes => Math.Max(1, config.Value.DatabaseBackupKeepMinutes);
@@ -65,7 +66,7 @@ internal sealed class AdminDatabaseBackups(
 
     /// <summary>
     /// Builds a backup of <paramref name="tables"/>, tables the database has, in that order.
-    /// Null when another is being built.
+    /// Null when other work on the database is running.
     /// </summary>
     public async Task<AdminDatabaseBackup?> BuildAsync(
         PlayerId by,
@@ -74,7 +75,7 @@ internal sealed class AdminDatabaseBackups(
         CancellationToken ct
     )
     {
-        if (!await _building.WaitAsync(0, ct).ConfigureAwait(false))
+        if (!work.TryTake())
             return null;
 
         try
@@ -128,7 +129,7 @@ internal sealed class AdminDatabaseBackups(
         }
         finally
         {
-            _building.Release();
+            work.Release();
         }
     }
 
@@ -191,8 +192,6 @@ internal sealed class AdminDatabaseBackups(
 
         return Task.CompletedTask;
     }
-
-    public void Dispose() => _building.Dispose();
 
     /// <summary>
     /// Forgets and deletes the backups past their time, and the files of backups past their time

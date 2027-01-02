@@ -483,7 +483,8 @@ public static class PermissionNodes
         /// Build a backup of the hotel's database in the panel, of the tables chosen, and download
         /// it as SQL. A backup holds everything in those tables (private messages, sign-in
         /// tickets, the settings' secrets), so the node is explicit only: no wildcard grants it.
-        /// Every backup built, downloaded or deleted is in the command log.
+        /// Also frees up the space deleted rows still take, on the same page. All of it is in the
+        /// command log.
         /// </summary>
         public const string DATABASE_BACKUP = "admin.database.backup";
 

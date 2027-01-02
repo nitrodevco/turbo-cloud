@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -5,6 +6,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,13 +26,14 @@ namespace Turbo.Tests.Admin;
 /// database: staff with <c>admin.database.backup</c> see the tables, build a backup of those they
 /// choose and download it as SQL that puts those tables back as they were and touches no other;
 /// a backup is kept to download for <c>DatabaseBackupKeepMinutes</c> and then deleted with its
-/// file. Without the node nothing is listed or built. Every backup built, downloaded or deleted is
-/// in the command log.
+/// file. They free up the space of the tables they choose too, never while a backup is built.
+/// Without the node nothing is listed, built or freed. All of it is in the command log.
 /// </summary>
 public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
 {
     private readonly Fakes _fakes = new();
-    private readonly SqliteDb _db = new();
+    private readonly Rebuilds _rebuilds = new();
+    private readonly SqliteDb _db;
     private readonly HttpClient _client = new();
     private readonly ManualTimeProvider _time = new(DateTimeOffset.UtcNow);
     private readonly string _folder = Path.Combine(
@@ -46,6 +49,7 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
     public DatabaseBackupEndpointsTests()
     {
         _port = TestPorts.Free();
+        _db = new SqliteDb(_rebuilds);
 
         _fakes.Handlers["GetSessionAsync"] = _ =>
             Task.FromResult<AdminSessionSnapshot?>(
@@ -96,6 +100,8 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
 
         tables.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         build.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await OptimizeAsync("players")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        _rebuilds.Tables.Should().BeEmpty();
         Files().Should().BeEmpty();
         Log().Should().BeEmpty();
     }
@@ -210,6 +216,64 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
         (await JsonAsync(response)).GetProperty("message").GetString().Should().Contain(message);
         Files().Should().BeEmpty();
         (await ListAsync()).Should().BeEmpty();
+
+        var optimize = await OptimizeAsync(tables);
+
+        optimize.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await JsonAsync(optimize)).GetProperty("message").GetString().Should().Contain(message);
+        _rebuilds.Tables.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Freeing_up_space_rebuilds_the_chosen_tables_and_goes_on_after_one_that_fails()
+    {
+        _rebuilds.Failing = "players";
+        await _server.StartAsync(Ct);
+
+        // In the database's order, whatever order they were asked in.
+        var response = await OptimizeAsync("rooms", "players");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await JsonAsync(response))
+            .GetProperty("tables")
+            .EnumerateArray()
+            .Select(x => (x.GetProperty("name").GetString(), x.GetProperty("error").GetString()))
+            .Should()
+            .Equal(("players", Rebuilds.FAILURE), ("rooms", null));
+        _rebuilds.Tables.Should().Equal("players", "rooms");
+
+        _rebuilds.Failing = null;
+        (await OptimizeAsync("rooms")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        Log().Should().Equal(("optimize players rooms", "failed"), ("optimize rooms", "completed"));
+    }
+
+    // A backup reads every table as it was at one moment, which MySQL refuses of one rebuilt since.
+    [Fact]
+    public async Task No_backup_is_built_while_space_is_freed_up()
+    {
+        var rebuilding = new TaskCompletionSource();
+        var goOn = new TaskCompletionSource();
+
+        _rebuilds.Meanwhile = async () =>
+        {
+            rebuilding.TrySetResult();
+            await goOn.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        };
+        await _server.StartAsync(Ct);
+
+        var optimize = OptimizeAsync("rooms");
+        await rebuilding.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        (await BuildAsync("players")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await OptimizeAsync("players")).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        Files().Should().BeEmpty();
+
+        goOn.SetResult();
+        (await optimize).IsSuccessStatusCode.Should().BeTrue();
+
+        (await BuildAsync("players")).StatusCode.Should().Be(HttpStatusCode.OK);
+        _rebuilds.Tables.Should().Equal("rooms");
     }
 
     [Fact]
@@ -310,12 +374,15 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
                 .Select(x => x.GetProperty("id").GetString()),
         ];
 
-    private async Task<HttpResponseMessage> BuildAsync(params string[] tables)
+    private Task<HttpResponseMessage> BuildAsync(params string[] tables) =>
+        PostAsync("/api/admin/database/backups", tables);
+
+    private Task<HttpResponseMessage> OptimizeAsync(params string[] tables) =>
+        PostAsync("/api/admin/database/optimize", tables);
+
+    private async Task<HttpResponseMessage> PostAsync(string path, string[] tables)
     {
-        var request = new HttpRequestMessage(
-            HttpMethod.Post,
-            $"http://127.0.0.1:{_port}/api/admin/database/backups"
-        )
+        var request = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{_port}{path}")
         {
             Content = new StringContent(
                 JsonSerializer.Serialize(new { tables }),
@@ -340,4 +407,62 @@ public sealed class DatabaseBackupEndpointsTests : IAsyncDisposable
 
     private static async Task<JsonElement> JsonAsync(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement;
+
+    /// <summary>
+    /// SQLite has no <c>OPTIMIZE TABLE</c>: it is answered as MySQL answers, which says that a
+    /// table failed in a row of an answer that is otherwise fine.
+    /// </summary>
+    private sealed class Rebuilds : DbCommandInterceptor
+    {
+        public const string FAILURE = "The table is full";
+        private const string STATEMENT = "OPTIMIZE TABLE ";
+
+        /// <summary>The tables asked for, in turn.</summary>
+        public List<string> Tables { get; } = [];
+
+        public string? Failing { get; set; }
+
+        /// <summary>What a rebuild waits for.</summary>
+        public Func<Task>? Meanwhile { get; set; }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<int> result,
+            CancellationToken ct = default
+        ) =>
+            ValueTask.FromResult(
+                command.CommandText.StartsWith("SET SESSION ", StringComparison.Ordinal)
+                    ? InterceptionResult<int>.SuppressWithResult(0)
+                    : result
+            );
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken ct = default
+        )
+        {
+            if (!command.CommandText.StartsWith(STATEMENT, StringComparison.Ordinal))
+                return result;
+
+            var table = command.CommandText[STATEMENT.Length..].Trim().Trim('"');
+
+            Tables.Add(table);
+
+            if (Meanwhile is { } meanwhile)
+                await meanwhile();
+
+            command.CommandText =
+                table == Failing
+                    ? $"{Row(table, "Error", FAILURE)} UNION ALL {Row(table, "status", "Operation failed")}"
+                    : $"{Row(table, "note", "Table does not support optimize, doing recreate + analyze instead")} UNION ALL {Row(table, "status", "OK")}";
+
+            return result;
+        }
+
+        private static string Row(string table, string type, string text) =>
+            $"SELECT '{table}' AS \"Table\", 'optimize' AS \"Op\", '{type}' AS \"Msg_type\", '{text}' AS \"Msg_text\"";
+    }
 }

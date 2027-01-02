@@ -389,6 +389,9 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<Turbo.Admin.Api.AdminJobs>();
         services.AddSingleton(Options.Create(new Turbo.Database.Configuration.DatabaseConfig()));
         services.AddSingleton<Turbo.Database.Backups.DatabaseDump>();
+        services.AddSingleton<Turbo.Database.Tables.TableOptimizer>();
+        services.AddSingleton<Turbo.Admin.Tables.DatabaseWorkLock>();
+        services.AddSingleton<Turbo.Admin.Tables.AdminTableOptimizer>();
         services.AddSingleton<Turbo.Admin.Backups.AdminDatabaseBackups>();
         services.AddSingleton<AdminCatalogPageMerge>();
         services.AddSingleton<AdminCatalogAddFurni>();

@@ -258,7 +258,8 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
 - **History.** Every import, edit and rollback is a change set in `gamedata_change_sets` and
   `gamedata_changes`. Each change records the fields before and after, and only those that changed.
   - A set older than `HistoryDetailDays` loses its changes, as the server starts and once a day after
-    that. It stays listed with how many there were, but can't be opened or rolled back.
+    that. It stays listed with how many there were, but can't be opened or rolled back. The table's
+    file keeps its size until you [free up its space](admin-panel.md#freeing-up-space).
   - Rolling a set back restores each field unless it has changed again since.
   - It removes each definition the set made, unless something uses it: a player's furni, an
     offer, a voucher, a marketplace sale, a prize, bound clothing, a pet's saddle or a Builders

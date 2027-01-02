@@ -37,8 +37,9 @@ public sealed class AdminActionLog(
     public const string UPDATE = "update";
 
     /// <summary>
-    /// A database backup built, downloaded or deleted: <c>backup &lt;tables&gt;</c>,
-    /// <c>download &lt;id&gt;</c> or <c>delete &lt;id&gt;</c>.
+    /// A database backup built, downloaded or deleted, or tables' space freed up:
+    /// <c>backup &lt;file&gt; &lt;tables&gt;</c>, <c>download &lt;file&gt;</c>,
+    /// <c>delete &lt;file&gt;</c> or <c>optimize &lt;tables&gt;</c>.
     /// </summary>
     public const string DATABASE = "database";
 

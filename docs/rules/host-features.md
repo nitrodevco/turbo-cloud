@@ -217,6 +217,12 @@ And one rule for a host service that takes several implementations of an interfa
   throws. Drop core's own `AddSingleton` lines: the scan covers core's modules too, so both would
   register each twice.
 
+Long work on the whole database from the panel (a backup, a rebuild of tables) takes `DatabaseWorkLock`
+(`Turbo.Admin/Tables`): a backup reads every table as it was at one moment, and MySQL fails that read for
+a table rebuilt since. A statement that locks a table sets `lock_wait_timeout` first, as `TableOptimizer`
+does: while it waits, everyone who asks for the table waits behind it, and the database's own limit is a
+day or more.
+
 ## Web routes
 
 The hotel has one web host, `WebApiHost` in `Turbo.WebApi`, on one address (`Turbo:WebApi:Url`).

@@ -49,6 +49,12 @@ public class DatabaseConfig
     public int DumpStatementKb { get; init; } = 1024;
 
     /// <summary>
+    /// How long freeing up a table's space in the admin panel waits for whoever is using the table
+    /// before it gives up on it. Everyone else who asks for the table waits behind it meanwhile.
+    /// </summary>
+    public int OptimizeLockWaitSeconds { get; init; } = 10;
+
+    /// <summary>
     /// The database server, such as <c>mysql 8.4.0</c> or <c>mariadb 11.4.0</c>, instead of asking
     /// it at startup. Lets <c>Turbo.Main migrate --script</c> write the SQL without a connection.
     /// Empty asks the server.

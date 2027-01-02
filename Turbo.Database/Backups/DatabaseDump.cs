@@ -47,8 +47,8 @@ public sealed class DatabaseDump(IOptions<DatabaseConfig> config, TimeProvider t
 
     /// <summary>
     /// The database's tables by name, each with its rows and size. MySQL's row counts are the
-    /// estimates it keeps (counting reads the whole table) and may be a day old on MySQL 8;
-    /// SQLite's are counted, and it says no size.
+    /// estimates it keeps (counting reads the whole table); SQLite's are counted, and it says no
+    /// size.
     /// </summary>
     public static async Task<ImmutableArray<DatabaseTableInfo>> TablesAsync(
         TurboDbContext db,
@@ -81,18 +81,39 @@ public sealed class DatabaseDump(IOptions<DatabaseConfig> config, TimeProvider t
                                 CultureInfo.InvariantCulture
                             ),
                             false,
+                            null,
                             null
                         )
                     );
             }
             else
             {
+                // MySQL 8 answers with what it found up to a day ago unless told to look again;
+                // MariaDB always looks, and refuses a setting it does not have.
+                if (
+                    await ScalarAsync(
+                            connection,
+                            null,
+                            "SHOW VARIABLES LIKE 'information_schema_stats_expiry'",
+                            ct
+                        )
+                        .ConfigureAwait(false)
+                    is not null
+                )
+                    await ScalarAsync(
+                            connection,
+                            null,
+                            "SET SESSION information_schema_stats_expiry = 0",
+                            ct
+                        )
+                        .ConfigureAwait(false);
+
                 var command = connection.CreateCommand();
                 await using var commandScope = command.ConfigureAwait(false);
 
                 // row_count, not rows: ROWS is a reserved word on MySQL 8.
                 command.CommandText =
-                    "SELECT TABLE_NAME, COALESCE(TABLE_ROWS, 0) AS row_count, COALESCE(DATA_LENGTH, 0) + COALESCE(INDEX_LENGTH, 0) AS byte_count FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'";
+                    "SELECT TABLE_NAME, COALESCE(TABLE_ROWS, 0) AS row_count, COALESCE(DATA_LENGTH, 0) + COALESCE(INDEX_LENGTH, 0) AS byte_count, COALESCE(DATA_FREE, 0) AS free_byte_count FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE'";
 
                 var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
                 await using var readerScope = reader.ConfigureAwait(false);
@@ -103,7 +124,8 @@ public sealed class DatabaseDump(IOptions<DatabaseConfig> config, TimeProvider t
                             reader.GetString(0),
                             Convert.ToInt64(reader.GetValue(1), CultureInfo.InvariantCulture),
                             true,
-                            Convert.ToInt64(reader.GetValue(2), CultureInfo.InvariantCulture)
+                            Convert.ToInt64(reader.GetValue(2), CultureInfo.InvariantCulture),
+                            Convert.ToInt64(reader.GetValue(3), CultureInfo.InvariantCulture)
                         )
                     );
             }

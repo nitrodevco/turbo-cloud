@@ -16,6 +16,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Delegates;
 using Turbo.Database.Migrations;
 using Turbo.Database.Movements;
+using Turbo.Database.Tables;
 using Turbo.Database.Tracking;
 using Turbo.Primitives.Tracking;
 
@@ -67,6 +68,9 @@ public static class ServiceCollectionExtensions
         // Writing tables out as SQL: the panel's database backup and a plugin's table export.
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<DatabaseDump>();
+
+        // Freeing up the space of deleted rows, from the panel.
+        services.AddSingleton<TableOptimizer>();
 
         // Pooled: every grain turn that touches the database creates a context, and TurboDbContext
         // holds nothing but its options, so a reset context from the pool serves as a new one.

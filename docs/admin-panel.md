@@ -1695,7 +1695,7 @@ passkey; they add more while signed in instead.
 | `permissions.manage` | Changing permissions on that page, within the rule in [Permission editor](#permission-editor). The in-game `:group` command needs it too, and follows the same rule. |
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
 | `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Client page, and the Bundle discounts and Online rewards pages, which edit settings. |
-| `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server. A backup holds everything in its tables, so no wildcard grants it. |
+| `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server; and freeing up the space of tables. A backup holds everything in its tables, so no wildcard grants it. |
 | `admin.server.update` | The Updates page: what is live and what is new, starting an update, choosing whether the hotel updates by itself, and the updates' logs. An update puts new code on the server, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also building and deploying the client with its imager, and where it goes (`docs/client-releases.md`). |
 | `admin.content.view` | The Content page: achievements, badges, the navigator's categories, currencies, daily tasks and quests; the Groups page; the Rooms page's Room models and Room polls tabs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
@@ -2245,11 +2245,11 @@ its tables, private messages, login tickets and the settings' secrets among them
 on purpose, to themselves or to whoever needs it.
 
 - **Choose the tables.** Every table of the database is listed with its rows and size. On MySQL the
-  rows are the database's own estimate (on MySQL 8 up to a day old), marked `≈`. Find tables by
+  rows are the database's own estimate, marked `≈`. Find tables by
   name; **Choose all** or the tables found add to what is chosen already.
 - **Build backup** writes them on the server, then the panel downloads the file. A large database
   takes a while: it runs as a job (see `JobWaitSeconds`), so the panel's proxy does not cut it off.
-  One backup is built at a time.
+  One backup is built at a time, and none while space is freed up.
 - **The file** starts with `SET NAMES utf8mb4`, `SET TIME_ZONE = '+00:00'`,
   `SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO'` and `SET FOREIGN_KEY_CHECKS = 0`. Then, for each table,
   `DROP TABLE IF EXISTS`, its `CREATE TABLE` as `SHOW CREATE TABLE` gives it, and its rows in
@@ -2267,9 +2267,25 @@ last seconds) is not in it, as it would not be in `mysqldump`'s. For a backup of
 your host's database backups or `mysqldump` work as well and need no panel. Each update of the server makes
 one of its own, with the hotel closed ([Database](database.md#backups-before-an-update)); this page doesn't list those.
 
-Every backup built (with its tables), downloaded or deleted is in the command log as `database`,
-from the panel. The routes are `GET /api/admin/database/tables`, `GET` and `POST /api/admin/database/backups`
-(`tables`), `GET /api/admin/database/backups/{id}/file` and `DELETE /api/admin/database/backups/{id}`.
+### Freeing up space
+
+A table's file never shrinks by itself: the room deleted rows leave is kept for that table's new rows.
+**Free up space**, at the foot of the Database page, gives it back to the disk. It lists the tables with
+10 MB or more to give back, all ticked, and rebuilds those you leave ticked one after another
+(`OPTIMIZE TABLE`). It runs as a job too, and then says what each table gave back.
+
+- **The hotel can stay open.** Each table is locked for a moment as its rebuild starts and ends. The
+  disk needs room for a copy of the table meanwhile, so do a big one in a quiet hour.
+- **A table somebody goes on using is left as it was**, and the page says so: the rebuild waits
+  `Turbo:Database:OptimizeLockWaitSeconds` for it, since everyone else who asks for the table waits
+  behind it. Any other table that fails is left as it was too, and the rest still have their turn.
+- **When to use it:** after much was deleted, as when an update deletes old
+  [gamedata](gamedata.md#how-it-works). A table that fills up again at once gains nothing.
+
+Every backup built (with its tables), downloaded or deleted, and every table whose space was freed up, is in
+the command log as `database`, from the panel. The routes are `GET /api/admin/database/tables`, `GET` and
+`POST /api/admin/database/backups` (`tables`), `GET /api/admin/database/backups/{id}/file`,
+`DELETE /api/admin/database/backups/{id}` and `POST /api/admin/database/optimize` (`tables`).
 
 ## Commands
 

@@ -138,6 +138,7 @@ the safety lock, the command log) in the admin panel; their nodes are in
 | `MigrationCommandTimeoutMinutes` | `30` | How long one statement of a migration may run. The usual 30 seconds is too short for an `ALTER` on a table with millions of rows. |
 | `ServerVersion` | _(ask the server)_ | `mysql 8.4.0` or `mariadb 11.4.0`. Skips the question at startup, and lets `migrate --script` run with no connection. |
 | `DumpStatementKb` | `1024` | The longest `INSERT` the server writes when it writes tables out as SQL (the admin panel's database backup, a plugin's table export). Rows are grouped up to it; keep it under the database server's `max_allowed_packet`. |
+| `OptimizeLockWaitSeconds` | `10` | How long [freeing up a table's space](admin-panel.md#freeing-up-space) in the admin panel waits for whoever is using the table before it gives up on it. Everyone else who asks for the table waits behind it meanwhile. |
 
 In the Ploi environment these are `TURBO_DB_MIGRATE`, `TURBO_DB_ALLOW_DESTRUCTIVE_MIGRATIONS`,
 `TURBO_DB_MIGRATION_LOCK_SECONDS` and `TURBO_DB_SERVER_VERSION`.

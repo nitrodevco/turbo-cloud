@@ -454,7 +454,7 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(
             PermissionNodes.Admin.DATABASE_BACKUP,
-            "Build a backup of the database's tables in the admin panel and download it as SQL. It holds everything in them, private messages and secrets included.",
+            "Build a backup of the database's tables in the admin panel and download it as SQL. It holds everything in them, private messages and secrets included. Also frees up the space deleted rows still take.",
             ExplicitOnly: true
         ),
         new(
