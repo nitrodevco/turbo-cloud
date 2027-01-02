@@ -5,6 +5,7 @@
 - [Deploying With Ploi](#deploying-with-ploi)
     - [Settings in the Environment](#settings-in-the-environment)
     - [Migrations on Deploy](#migrations-on-deploy)
+    - [Artwork on Deploy](#artwork-on-deploy)
     - [Going Back](#going-back)
 - [Restarts](#restarts)
 - [Plugins in Production](#plugins-in-production)
@@ -57,9 +58,10 @@ Each deploy:
    or data would go, the deploy ends there and says so: `bash scripts/ploi/deploy.sh --anyway` goes on;
 3. warns players with the restart countdown, for `Turbo:Updates:CountdownMinutes` (5), and not at all when nobody is
    online. **Call it off** in the panel or `:shutdown cancel` ends the deploy; `--now` skips the countdown;
-4. backs up the database into `.deploy/backups/` once the hotel has closed, which keeps the last three;
+4. backs up the database into `.deploy/backups/` once the hotel has closed, which keeps the last three, and keeps the
+   [artwork](#artwork-on-deploy) as it is then;
 5. migrates the database, points `.deploy/current` at the new release and waits for the daemon to start it;
-6. puts the release before and the database back if the new one doesn't come up.
+6. puts the release before, the database and the artwork back if the new one doesn't come up.
 
 Plugins, asset bundles, camera pictures and the [client's releases](client-releases.md) live in `.deploy/shared/` and
 are kept across releases.
@@ -92,6 +94,16 @@ cannot roll back a schema change, so if a migration fails, the backup is restore
 Plugins migrate their own tables as they load, which the backup covers too. Leave `TURBO_DB_MIGRATE` on `Auto` if you
 run plugins that have tables. [Database](database.md) explains each refusal.
 
+### Artwork on Deploy
+
+A new version may move the hotel's own artwork (`.deploy/shared/assets`) to other folders as it starts, where the version
+before it wouldn't find it. So each deploy keeps the folder as it was with the backup, in `.before-updates` inside it, for
+as long as the backup. These are hard links: they take next to no room, but artwork you delete or replace frees its room
+only three deploys later. On a disk without hard links the deploy says so and goes on, and then the artwork doesn't go
+back.
+
+What is on your [asset host](asset-bundles.md#publishing) is not touched by a deploy, nor by going back.
+
 ### Going Back
 
 A deploy that fails goes back by itself. To go back from one that went well:
@@ -112,6 +124,7 @@ A deploy that fails goes back by itself. To go back from one that went well:
    bash -ec '
      . scripts/ploi/lib.sh; turbo_load_env; turbo_find_dotnet; turbo_export_app_env
      turbo_run "$PWD/.deploy/releases/<newest release>" restore "$PWD/.deploy/backups/<backup>"
+     turbo_put_back_assets "$PWD/.deploy/backups/<backup>"
      turbo_point .deploy/current "$PWD/.deploy/releases/<release before it>"
    '
    ```
@@ -120,9 +133,12 @@ A deploy that fails goes back by itself. To go back from one that went well:
    `ln -sfn <build> /srv/turbo/www/panel/current`, and `site`.
 6. Start the server again.
 
-The backup is from right before that deploy, so **what players did since is lost**. `restore` puts back every table as
-the backup has it, and deletes the tables that came later. Without the restore, the release before only starts if the
-newer one brought no migration: a server refuses a database from a newer version.
+The backup is from right before that deploy, so **what players did since is lost**, and so is artwork that was synced or
+uploaded since. `restore` puts back every table as the backup has it, and deletes the tables that came later.
+`turbo_put_back_assets` does the same for the artwork, which a newer version may have put in other folders.
+
+Without the restore, the release before only starts if the newer one brought no migration: a server refuses a database
+from a newer version.
 
 ## Restarts
 

@@ -8,8 +8,8 @@
 # It builds a new release beside the running one, sees that the installed plugins load on it and that it
 # deletes no data, warns players with the restart countdown and waits for the hotel to close. Then it
 # backs up the database, migrates it, points .deploy/current at the release and waits for the daemon
-# (scripts/ploi/start.sh) to start it. A release that doesn't come up is taken back, with the database as
-# it was.
+# (scripts/ploi/start.sh) to start it. A release that doesn't come up is taken back, with the database and
+# the artwork as they were.
 #
 #   --now       restart without the countdown
 #   --anyway    go on when the new version would not load a plugin that is installed, or would delete data
@@ -159,6 +159,7 @@ live() {
     turbo_log "Backing up the database"
     drop_old "$TURBO_DEPLOY_ROOT/backups" "$((${TURBO_KEEP_BACKUPS:-3} - 1))"
     turbo_run "$release" backup "$backup" || went_wrong "$pid" "The database could not be backed up."
+    keep_assets "$backup"
     note_undo "$backup" "$release"
   fi
 
@@ -201,6 +202,14 @@ live() {
       went_wrong yes "The hotel did not come up on the new version."
       ;;
   esac
+}
+
+# The artwork goes with the backup, and is kept as long. An update doesn't fail for it: a disk may have no hard links.
+keep_assets() {
+  mkdir -p "$TURBO_ASSETS_PATH/.before-updates"
+  drop_old "$TURBO_ASSETS_PATH/.before-updates" "$((${TURBO_KEEP_BACKUPS:-3} - 1))"
+  turbo_keep_assets "$1" \
+    || turbo_log "The artwork can't be kept as it is now. If this version fails, pictures that it moved stay where it put them."
 }
 
 # What turbo_undo goes by. The links are switched together, so they go back together.

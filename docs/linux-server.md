@@ -351,9 +351,10 @@ to update ([below](#building-the-client)).
    more, or the new version deletes data, it stops there and asks you first ([below](#when-it-needs-your-yes)).
 3. Players are warned with the restart countdown: five minutes, or what you set as `Turbo:Updates:CountdownMinutes` on
    the panel's **Settings** page. With nobody online there is none.
-4. The hotel closes, and its database is backed up to `/srv/turbo/server/.deploy/backups`, which keeps the last three.
+4. The hotel closes, and its database is backed up to `/srv/turbo/server/.deploy/backups`, which keeps the last three. Its
+   [artwork](deployment.md#artwork-on-deploy) is kept as it is then, too.
 5. The database is migrated, and the new server, panel and site go live together.
-6. If the new server doesn't come up, the database and all three go back to how they were.
+6. If the new server doesn't come up, the database, the artwork and all three go back to how they were.
 
 When only the panel or the site has something new, it goes live at once and the hotel stays open. A panel that is open
 in a browser says then that there is a new version, with a button to load it.
@@ -438,8 +439,8 @@ An update that would leave a plugin out, or that deletes data, is built but does
 
 ### When a Deploy Fails
 
-What was live stays live, or is put back with its database. The panel and `sudo turbo status` say what went wrong, and
-`sudo turbo logs deploy` has the whole log. It isn't tried again by itself until the repository has something newer;
+What was live stays live, or is put back with its database and artwork. The panel and `sudo turbo status` say what
+went wrong, and `sudo turbo logs deploy` has the whole log. It isn't tried again by itself until the repository has something newer;
 `sudo turbo deploy` tries again now.
 
 When the database can't be put back either, the hotel stays closed rather than run on half of one.

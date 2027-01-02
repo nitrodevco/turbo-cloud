@@ -287,9 +287,47 @@ turbo_point() {
   mv -Tf "$1.tmp" "$1"
 }
 
+# turbo_kept_assets BACKUP: where the artwork is kept as it was when that backup of the database was made. It is in
+# the artwork's own folder, as hard links: they take hardly any room, and only work on one disk.
+turbo_kept_assets() {
+  printf '%s' "$TURBO_ASSETS_PATH/.before-updates/$(basename "$1" .sql.gz)"
+}
+
+# turbo_keep_assets BACKUP: a server may put its artwork in other folders as it starts (ImageLibraryMove), and the
+# version before it doesn't look there. Replacing or deleting a file leaves the kept one alone; writing into one, as
+# the media library does with its tags, doesn't.
+turbo_keep_assets() {
+  local kept
+
+  kept="$(turbo_kept_assets "$1")"
+  mkdir -p "$(dirname "$kept")" && rm -rf "${kept:?}.new" && mkdir "$kept.new" || return
+  find "$TURBO_ASSETS_PATH/" -mindepth 1 -maxdepth 1 ! -name .before-updates -exec cp -al -t "$kept.new" {} + \
+    && mv "$kept.new" "$kept" && return
+  rm -rf "${kept:?}.new"
+  return 1
+}
+
+# turbo_put_back_assets BACKUP: what is gone or another file now, and only then what came since, so that nothing is
+# missing when this is cut off. Does nothing when none was kept.
+turbo_put_back_assets() {
+  local kept
+
+  kept="$(turbo_kept_assets "$1")"
+  [ -d "$kept" ] || return 0
+
+  turbo_log "Putting back the artwork"
+  cp -al --remove-destination "$kept/." "$TURBO_ASSETS_PATH/" || return
+  LC_ALL=C comm -z -23 <(turbo_list_assets "$TURBO_ASSETS_PATH") <(turbo_list_assets "$kept") \
+    | LC_ALL=C sort -rz | (cd "$TURBO_ASSETS_PATH" && xargs -0r rm -df --)
+}
+
+turbo_list_assets() {
+  (cd "$1" && find . -mindepth 1 -path ./.before-updates -prune -o -print0) | LC_ALL=C sort -z
+}
+
 # A deploy notes here how to go back before it changes the database, and takes the note away when the new version
-# is in place. Each line is a word, a space and the rest: `backup FILE`, `with RELEASE` (which restores it) and
-# `link LINK TARGET`.
+# is in place. Each line is a word, a space and the rest: `backup FILE` (the artwork kept with it goes back too),
+# `with RELEASE` (which restores it) and `link LINK TARGET`.
 turbo_undo_note() {
   printf '%s' "$TURBO_DEPLOY_ROOT/undo"
 }
@@ -314,6 +352,9 @@ turbo_undo() {
   if [ -n "$backup" ]; then
     turbo_run "$release" restore "$backup" \
       || turbo_fail "The database could not be restored from $backup, and the hotel stays closed until it is. See docs/deployment.md, Going back."
+    # The hotel can do without some of its pictures, so it isn't kept closed for them.
+    turbo_put_back_assets "$backup" \
+      || turbo_log "Not all artwork could be put back. As it was, it is in $(turbo_kept_assets "$backup")"
   fi
 
   while read -r word rest; do

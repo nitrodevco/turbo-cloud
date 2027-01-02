@@ -93,7 +93,8 @@ came from (`habbo`, `upload`, or `built` for a template the server builds from t
 effect's library, a pet's type), and, when it has no file, why. Files are written beside their
 place and moved over it, so nothing ever reads half of one. Every server converting into the folder
 must share it, and it must outlive a deploy: the Ploi scripts keep it in `.deploy/shared/assets`
-(`TURBO_ASSETS_PATH`), not in a release folder a later deploy removes.
+(`TURBO_ASSETS_PATH`), not in a release folder a later deploy removes. `.before-updates` in it is theirs: the folder as it
+was before the last three deploys, for [one that goes back](deployment.md#artwork-on-deploy).
 
 ## Syncing from Habbo
 

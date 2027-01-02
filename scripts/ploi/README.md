@@ -27,6 +27,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
     undo                           how to go back, while a deploy is changing the database
     shared/plugins/                plugin folder, kept across releases
     shared/assets/                 asset bundles (Turbo:Assets:Directory), kept across releases
+    shared/assets/.before-updates/ the same as it was at each backup, as hard links
     shared/camera/                 camera photos, room thumbnails, starter room pictures, kept across releases
     shared/client-releases/        the client's code and the live build of it (Turbo:ClientUpdate:Directory)
     shared/client-releases/imager/ the imagers built with it, which their daemon runs
@@ -158,7 +159,7 @@ Plugins are not part of `migrate`. Each plugin applies its own migrations when i
 
 ## Rollback
 
-A deploy that fails goes back by itself, database included. To go back from one that went well, follow
+A deploy that fails goes back by itself, database and artwork included. To go back from one that went well, follow
 [Going Back](../../docs/deployment.md#going-back).
 
 Without restoring the backup, only go back to a release whose code works with the current schema. A release from before 2026-12-24 is not one, once a newer one has run: it still has migrations that wrote rows, which the newer release took out of the database's history, so it would apply them again, and one of them (`SeedHabboClubOffers`) names columns that are gone and stops it.

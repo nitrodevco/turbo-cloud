@@ -300,6 +300,11 @@ and the two leave each other files in `Turbo:Updates:Directory` ([`scripts/linux
   would have closed, failed and gone back for something a look beforehand tells.
 - **The database changes only between the backup and the note's removal** (`.deploy/undo`). Anything a deploy does to the
   database or to what is live goes in there, so that one that fails or is cut off is undone whole.
+- **What a server changes in its files as it starts has to go back too**, as the version before doesn't know of it. Only
+  the folder of `Turbo:Assets:Directory` does (`turbo_keep_assets` in `scripts/ploi/lib.sh`): one that moves files in
+  another folder that releases share keeps that one the same way, or leaves the old files there. The server moved its
+  catalog pictures and badges to new folders, and a hotel whose update then failed had none of them
+  (`scripts/tests/test_deploy_undo.py`).
 
 ## Themes
 

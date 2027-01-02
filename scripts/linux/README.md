@@ -124,5 +124,6 @@ It was set up once:
   of the build it replaces are copied along for a week (`carry_over`), as a browser that has either open still asks for them.
 - Nothing changes the database while the hotel runs, and nothing does without a note of how to go back (`.deploy/undo`).
   `scripts/ploi/start.sh` follows that note before it starts a server, so a deploy that a power cut ended goes back too.
+  The artwork goes back with the database, as a new server may move its files as it starts.
 - Check them with `shellcheck -S warning`, and try an install on a clean Ubuntu
   (above).
