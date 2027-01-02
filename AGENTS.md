@@ -13,11 +13,11 @@ for its area, and comes here only when every change needs it.
 
 ## Foundational context
 This repository targets the following core stack. When coding, prefer patterns compatible with these versions:
-- .NET SDK `11.0.100` (from `global.json`)
+- .NET SDK `11.0.101` (from `global.json`)
 - C# 15 / BCL `net11.0`
 - Orleans `10.4.2`
-- EF Core `11.0.0` (on the major the target framework and the MySQL provider share)
-- MySQL provider `Microting.EntityFrameworkCore.MySql` `11.0.0` (Pomelo's successor; Pomelo stopped at EF Core 9)
+- EF Core `11.0.1` (on the major the target framework and the MySQL provider share)
+- MySQL provider `Microting.EntityFrameworkCore.MySql` `11.0.1` (Pomelo's successor; Pomelo stopped at EF Core 9)
 - SuperSocket `2.1.0`
 
 ## Rules by area
