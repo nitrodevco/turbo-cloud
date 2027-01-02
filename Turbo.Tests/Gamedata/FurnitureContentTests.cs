@@ -443,13 +443,14 @@ public sealed class FurnitureContentTests
         Outcomes(report, PackBundles.SECTION)
             .Should()
             .Equal(
+                ("effects/pack_fx", Refused),
                 ("furniture/pack_broken", Refused),
                 ("furniture/pack_pet", Refused),
                 ("furniture/pack_throne", Given)
             );
         Faults(report, PackBundles.SECTION)
             .Should()
-            .Equal("effects/pack_fx.nitro", "furniture/pack_notes.txt", "pack_loose.nitro");
+            .Equal("furniture/pack_notes.txt", "pack_loose.nitro");
         (await hotel.DefinitionsAsync()).Keys.Should().Equal("pack_throne");
         (await hotel.BundlesAsync()).Select(x => x.Name).Should().Equal("pack_throne");
     }
@@ -561,7 +562,7 @@ public sealed class FurnitureContentTests
                 """
                 [{ "classname": "pack_pinata", "name": "Pinata" }, { "classname": "pack_prize", "name": "Prize" },
                  { "classname": "pack_other", "name": "Other" }, { "classname": "clothing_neon", "name": "Jacket",
-                   "specialtype": "figure_purchasable_set", "customparams": "{neon-jacket}" }]
+                   "specialtype": 23, "customparams": "{neon-jacket}" }]
                 """
             ),
             Bundle("pack_pinata"),
@@ -615,14 +616,17 @@ public sealed class FurnitureContentTests
     {
         const string BEHAVIOUR = """
             [{ "furni": "pack_pinata", "states": 3,
-               "crackable": { "target": 5, "requiredEffectIds": [116, "{neonglow}"], "rewards": [{ "badgeCode": "PCK1" }] } }]
+               "crackable": { "target": 5, "requiredEffectIds": [116, "{neonglow}"], "rewards": [{ "credits": 5 }] } }]
             """;
 
         using var hotel = new Hotel();
 
         var pack = new[]
         {
-            Furniture("""[{ "classname": "pack_pinata", "name": "Pinata" }]"""),
+            // The furni says the logic, usage and states its behaviour gives it, so it reads as given.
+            Furniture(
+                """[{ "classname": "pack_pinata", "name": "Pinata", "logic": "crackable", "usagepolicy": 1, "states": 3 }]"""
+            ),
             (
                 $"content/{FurnitureBehaviourContentSection.NAME}.json",
                 Encoding.UTF8.GetBytes(BEHAVIOUR)

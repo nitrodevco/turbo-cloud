@@ -3123,6 +3123,11 @@ partial class MoveEffectAndPetNumbersToRows
                     .HasColumnType("varchar(255)")
                     .HasColumnName("hidden_layers");
 
+                b.Property<string>("Name")
+                    .HasMaxLength(160)
+                    .HasColumnType("varchar(160)")
+                    .HasColumnName("name");
+
                 b.Property<bool>("Preselectable")
                     .HasColumnType("tinyint(1)")
                     .HasColumnName("preselectable");
@@ -3142,6 +3147,9 @@ partial class MoveEffectAndPetNumbersToRows
                     .HasColumnName("type");
 
                 b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
 
                 b.HasIndex("Type");
 

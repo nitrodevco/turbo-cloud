@@ -157,6 +157,9 @@ public partial class MoveFigureDataToRows : Migration
                     hidden_layers = table
                         .Column<string>(type: "varchar(255)", maxLength: 255, nullable: false)
                         .Annotation("MySql:CharSet", "utf8mb4"),
+                    name = table
+                        .Column<string>(type: "varchar(160)", maxLength: 160, nullable: true)
+                        .Annotation("MySql:CharSet", "utf8mb4"),
                     created_at = table
                         .Column<DateTime>(type: "datetime(6)", nullable: false)
                         .Annotation(
@@ -339,6 +342,13 @@ public partial class MoveFigureDataToRows : Migration
             name: "IX_figure_set_types_type",
             table: "figure_set_types",
             column: "type",
+            unique: true
+        );
+
+        migrationBuilder.CreateIndex(
+            name: "IX_figure_sets_name",
+            table: "figure_sets",
+            column: "name",
             unique: true
         );
 
@@ -553,6 +563,25 @@ public partial class MoveFigureDataToRows : Migration
                 ON m.`palette` = {Whole(KeyPiece(1))} AND m.`id` = {Whole(KeyPiece(-1))}
             SET h.`figure_id` = COALESCE(m.`new_id`, {Whole(KeyPiece(-1))})
             WHERE h.`kind` = {COLOR} AND h.`record_key` REGEXP {A_COLOR_KEY};
+            """
+        );
+
+        // A piece of the hotel's own gets a name, which a content pack calls it by: its number is
+        // this hotel's alone. It is named for the library it is drawn from, and one no library
+        // draws as clothing.
+        migrationBuilder.Sql(
+            $"""
+            UPDATE `figure_sets` s
+            LEFT JOIN (
+                SELECT l.`set_id`, MIN(p.`library`) AS `library`
+                FROM `figure_set_parts` l
+                JOIN `figure_parts` p ON p.`id` = l.`part_id`
+                WHERE p.`library` IS NOT NULL
+                GROUP BY l.`set_id`
+            ) d ON d.`set_id` = s.`id`
+            LEFT JOIN `habbo_figure_records` h ON h.`kind` = {SET} AND h.`figure_id` = s.`id`
+            SET s.`name` = CONCAT(COALESCE(LOWER(d.`library`), 'clothing'), '-', s.`id`)
+            WHERE h.`id` IS NULL;
             """
         );
 

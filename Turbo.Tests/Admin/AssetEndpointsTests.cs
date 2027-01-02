@@ -495,13 +495,18 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        async Task<JsonElement> UploadedAsync(string fileName, byte[] data)
+        async Task<JsonElement> UploadedAsync(
+            string fileName,
+            byte[] data,
+            bool replaceHabbo = false
+        )
         {
-            var response = await SendAsync(
-                HttpMethod.Post,
-                "/api/admin/assets/upload",
-                Any(fileName, data)
-            );
+            var form = Any(fileName, data);
+
+            if (replaceHabbo)
+                form.Add(new StringContent("true"), "replaceHabbo");
+
+            var response = await SendAsync(HttpMethod.Post, "/api/admin/assets/upload", form);
 
             response
                 .StatusCode.Should()
@@ -510,9 +515,9 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             return await JsonAsync(response);
         }
 
-        async Task<string?> KindAsync(string fileName, byte[] data)
+        async Task<string?> KindAsync(string fileName, byte[] data, bool replaceHabbo = false)
         {
-            var uploaded = await UploadedAsync(fileName, data);
+            var uploaded = await UploadedAsync(fileName, data, replaceHabbo);
 
             uploaded.GetProperty("type").GetString().Should().Be("bundle");
 
@@ -555,9 +560,11 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             .Be("figure");
 
         // An effect is converted as one: its shadows dropped, as the studio's converter does. One
-        // Habbo lists keeps the number its file has.
+        // Habbo lists is replaced only when staff say so, and keeps the number its file has.
         await _folder.EffectLibraries.ListHabboAsync([(170, "Duck")], Ct);
-        (await KindAsync("Duck.swf", Fixture("Duck.swf"))).Should().Be("effect");
+        (await KindAsync("Duck.swf", Fixture("Duck.swf"), replaceHabbo: true))
+            .Should()
+            .Be("effect");
         var duck = await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/effect/Duck/file");
         NitroBundle
             .Read(await duck.Content.ReadAsByteArrayAsync(Ct))
@@ -565,8 +572,14 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             .Should()
             .Equal(Fixture("Duck.nitro-studio.json"));
 
-        // Nothing in it says, but a bundle of its name is furniture already.
-        (await KindAsync("broken.nitro", Nitro("broken", """{ "type": "broken" }""")))
+        // Nothing in it says, but a bundle of its name, Habbo's, is furniture already.
+        (
+            await KindAsync(
+                "broken.nitro",
+                Nitro("broken", """{ "type": "broken" }"""),
+                replaceHabbo: true
+            )
+        )
             .Should()
             .Be("furniture");
 

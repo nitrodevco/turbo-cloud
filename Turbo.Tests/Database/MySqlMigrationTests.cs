@@ -628,6 +628,18 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
             .Should()
             .Equal(1, 3, 5);
 
+        // The hotel's own piece has a name, for a pack to call it by; Habbo's go by their number.
+        (
+            await db
+                .FigureSets.AsNoTracking()
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.Name })
+                .ToListAsync(Ct)
+        )
+            .Select(x => (x.Id, x.Name))
+            .Should()
+            .Equal((180, null), (210, null), (9000, "shirt_u_a-9000"));
+
         // A part is a row once, under the library Habbo's map listed it for.
         var parts = (
             await db

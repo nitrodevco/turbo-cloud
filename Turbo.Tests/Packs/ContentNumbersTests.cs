@@ -65,7 +65,7 @@ public sealed class ContentNumbersTests
         // Asked for twice, missing once.
         toHotel.Figure("cc-{green-coat}-1");
         toHotel.Missing.Should().Equal(ContentNames.ClothingPiece("green-coat"));
-        toHotel.Refusal.Should().Be("The hotel has no piece of clothing green-coat.");
+        toHotel.Refusal.Should().Be("The hotel has no clothing piece green-coat.");
     }
 
     [Fact]

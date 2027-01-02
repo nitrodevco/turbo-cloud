@@ -100,9 +100,9 @@ public sealed class AssetBundleChecksTests : IDisposable
         (await FoundAsync()).Should().BeEmpty();
 
         // A file taken out by hand, from a kind's folder and from one under it.
-        File.Delete(_folder.Store.FullPathOf(AssetBundleKind.Furniture, "lamp"));
+        await TakeOutAsync(AssetBundleKind.Furniture, "lamp");
         (await FoundAsync()).Should().Equal(("file-missing", 1));
-        File.Delete(_folder.Store.FullPathOf(AssetBundleKind.LibraryImage, "album/one.png"));
+        await TakeOutAsync(AssetBundleKind.LibraryImage, "album/one.png");
         (await FoundAsync()).Should().Equal(("file-missing", 2));
 
         // An effect put on sale, and a pet type given a breed.
@@ -164,6 +164,16 @@ public sealed class AssetBundleChecksTests : IDisposable
                 .Where(x => x.Count > 0)
                 .Select(x => (x.Id, x.Count)),
         ];
+
+    /// <summary>
+    /// Deletes a bundle's file, later than the files before it came: the folder's time says that it
+    /// changed, and Windows' file times stand still for up to 16 ms at a time.
+    /// </summary>
+    private async Task TakeOutAsync(AssetBundleKind kind, string name)
+    {
+        await Task.Delay(50, Ct);
+        File.Delete(_folder.Store.FullPathOf(kind, name));
+    }
 
     private async Task BundleAsync(AssetBundleKind kind, string name) =>
         _catalog.Db.Insert(

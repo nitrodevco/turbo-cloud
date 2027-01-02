@@ -678,6 +678,7 @@ public sealed class CatalogPageContentTests
             .Keys.Should()
             .BeEquivalentTo(
                 "content/c_images/catalogue/pack_header.gif",
+                "content/c_images/catalogue/icon_2.png",
                 PAGES,
                 "content/catalog-pages/pack_thrones/icon.png"
             );
@@ -699,7 +700,7 @@ public sealed class CatalogPageContentTests
 
         Outcomes(there, ImageContentSection.NAME)
             .Should()
-            .Equal(("catalogue/pack_header.gif", Given));
+            .Equal(("catalogue/icon_2.png", Given), ("catalogue/pack_header.gif", Given));
         Outcomes(there, CatalogPageContentSection.NAME).Should().Equal((THRONES, Given));
         (await other.OffersAsync((await other.PagesAsync())[THRONES].Id))
             .Should()
@@ -727,7 +728,7 @@ public sealed class CatalogPageContentTests
 
         Outcomes(here, ImageContentSection.NAME)
             .Should()
-            .Equal(("catalogue/pack_header.gif", Adopted));
+            .Equal(("catalogue/icon_2.png", Adopted), ("catalogue/pack_header.gif", Adopted));
         Outcomes(here, CatalogPageContentSection.NAME).Should().Equal((THRONES, Adopted));
     }
 
