@@ -340,6 +340,109 @@ public sealed class HabboClientServiceTests : IDisposable
     }
 
     /// <summary>
+    /// An environment goes back to a release still kept, just as a download for the other one ends
+    /// and clears out what nothing uses: the release is kept for it, or is downloaded again. It was
+    /// removed after the look at what is in use, and the environment left on a release that is gone.
+    /// </summary>
+    [Fact]
+    public async Task A_release_taken_up_again_as_a_download_clears_out_the_old_ones_is_there()
+    {
+        const int ROUNDS = 20;
+
+        for (var round = 0; round < ROUNDS; round++)
+        {
+            var (older, newer) = ($"94_classic-js-{round}", $"96_classic-js-{round}");
+            var client = Client();
+
+            // Kept, and no environment is on it any more.
+            _config.Set(new GamedataConfig());
+            ServeRelease("sandbox", older);
+            await client.CheckAsync(wait: true, Ct);
+            ServeRelease("sandbox", TestClientRelease.VERSION);
+            await client.CheckAsync(wait: true, Ct);
+
+            _config.Set(new GamedataConfig { ClientKeepReleases = 1 });
+            ServeRelease("sandbox", newer);
+
+            var ending = client.CheckAsync(wait: true, Ct);
+
+            // The download is in place, and clears out next.
+            while (On(await client.GetStatusAsync(Ct), "sandbox") != newer)
+                await Task.Yield();
+
+            ServeRelease("production", older);
+            await Task.WhenAll(ending, client.CheckAsync(wait: true, Ct));
+
+            var status = await client.GetStatusAsync(Ct);
+
+            On(status, "production").Should().Be(older);
+            On(status, "sandbox").Should().Be(newer);
+            status.Releases.Select(x => x.Version).Should().Contain([older, newer]);
+
+            _habbo.Serve(
+                "https://www.habbo.com/gamedata/clienturls",
+                """{"html-windows-version":"0"}"""
+            );
+            await client.ForgetAsync(older, Ct);
+        }
+    }
+
+    /// <summary>
+    /// A release forgotten while a check takes it up is gone and nobody is on it, or is downloaded
+    /// again: never an environment on a release that is not there.
+    /// </summary>
+    [Fact]
+    public async Task No_environment_is_left_on_a_release_forgotten_while_a_check_takes_it_up()
+    {
+        const int ROUNDS = 40;
+
+        ServeRelease("production", TestClientRelease.VERSION);
+
+        var client = Client();
+        using var reading = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        // The panel reading the status: each step of the two waits its turn, so they mix.
+        var reads = Enumerable
+            .Range(0, 2)
+            .Select(_ =>
+                Task.Run(
+                    async () =>
+                    {
+                        while (!reading.IsCancellationRequested)
+                            await client.GetStatusAsync(Ct);
+                    },
+                    Ct
+                )
+            )
+            .ToList();
+
+        try
+        {
+            for (var round = 0; round < ROUNDS; round++)
+            {
+                await client.CheckAsync(wait: true, Ct);
+
+                var check = client.CheckAsync(wait: true, Ct);
+
+                // One that is not there waits one turn, so the two meet at every step in some round.
+                for (var turn = 0; turn < round % 4; turn++)
+                    (await client.OpenReleaseAsync("none", Ct)).Should().BeNull();
+
+                await Task.WhenAll(check, client.ForgetAsync(TestClientRelease.VERSION, Ct));
+
+                var status = await client.GetStatusAsync(Ct);
+
+                (On(status, "production") is not null).Should().Be(status.Releases.Length == 1);
+            }
+        }
+        finally
+        {
+            await reading.CancelAsync();
+            await Task.WhenAll(reads);
+        }
+    }
+
+    /// <summary>
     /// A program that keeps the releases its own way takes one through the source alone: told how
     /// far it is, and able to hold the file to its listing again later.
     /// </summary>
@@ -402,6 +505,30 @@ public sealed class HabboClientServiceTests : IDisposable
         public void Checking(int files) => Said.Add($"{files} files");
 
         public void Checked() => Said.Add("one checked");
+    }
+
+    /// <summary>The release an environment is on.</summary>
+    private static string? On(HabboClientStatus status, string environment) =>
+        status.Environments.Single(x => x.Environment == environment).Version;
+
+    /// <summary>A release of its own folder, which the environment's hotel names from now on.</summary>
+    private void ServeRelease(string environment, string version)
+    {
+        var host = environment == "production" ? "www" : "sandbox";
+        var folder = $"https://images.habbo.com/habbo-clients/classic-electron/win/prod/{version}/";
+        var asar = TestClientRelease.Asar(
+            ("release-manifest.json", TestClientRelease.Manifest(version))
+        );
+
+        _habbo.Serve(
+            folder + "native-release.json",
+            TestClientRelease.Listing(asar, releaseId: version)
+        );
+        _habbo.Serve(folder + "app.asar", asar);
+        _habbo.Serve(
+            $"https://{host}.habbo.com/gamedata/clienturls",
+            $$"""{"html-windows-version":"{{version}}","html-windows":"{{folder}}native-release.json"}"""
+        );
     }
 
     private HabboClientService Client() =>

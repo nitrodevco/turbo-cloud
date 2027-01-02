@@ -46,6 +46,11 @@ finishing a change, check it against this list; each line is a mistake that was 
     It failed a test now and then on Linux's few cores, and never on Windows. Make the task
     unstarted, list it, then start the one that was listed
     (`HabboClientService.StartDownloadAsync`).
+  - Looking and acting on what was seen happen in one hold of the gate. A clean-up read which client
+    releases were in use, let go, and deleted in a second hold: an environment that went on one in
+    between was left on a release that was gone. Taking one up and forgetting one were split the same
+    way. An async step its caller runs with the gate held is named `...HeldAsync`
+    (`HabboClientService`), so several can share one hold.
   - Do not use an exception as a lookup (`First` inside `try`, an index inside `try`): use
     `TryGetValue`, a bounds check or `GetIntParamOrDefault`. The only commented swallows left are
     in runtime primitives that have no logger and run during unload (`ReloadableExport`,

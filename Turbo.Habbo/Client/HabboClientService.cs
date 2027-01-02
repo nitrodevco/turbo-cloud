@@ -46,6 +46,8 @@ public sealed class HabboClientService(
     /// Held for every read and write of <c>environments.json</c> and of a release's folder. Two
     /// downloads end side by side, and so do a download and a status read: Windows refuses to
     /// replace or rewrite a file another of them has open, which failed the download that asked.
+    /// What looks whether a release is there, or in use, and acts on it does both in one hold: in
+    /// two, a release was removed just as an environment went on it.
     /// </summary>
     private readonly SemaphoreSlim _state = new(1, 1);
 
@@ -123,9 +125,7 @@ public sealed class HabboClientService(
             if (error is not null || version is null || url is null)
                 continue;
 
-            if (await ReadReleaseAsync(version, ct).ConfigureAwait(false) is not null)
-                await AdoptAsync(name, version, ct).ConfigureAwait(false);
-            else
+            if (!await AdoptAsync(name, version, ct).ConfigureAwait(false))
                 started.Add(StartDownloadAsync(name, version, url));
         }
 
@@ -149,30 +149,33 @@ public sealed class HabboClientService(
 
     public async Task<bool> ForgetAsync(string version, CancellationToken ct)
     {
-        if (!HabboClientSource.IsVersion(version) || _downloading.ContainsKey(version))
+        if (!HabboClientSource.IsVersion(version))
             return false;
 
         await _state.WaitAsync(ct).ConfigureAwait(false);
 
         try
         {
-            if (ReadRelease(version) is null)
+            if (_downloading.ContainsKey(version) || ReadRelease(version) is null)
                 return false;
 
+            var environments = await ReadEnvironmentsHeldAsync(ct).ConfigureAwait(false);
+
             Directory.Delete(Path.Combine(ReleasesRoot, version), recursive: true);
+
+            foreach (
+                var (name, state) in environments.Where(x => x.Value.Version == version).ToList()
+            )
+                environments[name] = state with { Version = null };
+
+            // It is gone, whether the one who asked still waits or not.
+            await WriteEnvironmentsHeldAsync(environments, CancellationToken.None)
+                .ConfigureAwait(false);
         }
         finally
         {
             _state.Release();
         }
-
-        foreach (var (name, _) in HabboClientSource.ENVIRONMENTS)
-            await UpdateEnvironmentAsync(
-                    name,
-                    x => x.Version == version ? x with { Version = null } : x,
-                    ct
-                )
-                .ConfigureAwait(false);
 
         logger.LogInformation("Habbo client release {Version} forgotten", version);
 
@@ -215,30 +218,39 @@ public sealed class HabboClientService(
     /// <summary>The release the hotel builds from - the followed environment's - opened; null when none is downloaded.</summary>
     public async Task<HabboClientRelease?> OpenFollowedAsync(CancellationToken ct)
     {
-        var environments = await ReadEnvironmentsAsync(ct).ConfigureAwait(false);
+        await _state.WaitAsync(ct).ConfigureAwait(false);
 
-        if (
-            Follow(environments) is not { } followed
-            || environments[followed].Version is not { } version
-        )
-            return null;
+        try
+        {
+            var environments = await ReadEnvironmentsHeldAsync(ct).ConfigureAwait(false);
 
-        var release = await ReadReleaseAsync(version, ct).ConfigureAwait(false);
+            if (
+                Follow(environments) is not { } followed
+                || environments[followed].Version is not { } version
+                || ReadRelease(version) is not { } release
+            )
+                return null;
 
-        if (release is null)
-            return null;
+            var asar = AsarArchive.Open(
+                Path.Combine(ReleasesRoot, version, HabboClientSource.ASAR_FILE)
+            );
 
-        var asar = AsarArchive.Open(
-            Path.Combine(ReleasesRoot, version, HabboClientSource.ASAR_FILE)
-        );
-
-        return new HabboClientRelease(
-            version,
-            followed,
-            asar,
-            HabboClientSource.RootOf(asar),
-            release.Files.ToImmutableDictionary(x => x.Path, x => x.Sha256, StringComparer.Ordinal)
-        );
+            return new HabboClientRelease(
+                version,
+                followed,
+                asar,
+                HabboClientSource.RootOf(asar),
+                release.Files.ToImmutableDictionary(
+                    x => x.Path,
+                    x => x.Sha256,
+                    StringComparer.Ordinal
+                )
+            );
+        }
+        finally
+        {
+            _state.Release();
+        }
     }
 
     /// <summary>
@@ -374,15 +386,17 @@ public sealed class HabboClientService(
         }
     }
 
-    private async Task AdoptAsync(string environment, string version, CancellationToken ct)
+    /// <summary>Puts an environment on a release that is kept; false when it is not there.</summary>
+    private async Task<bool> AdoptAsync(string environment, string version, CancellationToken ct)
     {
         await _state.WaitAsync(ct).ConfigureAwait(false);
 
         try
         {
-            var release = ReadRelease(version);
+            if (ReadRelease(version) is not { } release)
+                return false;
 
-            if (release is not null && !release.Environments.Contains(environment))
+            if (!release.Environments.Contains(environment))
             {
                 release = release with { Environments = [.. release.Environments, environment] };
                 await File.WriteAllTextAsync(
@@ -392,29 +406,31 @@ public sealed class HabboClientService(
                     )
                     .ConfigureAwait(false);
             }
+
+            await UpdateEnvironmentHeldAsync(environment, x => x with { Version = version }, ct)
+                .ConfigureAwait(false);
+
+            return true;
         }
         finally
         {
             _state.Release();
         }
-
-        await UpdateEnvironmentAsync(environment, x => x with { Version = version }, ct)
-            .ConfigureAwait(false);
     }
 
     /// <summary>Removes releases past the newest kept, but none an environment is on.</summary>
     private async Task PruneAsync(CancellationToken ct)
     {
-        var environments = await ReadEnvironmentsAsync(ct).ConfigureAwait(false);
-        var used = environments
-            .Values.Select(x => x.Version)
-            .OfType<string>()
-            .ToHashSet(StringComparer.Ordinal);
-
         await _state.WaitAsync(ct).ConfigureAwait(false);
 
         try
         {
+            var environments = await ReadEnvironmentsHeldAsync(ct).ConfigureAwait(false);
+            var used = environments
+                .Values.Select(x => x.Version)
+                .OfType<string>()
+                .ToHashSet(StringComparer.Ordinal);
+
             foreach (var release in ReadReleases().Skip(Math.Max(1, options().KeepReleases)))
             {
                 if (
@@ -429,20 +445,6 @@ public sealed class HabboClientService(
                     release.File.Version
                 );
             }
-        }
-        finally
-        {
-            _state.Release();
-        }
-    }
-
-    private async Task<ReleaseFile?> ReadReleaseAsync(string version, CancellationToken ct)
-    {
-        await _state.WaitAsync(ct).ConfigureAwait(false);
-
-        try
-        {
-            return ReadRelease(version);
         }
         finally
         {
@@ -578,24 +580,41 @@ public sealed class HabboClientService(
 
         try
         {
-            var environments = await ReadEnvironmentsHeldAsync(ct).ConfigureAwait(false);
-
-            environments[name] = change(
-                environments.GetValueOrDefault(name) ?? new EnvironmentState()
-            );
-            Directory.CreateDirectory(Root);
-
-            var path = Path.Combine(Root, ENVIRONMENTS_FILE);
-            var temp = $"{path}.{Guid.NewGuid():N}.part";
-
-            await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(environments, JSON), ct)
-                .ConfigureAwait(false);
-            File.Move(temp, path, overwrite: true);
+            await UpdateEnvironmentHeldAsync(name, change, ct).ConfigureAwait(false);
         }
         finally
         {
             _state.Release();
         }
+    }
+
+    /// <summary>The same, for a caller that holds <see cref="_state"/>.</summary>
+    private async Task UpdateEnvironmentHeldAsync(
+        string name,
+        Func<EnvironmentState, EnvironmentState> change,
+        CancellationToken ct
+    )
+    {
+        var environments = await ReadEnvironmentsHeldAsync(ct).ConfigureAwait(false);
+
+        environments[name] = change(environments.GetValueOrDefault(name) ?? new EnvironmentState());
+        await WriteEnvironmentsHeldAsync(environments, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Replaces the environments' file. The caller holds <see cref="_state"/>.</summary>
+    private async Task WriteEnvironmentsHeldAsync(
+        Dictionary<string, EnvironmentState> environments,
+        CancellationToken ct
+    )
+    {
+        Directory.CreateDirectory(Root);
+
+        var path = Path.Combine(Root, ENVIRONMENTS_FILE);
+        var temp = $"{path}.{Guid.NewGuid():N}.part";
+
+        await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(environments, JSON), ct)
+            .ConfigureAwait(false);
+        File.Move(temp, path, overwrite: true);
     }
 
     private sealed record EnvironmentState
