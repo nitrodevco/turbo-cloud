@@ -19,4 +19,7 @@ public static class ClientBundleVariables
 
     /// <summary>A pet type's library, by its name in <c>renderer.petTypes</c>.</summary>
     public const string PETS = "asset.bundles.pets";
+
+    /// <summary>A library of the client's own (its windows' templates, the avatar data), by its name. No publish adds it.</summary>
+    public const string TEMPLATES = "asset.bundles.templates";
 }

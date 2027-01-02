@@ -196,7 +196,7 @@ internal sealed class AssetBundleService(
         CancellationToken ct
     )
     {
-        if (!store.IsValidName(name))
+        if (!store.IsValidName(kind, name))
             return null;
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -222,7 +222,7 @@ internal sealed class AssetBundleService(
         CancellationToken ct
     )
     {
-        if (!store.IsValidName(name))
+        if (!store.IsValidName(kind, name))
             return null;
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -296,7 +296,7 @@ internal sealed class AssetBundleService(
         CancellationToken ct
     )
     {
-        if (!store.IsValidName(name))
+        if (!store.IsValidName(kind, name))
             return false;
 
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);

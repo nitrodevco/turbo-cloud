@@ -116,6 +116,17 @@ internal sealed class AssetDiscoveryService(
 
         var listedAt = time.GetUtcNow().UtcDateTime;
         var (room, release) = await RoomAsync(revision, log, ct).ConfigureAwait(false);
+        // The library's catalog pictures are the catalog's, and its badges the badges', whatever
+        // names them.
+        var pictures = (await CatalogImagesAsync(ct).ConfigureAwait(false))
+            .Concat(
+                await LibraryImagesAsync(
+                        variables.GetValueOrDefault(ClientGamePictures.HABBICONS_HASH),
+                        ct
+                    )
+                    .ConfigureAwait(false)
+            )
+            .ToLookup(x => x.Kind);
         var lists = new AssetDiscoveryResult(
             domain,
             revision,
@@ -127,11 +138,20 @@ internal sealed class AssetDiscoveryService(
             room,
             texts is null
                 ? null
-                : await BadgesAsync(texts, domain, had[AssetBundleKind.Badge], probe, log, ct)
-                    .ConfigureAwait(false),
-            numbered[AssetBundleKind.CatalogIcon],
-            await CatalogImagesAsync(ct).ConfigureAwait(false),
-            await LibraryImagesAsync(ct).ConfigureAwait(false),
+                : Once(
+                    (
+                        await BadgesAsync(texts, domain, had[AssetBundleKind.Badge], probe, log, ct)
+                            .ConfigureAwait(false)
+                    ).Concat(
+                        pictures[AssetBundleKind.Badge]
+                            .Where(x => !CanadianBadges.IsPicture(x.Name))
+                    )
+                ),
+            Once(
+                numbered[AssetBundleKind.CatalogIcon].Concat(pictures[AssetBundleKind.CatalogIcon])
+            ),
+            Once(pictures[AssetBundleKind.CatalogImage]),
+            Once(pictures[AssetBundleKind.LibraryImage]),
             numbered[AssetBundleKind.Sound]
         )
         {
@@ -139,6 +159,10 @@ internal sealed class AssetDiscoveryService(
         };
 
         return lists;
+
+        // The hotel keeps a name once whatever its case; the first that names it is the one kept.
+        static List<HabboLibrary> Once(IEnumerable<HabboLibrary> libraries) =>
+            [.. libraries.DistinctBy(x => (x.Kind, x.Name), AssetSyncPlan.KEYS)];
     }
 
     /// <summary>
@@ -388,18 +412,28 @@ internal sealed class AssetDiscoveryService(
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return [.. HabboFileLists.CatalogImages(pages).Where(x => store.IsValidName(x.Name))];
+        return
+        [
+            .. HabboFileLists.CatalogImages(pages).Where(x => store.IsValidName(x.Kind, x.Name)),
+        ];
     }
 
     /// <summary>
     /// Every image library picture the hotel's clients are shown: the reception's
     /// (<see cref="HotelViewPictures.Shown"/>: what its variables in use name, its promo articles',
-    /// its expiring pages' teasers, its community goals' meters and prizes) and the rest of the
+    /// its expiring pages' teasers, its community goals' meters and prizes), the rest of the
     /// client's (<see cref="ClientLibraryPictures.Shown"/>: what its code names, what the hotel's
-    /// other variables and window templates address, its featured items' and calendar gifts').
+    /// other variables and window templates address, its featured items' and calendar gifts') and
+    /// those named after what the hotel has (<see cref="ClientGamePictures"/>). A variable that
+    /// names one by its full address at Habbo counts as one that names it under the library, which
+    /// a publish makes it (<see cref="Publishing.PublishedAddresses"/>).
     /// </summary>
-    private async Task<List<HabboLibrary>> LibraryImagesAsync(CancellationToken ct)
+    private async Task<List<HabboLibrary>> LibraryImagesAsync(
+        string? habbiconsHash,
+        CancellationToken ct
+    )
     {
+        var addresses = new HabboLibraryAddresses(config.Value.Urls());
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -407,7 +441,12 @@ internal sealed class AssetDiscoveryService(
             .GamedataVariables.AsNoTracking()
             .Where(x => x.SettingPath == null && x.LinkedFile == null)
             .Select(x => new { x.Key, x.Value })
-            .ToDictionaryAsync(x => x.Key, x => x.Value, StringComparer.Ordinal, ct)
+            .ToDictionaryAsync(
+                x => x.Key,
+                x => addresses.OntoLibrary(x.Value),
+                StringComparer.Ordinal,
+                ct
+            )
             .ConfigureAwait(false);
         var articles = await dbCtx
             .PromoArticles.AsNoTracking()
@@ -455,11 +494,15 @@ internal sealed class AssetDiscoveryService(
             featured.Concat(gifts).Where(x => !x.Contains("//", StringComparison.Ordinal))
         );
 
+        var game = await ClientGamePictures
+            .ShownAsync(dbCtx, variables, habbiconsHash, ct)
+            .ConfigureAwait(false);
+
         return
         [
             .. HabboFileLists
-                .LibraryImages(reception.Concat(client).Distinct(StringComparer.Ordinal))
-                .Where(x => store.IsValidName(AssetBundleKind.LibraryImage, x.Name)),
+                .LibraryImages(reception.Concat(client).Concat(game))
+                .Where(x => store.IsValidName(x.Kind, x.Name)),
         ];
     }
 

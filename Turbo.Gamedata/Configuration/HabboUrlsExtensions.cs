@@ -17,6 +17,7 @@ internal static class HabboUrlsExtensions
             BadgeFile = config.BadgeFileUrl,
             CatalogFile = config.CatalogFileUrl,
             LibraryFile = config.LibraryFileUrl,
+            HabbiconFile = config.HabbiconFileUrl,
             SoundFile = config.SoundFileUrl,
             FurnitureIcon = config.FurnitureIconUrl,
         };

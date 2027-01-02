@@ -12,10 +12,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Assets.Conversion;
 using Turbo.Assets.Nitro;
+using Turbo.Database.Entities.Achievements;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Entities.Guilds;
 using Turbo.Database.Entities.Hotel;
+using Turbo.Database.Entities.Quests;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
@@ -28,11 +31,14 @@ using Turbo.Habbo;
 using Turbo.Habbo.Client;
 using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
+using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Settings;
+using Turbo.Tests.Catalog;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -171,10 +177,11 @@ public sealed class AssetSyncTests : IAsyncDisposable
         var first = await RunAsync();
 
         first.Status.Should().Be(AssetJobStatus.Done, first.Error);
-        // The six room libraries this Habbo lacks are among the failed, kept as ones it has not.
+        // The six room libraries and the catalog icon this Habbo lacks are among the failed, kept as
+        // ones it has not.
         first
             .Result.Should()
-            .Be($"8 converted, {11 + library} failed, 0 up to date, 1 uploads kept");
+            .Be($"8 converted, {12 + library} failed, 0 up to date, 1 uploads kept");
         first.Phase.Should().Be("Client libraries");
 
         var rows = await RowsAsync();
@@ -264,7 +271,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         second
             .Result.Should()
-            .Be($"0 converted, 1 failed, {18 + library} up to date, 1 uploads kept");
+            .Be($"0 converted, 1 failed, {19 + library} up to date, 1 uploads kept");
         _habbo
             .Requests.Where(x => x.EndsWith(".swf", StringComparison.Ordinal))
             .Should()
@@ -303,18 +310,18 @@ public sealed class AssetSyncTests : IAsyncDisposable
             );
         before.Kinds.Should().OnlyContain(x => x.Listed && x.Updated == 0);
         // Everything the first sync goes on to try, and only that.
-        // The six room libraries are new too.
+        // The six room libraries are new too, and the catalog icon the client's code names.
         before
             .Kinds.Where(x => x.Kind != AssetBundleKind.LibraryImage)
             .Sum(x => x.New)
             .Should()
-            .Be(19);
+            .Be(20);
         // And the image library pictures the client always shows.
         before
             .Kinds.Single(x => x.Kind == AssetBundleKind.LibraryImage)
             .Items.Select(x => x.Name)
             .Should()
-            .Contain(ClientLibraryPictures.FIXED);
+            .Contain(FixedInLibrary);
 
         var furniture = before.Kinds[0];
 
@@ -349,7 +356,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
             .Kinds.Where(x => x.Kind != AssetBundleKind.LibraryImage)
             .Sum(x => x.UpToDate)
             .Should()
-            .Be(18);
+            .Be(19);
         after
             .Kinds.SelectMany(x => x.Items)
             .Should()
@@ -510,12 +517,12 @@ public sealed class AssetSyncTests : IAsyncDisposable
         string[] files =
         [
             "bundled/room/HabboRoomContent.nitro",
-            "images/badges/ACH_Test1.gif",
-            "images/badges/ACH_Test2.gif",
-            "images/badges/TEAM.gif",
-            "images/catalog-icons/icon_1.png",
-            "images/catalog-icons/icon_3.png",
-            "images/catalog/catalog_frontpage_headline.gif",
+            "c_images/album1584/ACH_Test1.gif",
+            "c_images/album1584/ACH_Test2.gif",
+            "c_images/album1584/TEAM.gif",
+            "c_images/catalogue/icon_1.png",
+            "c_images/catalogue/icon_3.png",
+            "c_images/catalogue/catalog_frontpage_headline.gif",
             "sounds/sound_machine_sample_0.mp3",
         ];
 
@@ -524,7 +531,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         (
             await File.ReadAllBytesAsync(
-                Path.Combine(_folder.Store.Root, "images/badges/TEAM.gif"),
+                Path.Combine(_folder.Store.Root, "c_images/album1584/TEAM.gif"),
                 Ct
             )
         )
@@ -549,7 +556,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         var again = await RunAsync();
 
         again.Status.Should().Be(AssetJobStatus.Done, again.Error);
-        File.Exists(Path.Combine(_folder.Store.Root, "images/catalog-icons/icon_4.png"))
+        File.Exists(Path.Combine(_folder.Store.Root, "c_images/catalogue/icon_4.png"))
             .Should()
             .BeTrue();
         _habbo.Requests.Should().NotContain($"{IMAGES}/catalogue/icon_1.png");
@@ -1831,7 +1838,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         var job = await WaitAsync();
 
         job.Status.Should().Be(AssetJobStatus.Done, job.Error);
-        File.Exists(Path.Combine(_folder.Store.Root, "images/catalog/spromo_spooky.gif"))
+        File.Exists(Path.Combine(_folder.Store.Root, "c_images/catalogue/spromo_spooky.gif"))
             .Should()
             .BeTrue();
         _habbo.Requests.Should().Equal($"{CATALOGUE}/spromo_spooky.gif");
@@ -1916,6 +1923,15 @@ public sealed class AssetSyncTests : IAsyncDisposable
                     "notification.reward_received",
                     """{"display":"BUBBLE","image":"${image.library.url}/notifications/reward_1.png"}"""
                 ),
+                // A badge's picture, which the badges keep, and a PNG beside them, which the library does.
+                Variable(
+                    "notification.npc.gift.received",
+                    """{"image":"${image.library.url}album1584/X1517.gif"}"""
+                ),
+                Variable(
+                    "notification.content_moderation.message_blocked",
+                    """{"image":"${image.library.url}album1584/NO2.png"}"""
+                ),
                 // One with no picture of its own: the client draws its type's.
                 Variable("notification.cfh.created", """{"display":"BUBBLE"}"""),
                 Variable(
@@ -1992,9 +2008,9 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         string[] shown =
         [
+            "album1584/NO2.png",
+            "album1584/WIRD2.png",
             "album1584/XMAS26.png",
-            "catalogue/bc_top.png",
-            "catalogue/feature_xmas26.png",
             "notifications/cfh_created.png",
             "notifications/reward_1.png",
             "reception/background_left_xmas26.png",
@@ -2012,18 +2028,27 @@ public sealed class AssetSyncTests : IAsyncDisposable
             "xmas2012/snowflake_size_1.png",
         ];
 
-        foreach (var path in shown)
+        // The library's catalogue is the catalog's pictures' folder, whatever names them.
+        string[] catalogue = ["bc_top.png", "feature_xmas26.png"];
+
+        foreach (var path in shown.Concat(catalogue.Select(x => $"catalogue/{x}")))
             _habbo.Serve($"{LIBRARY}/{path}", png);
 
+        _habbo.Serve($"{LIBRARY}/album1584/X1517.gif", "GIF89a"u8.ToArray());
         _habbo.Serve($"{LIBRARY}/web_promo_small/over.png", png);
 
-        var preview = (await _sync.PreviewAsync(relist: true, Ct)).Kinds.Single(x =>
-            x.Kind == AssetBundleKind.LibraryImage
-        );
+        var kinds = (await _sync.PreviewAsync(relist: true, Ct)).Kinds;
+        var preview = kinds.Single(x => x.Kind == AssetBundleKind.LibraryImage);
         var listed = preview.Items.Select(x => x.Name).ToList();
 
+        kinds
+            .Single(x => x.Kind == AssetBundleKind.CatalogImage)
+            .Items.Select(x => x.Name)
+            .Should()
+            .Equal(catalogue);
+
         preview.Truncated.Should().BeFalse();
-        listed.Should().Contain(shown).And.Contain(ClientLibraryPictures.FIXED);
+        listed.Should().Contain(shown).And.Contain(FixedInLibrary);
         listed.Should().OnlyHaveUniqueItems().And.NotContain("web_promo_small/over.png");
         listed.Should().NotContain("notifications/reward_received.png", "its variable names one");
 
@@ -2031,15 +2056,185 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         job.Status.Should().Be(AssetJobStatus.Done, job.Error);
 
-        foreach (var path in shown)
+        foreach (var path in shown.Concat(catalogue.Select(x => $"catalogue/{x}")))
             File.Exists(Path.Combine(_folder.Store.Root, "c_images", path)).Should().BeTrue(path);
 
+        (await RowsAsync())[(AssetBundleKind.Badge, "X1517.gif")].Hash.Should().NotBeNull();
         _habbo.Requests.Should().NotContain($"{LIBRARY}/web_promo_small/over.png");
         _habbo.Requests.Should().Contain($"{LIBRARY}/newroom/model_a.png", "the client draws it");
         (await RowsAsync())[(AssetBundleKind.LibraryImage, "xmas2012/snowflake_size_1.png")]
             .Source.Should()
             .Be(AssetBundleSource.Habbo, "a publish sends it, for the hotel to host");
     }
+
+    [Fact]
+    public async Task A_sync_takes_the_pictures_the_client_names_after_what_the_hotel_has()
+    {
+        const string LIBRARY = "https://images.habbo.com/c_images";
+        const string SHEETS = "https://images.habbo.com/habbicons/abc123";
+        var png = (byte[])[0x89, .. "PNG"u8];
+
+        _habbo.Serve(
+            VARIABLES,
+            "flash.client.url=//images.habbo.com/gordon/flash-assets-PRODUCTION-1/\npet.configuration=dog\nhabbicons.hash=abc123\n"
+        );
+        _db.Insert(
+            new AchievementDefinitionEntity
+            {
+                AchievementId = 1,
+                Revision = 1,
+                DefinitionJson = """{"Category":"explore"}""",
+            }
+        );
+        _db.Insert(new QuestCampaignEntity { Id = 1, Code = "spring" });
+        _db.Insert(
+            new QuestEntity
+            {
+                Id = 1,
+                CampaignEntityId = 1,
+                LocalizationCode = "WAVE",
+                Type = "wave",
+                ImageVersion = "2",
+            }
+        );
+        // One of those the client prompts with in four frames.
+        _db.Insert(
+            new QuestEntity
+            {
+                Id = 2,
+                CampaignEntityId = 1,
+                LocalizationCode = "MOVEITEM",
+                Type = "move",
+            }
+        );
+        _db.Insert(
+            new DailyTaskDefinitionEntity
+            {
+                Id = 1,
+                Code = "chat",
+                QuestType = "chat",
+                ImageVersion = "_v2",
+            }
+        );
+        _db.Insert(
+            new GuildBadgePartEntity
+            {
+                Id = 1,
+                PartType = GuildBadgePartType.Symbol,
+                PartId = 1,
+                FileName = "symbol_wings_part1.gif",
+                MaskFileName = "symbol_wings_part2.gif",
+            }
+        );
+        _db.Insert(
+            new GamedataVariableEntity
+            {
+                Id = 1,
+                Key = "notifications.new_feature.image.x",
+                Value = "\"https://images.habbo.com/c_images/catalogue/icon_34.png\"",
+            }
+        );
+
+        string[] library =
+        [
+            "Badgeparts/badgepart_symbol_wings_part1.png",
+            "Badgeparts/badgepart_symbol_wings_part2.png",
+            "Quests/ach_category_explore.png",
+            "Quests/achicon_explore.png",
+            "Quests/spring.png",
+            "Quests/spring_moveitem_a.png",
+            "Quests/spring_moveitem_d.png",
+            "Quests/spring_wave2.png",
+            "dailytasks/chat_v2.png",
+            "nux/nux_room_10_round.png",
+        ];
+
+        foreach (var path in library)
+            _habbo.Serve($"{LIBRARY}/{path}", png);
+
+        string[] sheets =
+        [
+            "habbicons.json",
+            "habbicons_spritesheet.png",
+            "collection_icons_spritesheet.png",
+        ];
+
+        // Beside Habbo's library and not in it: the hotel keeps them in its own.
+        foreach (var sheet in sheets)
+            _habbo.Serve($"{SHEETS}/{sheet}", png);
+
+        _habbo.Serve($"{LIBRARY}/catalogue/icon_34.png", png);
+
+        var job = await RunAsync();
+
+        job.Status.Should().Be(AssetJobStatus.Done, job.Error);
+
+        var rows = await RowsAsync();
+
+        foreach (var path in library.Concat(sheets.Select(x => $"habbicons/abc123/{x}")))
+        {
+            rows[(AssetBundleKind.LibraryImage, path)].Hash.Should().NotBeNull(path);
+            File.Exists(Path.Combine(_folder.Store.Root, "c_images", path)).Should().BeTrue(path);
+        }
+
+        rows[(AssetBundleKind.CatalogIcon, "icon_34.png")]
+            .Hash.Should()
+            .NotBeNull("a variable names it by its full address at Habbo");
+    }
+
+    [Fact]
+    public async Task A_sync_takes_the_pictures_of_the_wallpapers_floors_and_landscapes_for_sale()
+    {
+        using var catalog = new CatalogFixture();
+
+        catalog.AddDefinition(20, "wallpaper", ProductType.Wall, x =>
+            x.FurniCategory = FurnitureCategory.WallPaper
+        );
+        catalog.AddDefinition(21, "landscape", ProductType.Wall, x =>
+            x.FurniCategory = FurnitureCategory.Landscape
+        );
+
+        foreach (
+            var (id, definition, param) in new[]
+            {
+                (900, 20, "201"),
+                (901, 21, "1.1"),
+                (902, 10, "7"),
+            }
+        )
+            catalog.Db.Insert(
+                new CatalogProductEntity
+                {
+                    Id = id,
+                    CatalogOfferEntityId = CatalogFixture.SOLD,
+                    ProductType = ProductType.Wall,
+                    FurnitureDefinitionEntityId = definition,
+                    ExtraParam = param,
+                    Quantity = 1,
+                    Offer = null!,
+                }
+            );
+
+        await using var dbCtx = await catalog.Db.CreateDbContextAsync(Ct);
+
+        (
+            await ClientGamePictures.ShownAsync(
+                dbCtx,
+                new Dictionary<string, string>(),
+                habbiconsHash: null,
+                Ct
+            )
+        )
+            .Where(x => x.StartsWith("catalogue/", StringComparison.Ordinal))
+            .Should()
+            .BeEquivalentTo("catalogue/th_wall_201.png", "catalogue/th_landscape_1_1_001.png");
+    }
+
+    /// <summary>What the client's code names that the library keeps itself: an icon of its is the catalog's.</summary>
+    private static IEnumerable<string> FixedInLibrary =>
+        ClientLibraryPictures.FIXED.Where(x =>
+            !x.StartsWith("catalogue/", StringComparison.Ordinal)
+        );
 
     private AssetSyncService Sync(AssetBundleConfig config)
     {

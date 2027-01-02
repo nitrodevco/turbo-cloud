@@ -306,6 +306,52 @@ public sealed class MediaLibraryTests : IDisposable
             );
     }
 
+    [Theory]
+    [InlineData("catalogue", "promo.png", "Catalog > Images")]
+    [InlineData("catalogue", "icon_7.png", "Catalog > Images")]
+    [InlineData("album1584", "ADM.gif", "badge")]
+    public async Task Upload_LeavesTheFoldersOfTheCatalogAndTheBadgesToTheirOwnPages(
+        string folder,
+        string file,
+        string why
+    )
+    {
+        byte[] gif = [.. "GIF89a"u8, 1, 0, 1, 0, 0, 0, 0, 0x3B];
+
+        var result = await Library.UploadAsync(
+            [(file, file.EndsWith(".gif", StringComparison.Ordinal) ? gif : Png(1, 1))],
+            folder,
+            PlayerId.Parse(1),
+            Ct
+        );
+
+        result.Items.Should().BeEmpty();
+        result.Refused.Should().ContainSingle().Which.Why.Should().Contain(why);
+        // A PNG beside the badges is a notice's picture, and the library's.
+        (await Library.UploadAsync([("NO2.png", Png(1, 1))], "album1584", PlayerId.Parse(1), Ct))
+            .Items.Should()
+            .ContainSingle();
+    }
+
+    [Fact]
+    public async Task Search_GivesACatalogPicturesPathInTheLibrary_AndItsPageNameOnlyWhenAPageCanShowIt()
+    {
+        Library_("catalogue/header.gif", [.. "GIF89a"u8, 1, 0, 1, 0, 0, 0, 0, 0x3B]);
+        Library_("catalogue/feature.png", Png(1, 1));
+        Library_("habbicons/abc/habbicons.json", "{}"u8.ToArray());
+
+        var found = await Library.SearchAsync(new MediaQuery(), Ct);
+
+        // The client puts .gif after the name a page gives, so a page can show no PNG.
+        found
+            .Items.Select(x => (x.Id, x.Values.Relative, x.Values.CatalogPicture))
+            .Should()
+            .BeEquivalentTo([
+                ("catalog:feature.png", "catalogue/feature.png", null),
+                ("catalog:header.gif", "catalogue/header.gif", "header"),
+            ]);
+    }
+
     [Fact]
     public async Task Delete_IsRefusedWhileAnythingShowsTheImage_WithWhatShowsIt()
     {

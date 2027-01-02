@@ -120,6 +120,8 @@ internal sealed class AssetPublishHotel : IDisposable
                             AssetBundleKind.Figure,
                             AssetBundleKind.Effect,
                             AssetBundleKind.Pet,
+                            AssetBundleKind.CatalogImage,
+                            AssetBundleKind.LibraryImage,
                         }.Select(kind => new AssetSyncKindPreview
                         {
                             Kind = kind,
@@ -219,7 +221,8 @@ internal sealed class AssetPublishHotel : IDisposable
             new PublishedAddresses(
                 Db,
                 Fakes.Create<IGamedataVariableService>(),
-                Fakes.Create<IAssetSyncService>()
+                Fakes.Create<IAssetSyncService>(),
+                config
             ),
             config,
             TimeProvider.System,

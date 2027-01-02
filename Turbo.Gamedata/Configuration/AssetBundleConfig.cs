@@ -46,6 +46,13 @@ public sealed class AssetBundleConfig
     [UrlSetting]
     public string LibraryFileUrl { get; init; } = HabboUrls.LIBRARY_FILE;
 
+    /// <summary>
+    /// Where a file of the Habbicons' sheets is: <c>{domain}</c> and <c>{name}</c>, its path under
+    /// their folder (<c>&lt;release&gt;/habbicons.json</c>), are filled in.
+    /// </summary>
+    [UrlSetting]
+    public string HabbiconFileUrl { get; init; } = HabboUrls.HABBICON_FILE;
+
     /// <summary>Where a trax sample is: <c>{domain}</c> and <c>{name}</c> (<c>sound_machine_sample_&lt;n&gt;.mp3</c>) are filled in.</summary>
     [UrlSetting]
     public string SoundFileUrl { get; init; } = HabboUrls.SOUND_FILE;

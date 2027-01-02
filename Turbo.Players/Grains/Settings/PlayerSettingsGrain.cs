@@ -105,7 +105,7 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
 
     public Task<List<int>> GetOwnedPurchasableChatStyleIdsAsync(CancellationToken ct) =>
         Task.FromResult(
-            _state.OwnedChatStyleIds.Where(ChatStyles.IsPurchasableStyle).Order().ToList()
+            _state.OwnedChatStyleIds.Where(x => !ChatStyles.IsNftStyle(x)).Order().ToList()
         );
 
     public async Task<bool> GrantChatStyleAsync(int clientStyleId, CancellationToken ct)
@@ -175,23 +175,12 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
     }
 
     /// <summary>
-    /// The client keeps the two kinds of owned style apart: a purchasable one is added or taken
-    /// by <c>UserPurchasableChatStyleChanged</c>; the NFT ones have no such message, so their
-    /// whole list is sent again.
+    /// The client keeps the two kinds of owned style apart: the NFT ones have no message for one
+    /// added or taken, so their whole list is sent again; any other, whatever its id, goes by
+    /// <c>UserPurchasableChatStyleChanged</c>.
     /// </summary>
     private Task SendOwnedChatStyleChangeAsync(int clientStyleId, bool added, CancellationToken ct)
     {
-        if (ChatStyles.IsPurchasableStyle(clientStyleId))
-            return _grainFactory.SendComposerToPlayerAsync(
-                _state.PlayerId,
-                new UserPurchasableChatStyleChangedMessageComposer
-                {
-                    Added = added,
-                    ChatStyleId = clientStyleId,
-                },
-                ct
-            );
-
         if (ChatStyles.IsNftStyle(clientStyleId))
             return _grainFactory.SendComposerToPlayerAsync(
                 _state.PlayerId,
@@ -205,7 +194,15 @@ internal sealed class PlayerSettingsGrain : Grain, IPlayerSettingsGrain
                 ct
             );
 
-        return Task.CompletedTask;
+        return _grainFactory.SendComposerToPlayerAsync(
+            _state.PlayerId,
+            new UserPurchasableChatStyleChangedMessageComposer
+            {
+                Added = added,
+                ChatStyleId = clientStyleId,
+            },
+            ct
+        );
     }
 
     public async Task<List<string>> GetCustomFilterWordsAsync(CancellationToken ct) =>

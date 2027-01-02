@@ -24,7 +24,7 @@ public interface IPlayerSettingsGrain : IGrainWithIntegerKey
     /// <summary>The client ids of the NFT chat styles the player owns, lowest first.</summary>
     public Task<List<int>> GetOwnedNftChatStyleIdsAsync(CancellationToken ct);
 
-    /// <summary>The client ids of the purchasable chat styles the player owns, lowest first.</summary>
+    /// <summary>The client ids of the other chat styles the player owns, whatever their range, lowest first.</summary>
     public Task<List<int>> GetOwnedPurchasableChatStyleIdsAsync(CancellationToken ct);
 
     /// <summary>

@@ -325,7 +325,11 @@ internal sealed class ClientReleaseHotel : IDisposable
         var imager = new ClientImager(
             store,
             Config,
-            Options.Create(new WebApiConfig { Url = WEB_HOST }),
+            new ImagerSettings(
+                Db,
+                Options.Create(new GamedataConfig { Enabled = true, PublicUrl = GAMEDATA }),
+                Options.Create(new WebApiConfig { Url = WEB_HOST })
+            ),
             time,
             NullLogger<ClientImager>.Instance
         );

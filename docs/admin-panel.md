@@ -1231,8 +1231,10 @@ from the Builders Club alone leaves them as they are too.
 
 The **Images** tab has two sections, **Pictures** and **Icons**; the **Upload** button in the page's
 header uploads to the one shown. Pictures are the headers and teasers the pages show, as the files
-in `images/catalog` (`docs/asset-bundles.md`), however they got there, each with the pages that
-show it; **Not used** narrows it to those no page shows. Staff with `catalog.manage` upload a GIF or
+in `c_images/catalogue` (`docs/asset-bundles.md`), however they got there, each with the pages that
+show it. The folder is the client's image library's, so the front page's promos and the pictures of
+wallpapers for sale are there too, each with what it is used for; **Not used** narrows it to those
+nothing shows. Staff with `catalog.manage` upload a GIF or
 PNG (at most 4 MB), named as typed or as its file, written into the folder as `<name>.gif`, the file
 the client asks for; replace one; or delete one. An upload is also recorded in `asset_bundles`, so a
 publish sends it, and players see it once the assets are published. In a page's settings each
@@ -1241,7 +1243,7 @@ picture is picked by typing, among the same list, drawn beside their names, or u
 and `GET /api/admin/catalog/images/{name}/file` need `admin.catalog.view`; `POST /api/admin/catalog/images`
 (a form with `file` and `name`) and `DELETE /api/admin/catalog/images/{name}` need `catalog.manage`.
 
-Icons are the pictures beside the pages' names, the files in `images/catalog-icons`, each by the
+Icons are the pictures beside the pages' names, the files `icon_<n>.png` in the same folder, each by the
 number a page stores for it (`icon_<n>.png`) and with the pages that show it; staff with
 `catalog.manage` upload a PNG under a number, replace one, or delete one no page shows.
 `GET /api/admin/catalog/icons?q=&show=all|unused&page=&size=` (the media library's images,
@@ -1857,10 +1859,14 @@ It needs `admin.content.view` to look and `content.manage` to change anything.
 
 Appearance > Chat bubbles (`/appearance/chat-bubbles`). Each chat bubble is a row in `player_chat_styles`: the id the client draws it by, its asset id, who
 may speak with it (club members, owners of a bought or NFT style, ambassadors, staff, or no player
-for a system style; the server checks each line, and says one in a bubble its speaker may not use
-in the normal one), how it behaves (staff may pick it anyway, formatted text, notification), and
-how it is drawn: its reg points (`reg_points`, as `chat-style-definitions.json` has them) and its
+for a system style; **Staff may pick it anyway** lets staff past club and ambassadors, not past
+owners or system), how it behaves (formatted text, notification), and how it is drawn: its reg points (`reg_points`, as `chat-style-definitions.json` has them) and its
 bitmaps (`player_chat_style_bitmaps`, each kept untrimmed: the nine-slice counts from its edges).
+
+The client's style picker and the server go by the same flags (`canUseChatStyle` in nitro-react,
+`ChatStyles.CanSpeakWith` here): the picker offers what its user may speak with, and the server says a
+line in a bubble its speaker may not use in the normal one. The server takes a changed flag at once;
+the picker reads the flags from the chat bundle, so it follows once that is published.
 
 Under the stage the game draws it too: the client's preview host in a frame (`Turbo:Admin:ClientPreviewUrl`,
 its `preview.allowed_origins` naming the panel) is sent the draft on every change - each bitmap as saving

@@ -40,13 +40,29 @@ internal sealed partial class AssetBundleStore(
             AssetBundleKind.Template => "bundled/templates",
             AssetBundleKind.Room => "bundled/room",
             AssetBundleKind.FurniIcon => "images/furni-icons",
-            AssetBundleKind.CatalogIcon => "images/catalog-icons",
-            AssetBundleKind.Badge => "images/badges",
-            AssetBundleKind.CatalogImage => "images/catalog",
+            // The image library's own folders of them, as Habbo has it.
+            AssetBundleKind.Badge => "c_images/album1584",
+            AssetBundleKind.CatalogIcon or AssetBundleKind.CatalogImage => "c_images/catalogue",
             AssetBundleKind.Sound => "sounds",
             AssetBundleKind.LibraryImage => "c_images",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
+
+    /// <summary>
+    /// The folders the kinds now in the image library had before, and where in the library each
+    /// went: a hotel's files are moved there as it starts (<see cref="ImageLibraryMove"/>), and its
+    /// client's addresses name them until it publishes again.
+    /// </summary>
+    internal static readonly IReadOnlyList<(
+        AssetBundleKind Kind,
+        string Folder,
+        string LibraryFolder
+    )> FORMER_FOLDERS =
+    [
+        (AssetBundleKind.CatalogImage, "images/catalog", ImageLibraryPaths.CATALOGUE),
+        (AssetBundleKind.CatalogIcon, "images/catalog-icons", ImageLibraryPaths.CATALOGUE),
+        (AssetBundleKind.Badge, "images/badges", ImageLibraryPaths.BADGES),
+    ];
 
     public string Root { get; } =
         Path.GetFullPath(config.Value.Directory, environment.ContentRootPath);
@@ -68,10 +84,13 @@ internal sealed partial class AssetBundleStore(
         && name is not "." and not "..";
 
     public bool IsValidName(AssetBundleKind kind, string name) =>
-        kind == AssetBundleKind.LibraryImage
-            ? name.Length <= Database.Entities.Assets.AssetBundleEntity.NAME_MAX_LENGTH
-                && name.Split('/').All(IsValidName)
-            : IsValidName(name);
+        IsOwnedBy(kind, name)
+        && (
+            IsNested(kind)
+                ? name.Length <= Database.Entities.Assets.AssetBundleEntity.NAME_MAX_LENGTH
+                    && name.Split('/').All(IsValidName)
+                : IsValidName(name)
+        );
 
     public async Task<string> WriteAsync(
         AssetBundleKind kind,
@@ -136,7 +155,10 @@ internal sealed partial class AssetBundleStore(
                 : Path.GetFileName(path);
 
             if (extension.Length == 0)
-                names.Add(file);
+            {
+                if (IsOwnedBy(kind, file))
+                    names.Add(file);
+            }
             else if (file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
                 names.Add(file[..^extension.Length]);
         }
@@ -169,6 +191,20 @@ internal sealed partial class AssetBundleStore(
             )
         );
     }
+
+    /// <summary>
+    /// Whether a file of the kind's folder is the kind's: the catalog's icons and pictures share
+    /// one, and it and the badges' are in the image library's (<see cref="ImageLibraryPaths.OwnerOf"/>).
+    /// </summary>
+    private static bool IsOwnedBy(AssetBundleKind kind, string file) =>
+        kind switch
+        {
+            AssetBundleKind.CatalogIcon => ImageLibraryPaths.IsCatalogIcon(file),
+            AssetBundleKind.CatalogImage => !ImageLibraryPaths.IsCatalogIcon(file),
+            AssetBundleKind.Badge => ImageLibraryPaths.IsBadge(file),
+            AssetBundleKind.LibraryImage => ImageLibraryPaths.OwnerOf(file).Kind == kind,
+            _ => true,
+        };
 
     // The image library's pictures are in folders of their own under it, named with them.
     private static bool IsNested(AssetBundleKind kind) => kind == AssetBundleKind.LibraryImage;

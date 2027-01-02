@@ -25,4 +25,28 @@ public static class ClientImageVariables
     /// the reception's, room models', notifications' and many more.
     /// </summary>
     public const string IMAGE_LIBRARY = "image.library.url";
+
+    /// <summary>
+    /// The library's <c>catalogue/</c>. This and the library's other folders' variables hold a full
+    /// address: the client fills in one <c>${...}</c> and not one in what that was.
+    /// </summary>
+    public const string CATALOGUE = "image.library.catalogue.url";
+
+    /// <summary>The library's <c>Quests/</c>: the quests', their campaigns' and the achievement categories'.</summary>
+    public const string QUESTS = "image.library.questing.url";
+
+    /// <summary>The library's <c>dailytasks/</c>.</summary>
+    public const string DAILY_TASKS = "image.library.dailytasks.url";
+
+    /// <summary>The library's <c>Badgeparts/</c>, which the group badge editor draws from.</summary>
+    public const string BADGE_PARTS = "image.library.badgepart.url";
+
+    /// <summary>
+    /// The folder of the pictures of wallpapers, floors and landscapes for sale
+    /// (<see cref="Catalog.WallProductPictures"/>), without the <c>/</c> the client puts after it.
+    /// </summary>
+    public const string CATALOG_PRODUCT = "catalog.asset.url";
+
+    /// <summary>The Habbicons' folder, which the client puts their release after.</summary>
+    public const string HABBICONS = "habbicons.url";
 }

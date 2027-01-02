@@ -3,6 +3,7 @@ using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -40,6 +41,13 @@ public sealed class PublishedAddressesTests : IDisposable
     [InlineData("https://images.habbo.com.br/c_images/", null, null, null)]
     [InlineData("https://own.example/library", null, null, "https://own.example/library/")]
     // The library's variable still names Habbo's, but the hotel's other pictures are on its host.
+    [InlineData(
+        HABBO_LIBRARY,
+        "https://pictures.example/c_images/catalogue/icon_%name%.png",
+        null,
+        "https://pictures.example/c_images/"
+    )]
+    // As it was laid out before, which the address says until the hotel publishes again.
     [InlineData(
         HABBO_LIBRARY,
         "https://pictures.example/images/catalog-icons/icon_%name%.png",
@@ -139,7 +147,7 @@ public sealed class PublishedAddressesTests : IDisposable
                 {
                     [ClientImageVariables.IMAGE_LIBRARY] = $"{PUBLIC_URL}/c_images/",
                     [ClientImageVariables.CATALOG_IMAGE] =
-                        $"{PUBLIC_URL}/images/catalog/%name%.gif",
+                        $"{PUBLIC_URL}/c_images/catalogue/%name%.gif",
                     [ClientImageVariables.BADGE] = OWN_BADGES,
                 }
             );
@@ -147,7 +155,7 @@ public sealed class PublishedAddressesTests : IDisposable
         File.Exists(Path.Combine(_hotel.TargetFolder, "c_images", "reception", "hill.png"))
             .Should()
             .BeTrue();
-        File.Exists(Path.Combine(_hotel.TargetFolder, "images", "catalog", "xmas_header.gif"))
+        File.Exists(Path.Combine(_hotel.TargetFolder, "c_images", "catalogue", "xmas_header.gif"))
             .Should()
             .BeTrue();
     }
@@ -253,6 +261,157 @@ public sealed class PublishedAddressesTests : IDisposable
         (await AddressesAsync()).Keys.Should().Equal(ClientImageVariables.CATALOG_IMAGE);
     }
 
+    [Fact]
+    public async Task The_librarys_folders_move_once_the_hotel_has_every_picture_Habbo_has_there()
+    {
+        const string HABBO_QUESTS = HABBO_LIBRARY + "Quests/";
+
+        await KeepAsync(ClientImageVariables.QUESTS, HABBO_QUESTS);
+        await _hotel.PutBundleAsync(
+            "Quests/ach_category_identity.png",
+            [1],
+            Ct,
+            kind: AssetBundleKind.LibraryImage
+        );
+        await _hotel.PutBundleAsync("th_wall_201.png", [2], Ct, kind: AssetBundleKind.CatalogImage);
+        _hotel.Whole.Add(AssetBundleKind.CatalogImage);
+
+        var target = await AddTargetAsync(PUBLIC_URL);
+        var job = await _hotel.PublishAsync(target.Id, Ct);
+        var addresses = await AddressesAsync();
+
+        // The client has no other host to fall back on, so a folder that lacks some waits.
+        addresses[ClientImageVariables.QUESTS].Should().Be(HABBO_QUESTS);
+        addresses.Should().NotContainKey(ClientImageVariables.DAILY_TASKS);
+        job.Log.Should()
+            .Contain(x =>
+                x.Contains("Sync from Habbo, then publish again")
+                && x.Contains(ClientImageVariables.QUESTS)
+                && x.Contains(ClientImageVariables.DAILY_TASKS)
+            );
+        // Full addresses: the client fills in one ${...}, and not one in what that was.
+        addresses[ClientImageVariables.CATALOGUE].Should().Be($"{PUBLIC_URL}/c_images/catalogue/");
+        addresses[ClientImageVariables.CATALOG_PRODUCT]
+            .Should()
+            .Be($"{PUBLIC_URL}/c_images/catalogue", "the client puts the / after it");
+
+        _hotel.Whole.Add(AssetBundleKind.LibraryImage);
+        await _hotel.PublishAsync(target.Id, Ct);
+        addresses = await AddressesAsync();
+
+        addresses[ClientImageVariables.QUESTS].Should().Be($"{PUBLIC_URL}/c_images/Quests/");
+        addresses[ClientImageVariables.DAILY_TASKS]
+            .Should()
+            .Be($"{PUBLIC_URL}/c_images/dailytasks/");
+        addresses[ClientImageVariables.BADGE_PARTS]
+            .Should()
+            .Be($"{PUBLIC_URL}/c_images/Badgeparts/");
+        addresses.Should().NotContainKey(ClientImageVariables.HABBICONS, "it has no sheets");
+        File.Exists(
+                Path.Combine(_hotel.TargetFolder, "c_images", "Quests", "ach_category_identity.png")
+            )
+            .Should()
+            .BeTrue();
+    }
+
+    [Fact]
+    public async Task The_Habbicons_are_the_hotels_once_it_has_the_sheets_its_client_loads()
+    {
+        string[] sheets =
+        [
+            "habbicons.json",
+            "habbicons_spritesheet.png",
+            "collection_icons_spritesheet.png",
+        ];
+
+        await KeepAsync(ClientGamePictures.HABBICONS_HASH, "new");
+        _hotel.Whole.Add(AssetBundleKind.LibraryImage);
+
+        foreach (var sheet in sheets)
+            await _hotel.PutBundleAsync(
+                $"habbicons/old/{sheet}",
+                [1],
+                Ct,
+                kind: AssetBundleKind.LibraryImage
+            );
+
+        var target = await AddTargetAsync(PUBLIC_URL);
+        await _hotel.PublishAsync(target.Id, Ct);
+
+        (await AddressesAsync()).Should().NotContainKey(ClientImageVariables.HABBICONS);
+
+        foreach (var sheet in sheets)
+            await _hotel.PutBundleAsync(
+                $"habbicons/new/{sheet}",
+                [1],
+                Ct,
+                kind: AssetBundleKind.LibraryImage
+            );
+
+        await _hotel.PublishAsync(target.Id, Ct);
+
+        (await AddressesAsync())[ClientImageVariables.HABBICONS]
+            .Should()
+            .Be($"{PUBLIC_URL}/c_images/habbicons");
+    }
+
+    [Fact]
+    public async Task Pictures_other_variables_name_at_Habbo_become_the_hotels_own_copies()
+    {
+        const string LIBRARY = "https://images.habbo.com/c_images/";
+
+        await KeepAsync("landing.view.background_left.uri", $"{LIBRARY}reception/left.png");
+        await KeepAsync("landing.view.bonus.rare.image.uri", $"{HABBO_LIBRARY}promo/rare.png");
+        await KeepAsync("notifications.new_feature.image.x", $"{LIBRARY}catalogue/icon_34.png");
+        await KeepAsync("new.user.flow.room.image.url", $"{LIBRARY}nux/nux_room_%type%_round.png");
+        await KeepAsync("link.format.bots.help", "https://help.habbo.com/hc/bots");
+
+        foreach (
+            var (kind, name) in new[]
+            {
+                (AssetBundleKind.LibraryImage, "reception/left.png"),
+                (AssetBundleKind.LibraryImage, "nux/nux_room_10_round.png"),
+                (AssetBundleKind.CatalogIcon, "icon_34.png"),
+            }
+        )
+            await _hotel.PutBundleAsync(name, [1], Ct, kind: kind);
+
+        var target = await AddTargetAsync(PUBLIC_URL);
+        var job = await _hotel.PublishAsync(target.Id, Ct);
+
+        (await ValueOfAsync("landing.view.background_left.uri"))
+            .Should()
+            .Be("${image.library.url}reception/left.png");
+        (await ValueOfAsync("notifications.new_feature.image.x"))
+            .Should()
+            .Be("${image.library.url}catalogue/icon_34.png");
+        (await ValueOfAsync("new.user.flow.room.image.url"))
+            .Should()
+            .Be("${image.library.url}nux/nux_room_%type%_round.png");
+        // One it has no copy of is left where players can load it, and staff are told.
+        (await ValueOfAsync("landing.view.bonus.rare.image.uri"))
+            .Should()
+            .Be($"{HABBO_LIBRARY}promo/rare.png");
+        (await ValueOfAsync("link.format.bots.help"))
+            .Should()
+            .Be("https://help.habbo.com/hc/bots", "it is a page, not a picture");
+        job.Log.Should()
+            .Contain(x =>
+                x.Contains("still show pictures from Habbo")
+                && x.Contains("landing.view.bonus.rare.image.uri")
+                && !x.Contains("link.format.bots.help")
+            );
+    }
+
+    private async Task<string> ValueOfAsync(string key)
+    {
+        await using var dbCtx = await _hotel.Db.CreateDbContextAsync(Ct);
+
+        return JsonSerializer.Deserialize<string>(
+            (await dbCtx.GamedataVariables.SingleAsync(x => x.Key == key, Ct)).Value
+        )!;
+    }
+
     private Task<AssetPublishTargetSnapshot> AddTargetAsync(string publicUrl) =>
         _hotel.Publishing.CreateTargetAsync(
             new PublishTargetEdit
@@ -296,6 +455,12 @@ public sealed class PublishedAddressesTests : IDisposable
             ClientImageVariables.CATALOG_ICON,
             ClientImageVariables.FURNI_ICON,
             ClientImageVariables.BADGE,
+            ClientImageVariables.CATALOGUE,
+            ClientImageVariables.CATALOG_PRODUCT,
+            ClientImageVariables.QUESTS,
+            ClientImageVariables.DAILY_TASKS,
+            ClientImageVariables.BADGE_PARTS,
+            ClientImageVariables.HABBICONS,
             ClientBundleVariables.AVATAR,
             ClientBundleVariables.EFFECTS,
             ClientBundleVariables.FURNITURE,

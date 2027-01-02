@@ -70,9 +70,22 @@ themes, and AI continuations.
   path of its own code goes into its `FIXED`, and one named by a new table or variable into
   `Shown`. A publish points `image.library.url` at the hotel's own copy and the client has no
   fallback, so a picture left out of both is broken for players, not loaded from Habbo. The pull
-  also writes Habbo's full addresses of its library as `${image.library.url}...` (`OntoLibrary`):
+  also writes Habbo's full addresses of its library as `${image.library.url}...`
+  (`HabboLibraryAddresses`):
   a hotel could not host a picture whose variable named Habbo's host, and before, the pull copied
   nothing at all while `image.library.url` was Habbo's.
+- Every path under `c_images/` belongs to one kind, which `ImageLibraryPaths.OwnerOf` says: the
+  catalog's pictures and icons (`catalogue/`) and the badges (`album1584/*.gif`) are kinds of their
+  own in the library's folders. Code that starts from a library path asks it before it looks a file or
+  a record up; taking `LibraryImage` for granted gave one file two records, and a delete of one took
+  the other's picture.
+- A library picture the client names after a row (a quest, a daily task, a badge part, a wallpaper for
+  sale) goes into `ClientGamePictures`. A library folder with a variable of its own goes into
+  `PublishedAddresses.FOLDERS`, with a full address: the client fills in one `${...}` and not one in
+  what that was. It moves only once the hotel has every picture of it.
+- No picture address of ours names Habbo's host, in code, settings or the client's config: the sync
+  copies the picture and the address is the library's. `HabboUrls`, where a sync copies from, is the
+  one place that names it.
 - A name is checked as its kind's (`IAssetBundleStore.IsValidName(kind, name)`): an image library
   picture's has folders in it, which the check for a name alone refuses, and a sync then skips it.
 - A picture another host has is taken into the image library through `IImageLibraryCopies`, and the
@@ -171,6 +184,11 @@ one of these uses it, and does not copy a neighbour.
   own file whole (beside it, then moved): what is wanted with a request id, and what became of it with the
   time. A name changed on one side is changed on the other, and in both tests
   (`scripts/tests/test_imager_service.py`, `ImagerServiceStub`).
+- **The hotel works out what another process needs of it and hands over the values**, as `ImagerSettings` does in
+  `wanted.json`. The service read them from the served external variables over a copy of the client's own
+  configuration, so it knew neither which address is a folder on this server (each bundle went out through
+  the web server and back) nor when one moved. What is handed over goes stale, so its owner looks whether it
+  changed (`ClientImagerWatcher`).
 - **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
   `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
   the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back

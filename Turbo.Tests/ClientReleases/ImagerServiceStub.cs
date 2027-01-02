@@ -34,7 +34,10 @@ internal sealed class ImagerServiceStub(string releases) : IAsyncDisposable
             ? JsonDocument.Parse(File.ReadAllText(file)).RootElement
             : null;
 
-    /// <summary>Runs from here on, and does at once what it is asked.</summary>
+    /// <summary>
+    /// Runs from here on, and does at once what it is asked. Not on Windows, where a file can't be
+    /// replaced while the other side reads it: the timer throws, and never ends its disposal.
+    /// </summary>
     public void Start()
     {
         Directory.CreateDirectory(Folder);

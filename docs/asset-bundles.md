@@ -64,14 +64,24 @@ serves it, so it can itself be served, or published as it is:
 | Template | `bundled/templates/<library>.nitro` | the client library (`habbo-free-flow-chat-com`) | `asset.bundles.templates` |
 | Room | `bundled/room/<Name>.nitro` | the room's own library (`HabboRoomContent`, `TileCursor`, `SelectionArrow`, `PlaceHolderFurniture`, `PlaceHolderWallItem`, `PlaceHolderPet`) | `asset.bundles.room` |
 | Furniture icon | `images/furni-icons/<asset>_icon.png`, `<asset>_<N>_icon.png` | the furniture's bundle, and its colour `*N` | `asset.urls.icons.furni` (`%libname%%param%_icon.png`) |
-| Catalog icon | `images/catalog-icons/icon_<n>.png` | the icon's number | `catalog.icons.url` |
-| Badge | `images/badges/<code>.gif` | the badge code | `badge.asset.url` |
-| Catalog picture | `images/catalog/<name>.gif` | a page's `image_data` name | `asset.urls.catalog` |
+| Catalog icon | `c_images/catalogue/icon_<n>.png` | the icon's number | `catalog.icons.url` |
+| Badge | `c_images/album1584/<code>.gif` | the badge code | `badge.asset.url` |
+| Catalog picture | `c_images/catalogue/<name>.gif` (`.png`) | a page's `image_data` name, or what else of that folder the client shows: a featured item's, a wallpaper's for sale | `asset.urls.catalog` |
 | Image library picture | `c_images/<folder>/<name>.png` (`.gif`, `.jpg`, `.webp`) | its path under the library, folders kept (`web_promo/summer.png`); uploaded on the [media library](media-library.md), copied from an imported room's background and billboards (`ads_bg/`, [Importing and exporting rooms](admin-panel.md#importing-and-exporting-rooms)), taken by a sync while the client shows it (the [hotel view](gamedata.md#hotel-view)'s among them), or copied with a pull of Habbo's | `image.library.url` |
 | Trax sample | `sounds/sound_machine_sample_<n>.mp3` | the sample's number | `flash.dynamic.download.url` (the folder's root) and `flash.dynamic.download.samples.template` (`sounds/sound_machine_sample_%typeid%.mp3`) |
 
-This is the layout nitro-studio publishes a hotel's assets in, so a folder published from either is the
-same: each client variable above is the target's public address with the path after it. A publish
+The catalog's pictures and icons and the badges are in the client's image library, as Habbo has them,
+and are kinds of their own. Each path under `c_images/` belongs to one kind
+(`ImageLibraryPaths.OwnerOf`), so a file has one record: `catalogue/icon_80.png` is the catalog icon and
+`album1584/ADM.gif` the badge, whatever names them, and `album1584/NO2.png`, a notice's, is the
+library's. Before, they were in `images/catalog`, `images/catalog-icons` and `images/badges`, as
+nitro-studio lays them out. A server that starts with files there moves them (`ImageLibraryMove`), once,
+and logs how many; of two different pictures of one name an upload is kept, and with two uploads the
+second stays where it was, named in the log. The next publish sends them to their new places and points
+the client there. The old copies stay on the target until staff tick them for removal, so clients with
+the old addresses keep their pictures until they reload.
+
+Each client variable above is the target's public address with the path after it. A publish
 points the picture addresses there itself ([Where players load them from](#where-players-load-them-from)). The two
 old wall items the client loads under another item's name (`RoomContentLoader`: `post.it` as
 `post_it`, `post.it.vd` as `post_it_vd`) draw from that item's bundle, which is taken at the highest
@@ -140,7 +150,7 @@ A sync (`Turbo.Gamedata/Assets`):
      on the first), and stops where Habbo stops answering, going on from there next time. The preview
      asks for none and lists what the last sync found.
    - **Catalog pictures** (`CatalogFileUrl`): each name the hotel's catalog pages give in their
-     `image_data`, as `<name>.gif`.
+     `image_data`, as `<name>.gif`, and each of the library's `catalogue/` that anything below names.
    - **Image library pictures** (`LibraryFileUrl`), as the catalog's: each picture the client is
      shown from Habbo's image library, by its path under it, so a hotel that hosts its library
      ([Where players load them from](#where-players-load-them-from)) has every one; the client has
@@ -161,6 +171,16 @@ A sync (`Turbo.Gamedata/Assets`):
        layouts, `${image.library.url}catalogue/bc_top.png`); and each featured catalog item's and
        calendar gift's picture. A targeted offer's or a new player's gift's picture named in the
        server's settings is not listed.
+     - **those named after what the hotel has** (`ClientGamePictures.ShownAsync`): its achievements'
+       categories, quests and quest campaigns (`Quests/`), its daily tasks (`dailytasks/`), the group
+       badge parts and their masks its `guild_badge_parts` rows name (`Badgeparts/badgepart_<file>.png`),
+       the wallpapers, floors and landscapes its catalog sells (`catalogue/th_wall_<pattern>.png`), the
+       built-in starter rooms (`nux/`), and the sheets of the Habbicons, which Habbo keeps beside its
+       library (`HabbiconFileUrl`) and the hotel in it (`habbicons/<hash>/`): of the release its own
+       `habbicons.hash` names and of the one Habbo's does now.
+
+     A variable that names a picture by its full address at Habbo counts as one that names it under
+     `${image.library.url}`.
 
    Pictures and sounds are kept as Habbo serves them, and have no revision: once had, one is not
    taken again.
@@ -373,10 +393,10 @@ client's placeholders after it, as nitro-studio's `buildConfigUrls` writes them:
 | Variable | Pointed at |
 | --- | --- |
 | `image.library.url` | `<public URL>/c_images/` |
-| `asset.urls.catalog` | `<public URL>/images/catalog/%name%.gif` |
-| `catalog.icons.url` | `<public URL>/images/catalog-icons/icon_%name%.png` |
+| `asset.urls.catalog` | `<public URL>/c_images/catalogue/%name%.gif` |
+| `catalog.icons.url` | `<public URL>/c_images/catalogue/icon_%name%.png` |
 | `asset.urls.icons.furni` | `<public URL>/images/furni-icons/%libname%%param%_icon.png` |
-| `badge.asset.url` | `<public URL>/images/badges/%badgename%.gif` |
+| `badge.asset.url` | `<public URL>/c_images/album1584/%badgename%.gif` |
 
 The client has no other host to fall back on, so an address moves only to a target that holds that
 kind of picture:
@@ -392,6 +412,28 @@ The addresses change as one change set by the staff member who published, in the
 and only when one differs. A hotel that publishes to two targets has its clients pointed at the one it
 published to last, so give the public URL only to the target players load from. A client config
 imported afterwards may point them elsewhere again until the next publish.
+
+The library's folders with a variable of their own are pointed by the same publish, in a change set of
+their own:
+
+| Variable | Points at |
+| --- | --- |
+| `image.library.catalogue.url` | `<public URL>/c_images/catalogue/` |
+| `catalog.asset.url` (wallpapers, floors and landscapes for sale) | `<public URL>/c_images/catalogue` |
+| `image.library.questing.url` | `<public URL>/c_images/Quests/` |
+| `image.library.dailytasks.url` | `<public URL>/c_images/dailytasks/` |
+| `image.library.badgepart.url` (the group badge editor) | `<public URL>/c_images/Badgeparts/` |
+| `habbicons.url` | `<public URL>/c_images/habbicons` |
+
+They hold full addresses, never `${image.library.url}Quests/`: the client fills in one `${...}` and not
+one in what that was. Each waits until the hotel has every picture Habbo lists of its kind, and
+`habbicons.url` until it has the sheets of its `habbicons.hash`; the job's log names those that wait, and
+a sync then another publish moves them.
+
+Any other variable that names a picture by its full address at Habbo
+(`https://images.habbo.com/c_images/...`) is written as `${image.library.url}...` once the hotel has the
+picture. The log names the variables that still show one from Habbo. Links to Habbo's pages (its help
+center, its shop) are no pictures and are left alone.
 
 A publish never moves the bundles' own addresses. When the target itself gets another public URL on a hotel's own
 server, [`sudo turbo urls`](linux-server.md#other-addresses) moves all of these along. A hotel that has none of one is given the target's by the same
@@ -514,6 +556,7 @@ change, or a file is put in, renamed or taken out of a bundle folder, by hand to
 | `BadgeFileUrl` | `https://images.habbo.{domain}/c_images/album1584/{name}` | Where Habbo's badges are; `{name}` is `<code>.gif`. |
 | `CatalogFileUrl` | `https://images.habbo.{domain}/c_images/catalogue/{name}` | Where Habbo's catalog icons and pictures are. |
 | `LibraryFileUrl` | `https://images.habbo.{domain}/c_images/{name}` | Where Habbo's image library pictures are; `{name}` is the path under it (`web_promo_small/summer.png`). A hotel view pulled from Habbo writes its full addresses on this host under `${image.library.url}` instead. |
+| `HabbiconFileUrl` | `https://images.habbo.{domain}/habbicons/{name}` | Where the Habbicons' sheets are; `{name}` is the release and the file (`<hash>/habbicons.json`). |
 | `SoundFileUrl` | `https://images.habbo.{domain}/dcr/hof_furni/mp3/{name}` | Where Habbo's trax samples are. |
 | `FurnitureIconUrl` | `https://images.habbo.{domain}/dcr/hof_furni/{revision}/{name}_icon.png` | Habbo's icon of a furniture, for a bundle with none to draw (`{name}` is the classname, `*` as `_`). |
 | `SecretKey` | empty | The key passwords are sealed with (secret). |
@@ -559,7 +602,7 @@ runs at a time; starting another while one runs is 409.
 | `GET /assets/broken` | `{ sources: [ { id, title, read, note, count } ], items: [ { source, key, title, kind, name, detail, count, actions: ("habbo"\|"upload"\|"publish")[], link, ignored: { note, playerId, playerName, ignoredAt } \| null } ] }`. A source's `count` leaves out the ignored. |
 | `POST /assets/broken/ignore` | Body `{ source, key, note }`; 204. |
 | `POST /assets/broken/unignore` | Body `{ source, key }`; 204, 404 when it was not ignored. |
-| `POST /assets/broken/badge-picture` | Multipart `code` and `file` (a GIF or a PNG): kept as `images/badges/<code>.gif`, recorded so a publish sends it; 204, 400 with why. |
+| `POST /assets/broken/badge-picture` | Multipart `code` and `file` (a GIF or a PNG): kept as `c_images/album1584/<code>.gif`, recorded so a publish sends it; 204, 400 with why. |
 
 `AssetBundle`: `{ kind, name, revision, source: "habbo"|"upload"|"built", hash, size, ids: number[], error,
 updatedAt, used }`. `used` is whether the hotel names it: a furniture definition for furniture, a

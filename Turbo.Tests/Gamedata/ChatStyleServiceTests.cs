@@ -202,6 +202,10 @@ public sealed class ChatStyleServiceTests : IDisposable
             Ct
         );
 
+        var bats = (await _styles.ListAsync(Ct)).Styles.Single(x => x.ClientStyleId == 24);
+
+        await _styles.SaveAsync(bats.Id, new ChatStyleEdit { StaffOnly = true }, STAFF, Ct);
+
         var built = BuiltBundle();
         var entry = JsonNode.Parse(built.Files[ChatStyleLibrary.DEFINITIONS_FILE])!["styles"]!
             .AsArray()
@@ -209,6 +213,14 @@ public sealed class ChatStyleServiceTests : IDisposable
 
         entry["regPoints"]!["fontSize"]!.GetValue<int>().Should().Be(10);
         entry["flags"]!["staffOverrideable"]!.GetValue<bool>().Should().BeTrue();
+
+        // The client's picker is told of a staff only bubble too, and so is a hotel that takes the bundle.
+        JsonNode.Parse(built.Files[ChatStyleLibrary.DEFINITIONS_FILE])!["styles"]!
+            .AsArray()
+            .Single(x => x!["id"]!.GetValue<int>() == 24)!["flags"]!["staffOnly"]!
+            .GetValue<bool>()
+            .Should()
+            .BeTrue();
         built
             .Files[$"{ChatStyleLibrary.LIBRARY}.png"]
             .Should()

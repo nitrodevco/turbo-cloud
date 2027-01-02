@@ -41,13 +41,13 @@ public enum AssetBundleKind
     /// </summary>
     FurniIcon = 6,
 
-    /// <summary>An icon of the catalog's tree (<c>images/catalog-icons</c>): <c>icon_&lt;n&gt;.png</c>.</summary>
+    /// <summary>An icon of the catalog's tree (<c>c_images/catalogue</c>): <c>icon_&lt;n&gt;.png</c>.</summary>
     CatalogIcon = 7,
 
-    /// <summary>A badge's picture (<c>images/badges</c>): <c>&lt;code&gt;.gif</c>.</summary>
+    /// <summary>A badge's picture (<c>c_images/album1584</c>, the image library's own folder of them): <c>&lt;code&gt;.gif</c>.</summary>
     Badge = 8,
 
-    /// <summary>A catalog page's header or teaser (<c>images/catalog</c>): <c>&lt;name&gt;.gif</c>.</summary>
+    /// <summary>A catalog page's header or teaser, and the image library's other catalog pictures (<c>c_images/catalogue</c>): <c>&lt;name&gt;.gif</c>.</summary>
     CatalogImage = 9,
 
     /// <summary>A trax machine sample (<c>sounds</c>): <c>sound_machine_sample_&lt;n&gt;.mp3</c>.</summary>
@@ -55,8 +55,10 @@ public enum AssetBundleKind
 
     /// <summary>
     /// A picture of the client's image library (<c>c_images</c>, what <c>image.library.url</c>
-    /// names): the hotel view's, the notices' and the catalog front page's promo pictures, named
-    /// with their folders under it (<c>web_promo/summer.png</c>), as Habbo serves them.
+    /// names): the hotel view's, the notices', the quests' and more, named with their folders
+    /// under it (<c>web_promo/summer.png</c>), as Habbo serves them. Its <c>catalogue/</c> is
+    /// <see cref="CatalogIcon"/>'s and <see cref="CatalogImage"/>'s
+    /// (<see cref="ImageLibraryPaths.OwnerOf"/>).
     /// </summary>
     LibraryImage = 11,
 }

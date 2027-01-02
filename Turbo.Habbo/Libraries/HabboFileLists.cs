@@ -98,8 +98,8 @@ public static partial class HabboFileLists
 
     /// <summary>The headers and teasers the catalog's pages name (<c>image_data</c>), as <c>&lt;name&gt;.gif</c>.</summary>
     public static List<HabboLibrary> CatalogImages(IEnumerable<IEnumerable<string>?> pageImages) =>
-        [
-            .. pageImages
+        LibraryImages(
+            pageImages
                 .SelectMany(x => x ?? [])
                 .Select(x => x.Trim())
                 .Where(x => x.Length > 0 && !x.Contains('/') && !x.Contains('\\'))
@@ -109,12 +109,14 @@ public static partial class HabboFileLists
                         ? x
                         : $"{x}.gif"
                 )
-                .Distinct(StringComparer.Ordinal)
-                .Order(StringComparer.Ordinal)
-                .Select(x => new HabboLibrary(AssetBundleKind.CatalogImage, x, STABLE, null)),
-        ];
+                .Select(x => ImageLibraryPaths.CATALOGUE + x)
+        );
 
-    /// <summary>Pictures of the client's image library, by their paths under it.</summary>
+    /// <summary>
+    /// Pictures of the client's image library, by their paths under it, each as the kind that
+    /// keeps it (<see cref="ImageLibraryPaths.OwnerOf"/>): those of its <c>catalogue/</c> are the
+    /// catalog's icons and pictures.
+    /// </summary>
     public static List<HabboLibrary> LibraryImages(IEnumerable<string> paths) =>
         [
             .. paths
@@ -122,7 +124,8 @@ public static partial class HabboFileLists
                 .Where(x => x.Length > 0)
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal)
-                .Select(x => new HabboLibrary(AssetBundleKind.LibraryImage, x, STABLE, null)),
+                .Select(ImageLibraryPaths.OwnerOf)
+                .Select(x => new HabboLibrary(x.Kind, x.Name, STABLE, null)),
         ];
 
     /// <summary>A numbered set: its kind, its file name with <c>{0}</c> for the number, and the first number.</summary>

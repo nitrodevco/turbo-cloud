@@ -137,17 +137,17 @@ public sealed class AssetBundleServiceTests : IDisposable
         var downloaded = new DateTime(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc);
 
         // An upload and a failed library are newer, but neither was downloaded from Habbo.
-        Bundle(AssetBundleKind.Badge, "ACH_1", updatedAt: downloaded);
-        Bundle(AssetBundleKind.Badge, "ACH_2", updatedAt: downloaded.AddDays(-3));
+        Bundle(AssetBundleKind.Badge, "ACH_1.gif", updatedAt: downloaded);
+        Bundle(AssetBundleKind.Badge, "ACH_2.gif", updatedAt: downloaded.AddDays(-3));
         Bundle(
             AssetBundleKind.Badge,
-            "OWN",
+            "OWN.gif",
             source: AssetBundleSource.Upload,
             updatedAt: downloaded.AddDays(2)
         );
         Bundle(
             AssetBundleKind.Badge,
-            "ACH_3",
+            "ACH_3.gif",
             hash: false,
             error: "Habbo has no file at its address.",
             updatedAt: downloaded.AddDays(1)

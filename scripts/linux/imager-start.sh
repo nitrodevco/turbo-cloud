@@ -15,10 +15,9 @@ export HOME PATH="$HOME/.node/bin:/usr/bin:/bin"
 # was set for it goes along.
 if [ -f "$before/dist/main.js" ] && [ ! -f "$folder/wanted.json" ]; then
   mkdir -p "$folder"
-  cp "$root/imager/packages/nitro-react/public/config/nitro-config.json" "$before/"
   [ ! -f "$root/imager/.env" ] || cp "$root/imager/.env" "$folder/.env"
-  web="$(jq -r '.Turbo.WebApi.Url // empty' "$root/server/appsettings.Production.json")"
-  jq --null-input --arg request before --arg build "$before" --arg hotel "${web:-http://127.0.0.1:8090}" \
+  # The hotel adds what it draws from (ClientImager.RefreshAsync), and the service runs it from then on.
+  jq --null-input --arg request before --arg build "$before" \
     --arg commit "$(git -C "$root/imager" rev-parse --short=12 HEAD)" '$ARGS.named' >"$folder/wanted.json.new"
   mv -f "$folder/wanted.json.new" "$folder/wanted.json"
 fi

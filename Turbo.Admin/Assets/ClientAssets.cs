@@ -30,8 +30,6 @@ public sealed class ClientAssets(
     ILogger<ClientAssets> logger
 )
 {
-    public const string TEMPLATES = "asset.bundles.templates";
-
     /// <summary>The placeholder of a furniture's furnidata revision in <see cref="ClientImageVariables.FURNI_ICON"/>.</summary>
     public const string REVISION = "%revision%";
 
@@ -191,7 +189,7 @@ public sealed class ClientAssets(
             Value(ClientImageVariables.FURNI_ICON),
             Value(ClientImageVariables.BADGE),
             Value(ClientImageVariables.IMAGE_LIBRARY),
-            Value(TEMPLATES),
+            Value(ClientBundleVariables.TEMPLATES),
             options.ImagerUrl.TrimEnd('/'),
             PreviewUrl(options)
         );
