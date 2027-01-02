@@ -40,6 +40,12 @@ finishing a change, check it against this list; each line is a mistake that was 
     A callback typed `Func<Task>` whose callers cannot await it is an `Action`: extra data, wired
     data and wired storage each discarded the task of a change callback every implementation
     finished at once, and the stuff data's callback was never set by anyone.
+  - Work that takes itself off a list as it ends is listed before it starts.
+    `running.GetOrAdd(key, k => Task.Run(...))` starts it first: one that ended before it was listed
+    stayed listed, so a client release could not be forgotten or asked for again until a restart.
+    It failed a test now and then on Linux's few cores, and never on Windows. Make the task
+    unstarted, list it, then start the one that was listed
+    (`HabboClientService.StartDownloadAsync`).
   - Do not use an exception as a lookup (`First` inside `try`, an index inside `try`): use
     `TryGetValue`, a bounds check or `GetIntParamOrDefault`. The only commented swallows left are
     in runtime primitives that have no logger and run during unload (`ReloadableExport`,
