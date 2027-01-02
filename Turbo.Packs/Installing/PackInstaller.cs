@@ -592,6 +592,10 @@ internal sealed class PackInstaller(
                 ? given
                 : byKey.GetValueOrDefault(key);
 
+        // A row as the item it is compared with sees it: without what it leaves to another section.
+        ContentRow? For(ContentItem item, ContentRow? row) =>
+            row is null ? null : row with { Value = section.ValueFor(row, item) };
+
         PackDecision Decide(ContentItem item, bool missing)
         {
             var entry = known.GetValueOrDefault(item.Key);
@@ -599,8 +603,8 @@ internal sealed class PackInstaller(
             return PackRules.Decide(
                 item,
                 entry,
-                GivenRowOf(entry) is { } id ? byTarget.GetValueOrDefault(id) : null,
-                byKey.GetValueOrDefault(item.Key),
+                GivenRowOf(entry) is { } id ? For(item, byTarget.GetValueOrDefault(id)) : null,
+                For(item, byKey.GetValueOrDefault(item.Key)),
                 missing,
                 only is null ? options.ChoiceOf(section.Name, item.Key) : false,
                 section
@@ -695,14 +699,14 @@ internal sealed class PackInstaller(
                 decision,
                 missing,
                 answer,
-                answer?.TargetId is { } id ? stored.GetValueOrDefault(id) : null,
+                answer?.TargetId is { } id ? For(item, stored.GetValueOrDefault(id))?.Value : null,
                 section
             );
 
             // The two values are for staff to compare: a row they deleted leaves nothing to.
             items.Add(
                 decision.Conflict is not { } conflict ? report
-                : RowOf(item.Key)?.Value is { } value
+                : For(item, RowOf(item.Key))?.Value is { } value
                     ? report with
                     {
                         Conflict = conflict,
@@ -857,7 +861,7 @@ internal sealed class PackInstaller(
     /// <summary>
     /// The rows <paramref name="written"/> became, as the hotel has them now, by their id.
     /// </summary>
-    private static async Task<Dictionary<string, string>> StoredAsync(
+    private static async Task<Dictionary<string, ContentRow>> StoredAsync(
         IContentSection section,
         IEnumerable<ContentWritten> written,
         CancellationToken ct
@@ -867,7 +871,7 @@ internal sealed class PackInstaller(
         [
             .. written.Select(x => x.TargetId).OfType<string>().Distinct(StringComparer.Ordinal),
         ];
-        var stored = new Dictionary<string, string>(StringComparer.Ordinal);
+        var stored = new Dictionary<string, ContentRow>(StringComparer.Ordinal);
 
         if (ids.IsEmpty)
             return stored;
@@ -875,7 +879,7 @@ internal sealed class PackInstaller(
         foreach (
             var row in await section.ReadAsync(new ContentLookup([], ids), ct).ConfigureAwait(false)
         )
-            stored.TryAdd(row.TargetId, row.Value);
+            stored.TryAdd(row.TargetId, row);
 
         return stored;
     }

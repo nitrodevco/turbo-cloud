@@ -311,6 +311,169 @@ public sealed class FurnitureContentTests
         fridge.ExtraData.Should().Be("""{"vending":{"handItems":[3,5]}}""");
     }
 
+    /// <summary>
+    /// What a furni does is its behaviour's to say: a pack whose furni leaves the logic out, or says
+    /// it without the rest, is installed again and brought up to date with the behaviour on, and
+    /// nothing of it is taken for a change staff made.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        """{ "crackable": { "target": 5, "rewards": [{ "credits": 5 }] }, "states": 3 }""",
+        ""
+    )]
+    [InlineData(
+        """{ "crackable": { "target": 5, "rewards": [{ "credits": 5 }] }, "states": 3 }""",
+        """, "logic": "crackable" """
+    )]
+    [InlineData("""{ "vending": { "handItems": [3, 5] } }""", "")]
+    [InlineData(
+        """{ "crafting": { "recipes": [{ "code": "a", "product": "throne", "ingredients": [{ "furni": "chair", "amount": 1 }] }] } }""",
+        ""
+    )]
+    public async Task A_furni_that_leaves_its_logic_to_its_behaviour_keeps_it_on_every_install(
+        string behaviour,
+        string said
+    )
+    {
+        using var hotel = new Hotel();
+
+        var does = Behaviour("pack_box", behaviour);
+        var plain = Furniture($$"""[{ "classname": "pack_box", "name": "Box"{{said}} }]""");
+
+        await hotel.InstallAsync("1.0.0", plain, does);
+
+        var made = (await hotel.DefinitionsAsync())["pack_box"];
+
+        made.Logic.Should().NotBe("default_floor");
+        made.ExtraData.Should().NotBeNull();
+
+        var newer = await hotel.InstallAsync(
+            "1.1.0",
+            Furniture($$"""[{ "classname": "pack_box", "name": "Big box"{{said}} }]"""),
+            does
+        );
+
+        Changes(newer, FurnitureContentSection.NAME)
+            .Should()
+            .Equal(("floor:pack_box", Updated, null));
+        Changes(newer, FurnitureBehaviourContentSection.NAME)
+            .Should()
+            .Equal(("pack_box", Unchanged, null));
+
+        var now = (await hotel.DefinitionsAsync())["pack_box"];
+
+        now.PublicName.Should().Be("Big box");
+        (now.Logic, now.UsagePolicy, now.TotalStates, now.ExtraData)
+            .Should()
+            .Be((made.Logic, made.UsagePolicy, made.TotalStates, made.ExtraData));
+
+        var again = await hotel.RetryAsync(new PackInstallOptions(STAFF));
+
+        Changes(again, FurnitureContentSection.NAME)
+            .Should()
+            .Equal(("floor:pack_box", Unchanged, null));
+        Changes(again, FurnitureBehaviourContentSection.NAME)
+            .Should()
+            .Equal(("pack_box", Unchanged, null));
+    }
+
+    [Fact]
+    public async Task A_furni_keeps_the_behaviour_another_pack_gave_it()
+    {
+        using var hotel = new Hotel();
+
+        await hotel.InstallAsync("1.0.0", Furniture("""[{ "classname": "pack_box" }]"""));
+        await hotel.InstallAsync(
+            "1.0.0",
+            [Behaviour("pack_box", """{ "vending": { "handItems": [3, 5] } }""")],
+            "drinks"
+        );
+
+        Changes(
+                await hotel.InstallAsync("1.0.1", Furniture("""[{ "classname": "pack_box" }]""")),
+                FurnitureContentSection.NAME
+            )
+            .Should()
+            .Equal(("floor:pack_box", Unchanged, null));
+        Changes(
+                await hotel.InstallAsync(
+                    "1.1.0",
+                    Furniture("""[{ "classname": "pack_box", "name": "Box" }]""")
+                ),
+                FurnitureContentSection.NAME
+            )
+            .Should()
+            .Equal(("floor:pack_box", Updated, null));
+
+        var box = (await hotel.DefinitionsAsync())["pack_box"];
+
+        (box.PublicName, box.Logic, box.ExtraData)
+            .Should()
+            .Be(("Box", "vending_machine", """{"vending":{"handItems":[3,5]}}"""));
+    }
+
+    /// <summary>
+    /// Only what a pack's behaviour gave is left to it: the pack wins over what staff changed of its
+    /// furni as ever, a logic they chose included, and a behaviour they removed stays removed.
+    /// </summary>
+    [Fact]
+    public async Task Staffs_own_changes_to_a_furni_with_a_behaviour_are_still_seen()
+    {
+        using var hotel = new Hotel();
+
+        var pack = new[]
+        {
+            Furniture(
+                """[{ "classname": "pack_box", "name": "Box" }, { "classname": "pack_lamp", "name": "Lamp" }]"""
+            ),
+            Behaviour("pack_box", """{ "vending": { "handItems": [3, 5] } }"""),
+        };
+
+        await hotel.InstallAsync("1.0.0", pack);
+        await hotel.ChangeAsync("pack_box", x => x.PublicName = "Staff's box");
+        // No pack says what the lamp does: that it hands out drinks is staff's.
+        await hotel.ChangeAsync("pack_lamp", x =>
+        {
+            x.Logic = "vending_machine";
+            x.ExtraData = """{"vending":{"handItems":[1]}}""";
+        });
+
+        Changes(await hotel.InstallAsync("1.0.1", pack), FurnitureContentSection.NAME)
+            .Should()
+            .Equal(
+                ("floor:pack_box", Updated, PackConflict.StaffChanged),
+                ("floor:pack_lamp", Updated, PackConflict.StaffChanged)
+            );
+
+        var definitions = await hotel.DefinitionsAsync();
+
+        (definitions["pack_box"].PublicName, definitions["pack_box"].Logic)
+            .Should()
+            .Be(("Box", "vending_machine"));
+        definitions["pack_lamp"].Logic.Should().Be("default_floor");
+
+        await hotel.ChangeAsync("pack_box", x =>
+        {
+            x.Logic = "default_floor";
+            x.UsagePolicy = definitions["pack_lamp"].UsagePolicy;
+            x.ExtraData = null;
+        });
+
+        foreach (var version in new[] { "1.0.2", "1.0.3" })
+        {
+            var report = await hotel.InstallAsync(version, pack);
+
+            Outcomes(report, FurnitureContentSection.NAME)
+                .Should()
+                .Equal(("floor:pack_box", Unchanged), ("floor:pack_lamp", Unchanged));
+            Outcomes(report, FurnitureBehaviourContentSection.NAME)
+                .Should()
+                .Equal(("pack_box", Removed));
+        }
+
+        (await hotel.DefinitionsAsync())["pack_box"].Logic.Should().Be("default_floor");
+    }
+
     [Fact]
     public async Task A_pack_of_a_furni_its_bundle_and_the_page_that_sells_it_installs_in_one_go()
     {
@@ -664,6 +827,25 @@ public sealed class FurnitureContentTests
         string section
     ) => [.. SectionOf(result, section).Items.Select(x => (x.Key, x.Outcome))];
 
+    /// <summary>What became of each item, and how the hotel had been changed where it had.</summary>
+    private static (string Key, PackOutcome Outcome, PackConflict? Conflict)[] Changes(
+        PackResult result,
+        string section
+    ) => [.. SectionOf(result, section).Items.Select(x => (x.Key, x.Outcome, x.Conflict))];
+
+    /// <summary>A pack's file with one behaviour, <paramref name="says"/> beside the furni it is of.</summary>
+    private static (string Name, byte[] Data) Behaviour(string furni, string says)
+    {
+        var item = JsonNode.Parse(says)!.AsObject();
+
+        item["furni"] = furni;
+
+        return (
+            $"content/{FurnitureBehaviourContentSection.NAME}.json",
+            Encoding.UTF8.GetBytes(new JsonArray(item).ToJsonString())
+        );
+    }
+
     /// <summary>Why each item the section refused was.</summary>
     private static string[] Reasons(PackResult result, string section) =>
         [
@@ -701,6 +883,7 @@ public sealed class FurnitureContentTests
                     "vending_machine",
                     "gate",
                     "crackable",
+                    "crafting",
                     "effect_box",
                     "pet_saddle",
                     "purchasable_clothing",

@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Enums;
@@ -254,7 +255,8 @@ internal sealed partial class GamedataFurnitureService
     /// <summary>
     /// Gives <paramref name="definition"/> every field of <paramref name="wanted"/> that
     /// differs, and the extra data <paramref name="extraData"/> says beside its behaviour's
-    /// section; a logic it comes to run brings what a pack or the server says that furni does. Its
+    /// section; a logic it comes to run brings what a pack or the server says that furni does. What
+    /// a pack's behaviour gave it stays, unless the item names another logic. Its
     /// sprite id stays: the hotel gave it, and no item says one.
     /// The change for the history, of the fields that differed; null when none did.
     /// </summary>
@@ -270,10 +272,16 @@ internal sealed partial class GamedataFurnitureService
         var label = definition.Name;
         var logic = definition.Logic;
         var before = FurnitureRecords.Fields(definition, keys);
+        var behaviours =
+            behaviourSet.IsOn(definition)
+            && FurnitureBehaviours.MayTake(wanted.Logic, definition.Logic)
+                ? FurnitureBehaviour.FieldsOf(definition.Logic)
+                : [];
 
         foreach (
             var key in keys.Where(key =>
                 key is not (FurnitureContentItems.EXTRA_DATA_KEY or FurnitureRecords.SPRITE_ID_KEY)
+                && !behaviours.Contains(key)
             )
         )
             FurnitureFields.ByKey[key].Write(definition, FurnitureFields.ByKey[key].Read(wanted));

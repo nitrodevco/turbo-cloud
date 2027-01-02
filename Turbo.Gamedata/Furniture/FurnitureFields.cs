@@ -79,7 +79,7 @@ internal static class FurnitureFields
         FurnitureField.Bool("recyclable", e => e.CanRecycle, (e, v) => e.CanRecycle = v),
         // Not furnidata's: read from the furniture's asset file (HabboFurnitureFiles).
         FurnitureField.Int(
-            "states",
+            FurnitureRecords.STATES_KEY,
             e => e.TotalStates,
             (e, v) => e.TotalStates = v,
             fromFile: true
@@ -116,7 +116,7 @@ internal static class FurnitureFields
             check: v => Required(v, "logic")
         ),
         FurnitureField.Int(
-            "usagepolicy",
+            FurnitureRecords.USAGE_POLICY_KEY,
             e => (int)e.UsagePolicy,
             (e, v) => e.UsagePolicy = (FurnitureUsageType)v,
             serverOnly: true,

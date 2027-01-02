@@ -122,6 +122,9 @@ public abstract class JsonContentSection<TItem> : IContentSection
     /// <summary>The whole value: a section whose rows staff may move or place overrides it.</summary>
     public virtual string Compared(string value) => value;
 
+    /// <summary>The row's own: a section whose rows another gives part of overrides it.</summary>
+    public virtual string ValueFor(ContentRow row, ContentItem item) => row.Value;
+
     /// <summary>Never, unless the server gives rows of the section by itself.</summary>
     public virtual bool IsBuiltIn(ContentRow row) => false;
 

@@ -73,8 +73,8 @@ internal sealed partial class GamedataFurnitureService(
     private static readonly string[] LOGIC_CHANGE_KEYS =
     [
         FurnitureRecords.LOGIC_KEY,
-        "states",
-        "usagepolicy",
+        FurnitureRecords.STATES_KEY,
+        FurnitureRecords.USAGE_POLICY_KEY,
         "canstandon",
         "extradata",
     ];
