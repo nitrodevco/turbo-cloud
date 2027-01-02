@@ -202,7 +202,7 @@ an achievement's ID is the hotel's own (`docs/achievements.md`). Habbo's are in
    for `achievement sync` becomes a pack as in step 1; to keep a copy of the catalog, make a pack
    of it (`docs/packs.md`, *Making a pack from a hotel*). `retire`, `unretire`, `disable`,
    `enable`, `offseason` and `reload` stay.
-7. A currency an achievement pays in can't be deleted or given another kind on the Content page.
+7. A currency an achievement pays in can't be deleted or given another kind under Catalog > Currencies.
    Turn it off, or publish the achievement without that reward first.
 
 ## Effects and pet types are rows (2027-01-01)

@@ -1129,7 +1129,13 @@ public sealed class MediaLibrary(
         )
             Use(
                 KeysOf(calendar.Image),
-                new("campaign", calendar.Id.ToString(), calendar.Name, "image", "/campaigns")
+                new(
+                    "campaign",
+                    calendar.Id.ToString(),
+                    calendar.Name,
+                    "image",
+                    "/rewards/calendars"
+                )
             );
 
         foreach (
@@ -1151,7 +1157,7 @@ public sealed class MediaLibrary(
                     reward.CampaignCalendarEntityId.ToString(),
                     $"Day {reward.DayIndex + 1}",
                     "gift image",
-                    "/campaigns"
+                    "/rewards/calendars"
                 )
             );
 

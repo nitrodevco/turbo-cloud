@@ -280,7 +280,7 @@ public sealed class AdminCatalogImport(
     }
 
     /// <summary>
-    /// Adds the currencies as staff do on the Content page, each in use by the server at once;
+    /// Adds the currencies as staff do on the Currencies page, each in use by the server at once;
     /// why one could not be, when its name or number was taken since it was planned.
     /// </summary>
     private async Task<string?> AddCurrenciesAsync(
@@ -964,7 +964,7 @@ public sealed class AdminCatalogImport(
         foreach (var (type, count) in unpriced)
             work.Warnings.Add(
                 turnedOff.Contains(type)
-                    ? $"{count} offers are priced in activity points of type {type}, a currency that is turned off here: they cost their credits only. Turn it on under Content > Currencies to charge it."
+                    ? $"{count} offers are priced in activity points of type {type}, a currency that is turned off here: they cost their credits only. Turn it on under Catalog > Currencies to charge it."
                 : CanAdd(type)
                     ? $"{count} offers are priced in activity points of type {type}, which this hotel has no currency for: they cost their credits only, unless the import adds missing currencies."
                 : $"{count} offers are priced in activity points of type {type}, which this hotel can have no currency for: they cost their credits only."

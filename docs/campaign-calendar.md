@@ -53,7 +53,7 @@ never pays twice; a gift that cannot be given leaves the door closed. Movements 
 no product (or furni) for the client to show, names a furni or currency the hotel lacks, or pays a
 negative amount. A refusal answers `400` with `message`, the `field` it is about (`name`, `image`,
 `days`, or a gift's `dayIndex`, `productCode`, `furnitureClassName`, `credits`, `currencyAmount`,
-`currencyTypeId`) and the gift's `dayIndex`, so the admin panel's **Campaigns** page shows it on that
+`currencyTypeId`) and the gift's `dayIndex`, so the admin panel's **Gift calendars** (under Rewards) shows it on that
 field. `GET /api/admin/me` says `canManageCampaigns` for the node.
 
 An example (nothing is seeded):

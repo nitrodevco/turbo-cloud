@@ -112,20 +112,30 @@ and show as tabs along its header:
 
 | Section | Place | Its tabs |
 | --- | --- | --- |
-|  | **Overview** | the dashboard, Performance, Client health, Usage |
-|  | **Import** | none: any file for the hotel, or a whole pack ([Import](#import)) |
-| Community | **Players**, **Moderation**, **Rooms**, **Groups** | Moderation: Reports, Word filter; Rooms: Rooms, Room models, Room polls; Groups: Groups, Badge parts |
-| Shop | **Catalog** | Editor, Images, Audit (furni not sold, furni sold twice), Backups, Vouchers, Songs, Recycler, Discounts |
-| World | **Hotel view**, **Notices**, **Reward tracks**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Online rewards**, **Content**, **Packs** | their own |
-| Appearance | **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
-| Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md) |
+|  | **Overview** | Overview, Performance, Client health, Usage |
+| Community | **Players** | |
+| Community | **Moderation** | Reports, Word filter |
+| Community | **Logs** | Chat log, Messages, Room visits, Currency, Sanctions, Command log, Permission log |
+| Community | **Rooms** | Rooms, Navigator, Public rooms, Room models, Room polls |
+| Community | **Groups** | Groups, Badge parts |
+| Economy | **Catalog** | Editor, Images, Audit (furni not sold, furni sold twice), Backups, Discounts, Vouchers, Currencies, Recycler, Songs |
+| Economy | **Rewards** | Achievements, Badges, Quests, Daily tasks, Reward tracks, Gift calendars ([campaign-calendar.md](campaign-calendar.md)), Online rewards |
+| Appearance | **Hotel view**, **Notices**, **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Hotel view: [its own](#hotel-view); Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
+| Gamedata | **Import & packs** | Import (any file for the hotel, or a whole pack: [Import](#import)), Packs ([Packs](#packs)) |
+| Gamedata | **Sync & publish**, **Library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md); Library: Furniture, Clothing, Effects, Pets, Hand items, Badges, Media |
 | Staff | **Access** | Groups, Players, Who has a node, Nodes, Staff passkeys |
 | Staff | **Approvals** | |
-| Staff | **Logs** | Command log, Chat log, Messages, Currency, Room visits, Sanctions, Permission log |
-| Server | **Settings**, **Client**, **Database**, **Plugins**, **Console** | Plugins: Plugins, Schedule, AI |
+| Server | **Settings**, **Client**, **Updates**, **Database**, **Plugins**, **Console** | Plugins: Plugins, Schedule, AI |
 
 You only see the places and tabs you may open. The hotel's state (open, maintenance, shutting
 down) and who is online sit at the top of the sidebar; click it for the hotel controls.
+
+The sidebar, the tabs, the search and the shortcuts all come from one list,
+`turbo-admin/src/layout/nav.tsx`. A new page is added to it, in exactly one place, and its header
+takes the place's name and tabs from `usePlace()`, which leaves out the tabs the viewer may not
+open (`tests/nav.test.mjs` checks the list). A page whose parts all need the same permission may
+keep tabs of its own (Library, Sync & publish). The address a place's tabs share (`/rewards`,
+`/logs`) opens the first of them you may open.
 
 When a place or a tab of the panel moves or is removed, its old address gets no redirect: the
 route is simply taken out of the panel (`src/App.tsx`), and the sidebar and the command palette
@@ -1118,7 +1128,7 @@ publish.
 that row's activity-point type. A new hotel starts with `credits`, `duckets` (activity point type 0)
 and `diamonds` (type 5), the three the client always draws in the purse (from
 `scripts/sql/fresh-start/currencies.sql`); staff rename, disable or add others
-on the Content page. Duckets are row 4 but type 0: a row's number is not its type. The editor
+on the Currencies tab. Duckets are row 4 but type 0: a row's number is not its type. The editor
 only offers activity-point currencies that are enabled.
 
 Page icons and images, furniture icons, badges and promo images load from the addresses in the
@@ -1215,9 +1225,9 @@ the plan warns of it, unless **Add missing currencies** is on (`addMissingCurren
   `seasonalcurrency.*` variables in first (**Gamedata > Texts & variables**).
 - With no such text the name is the seasonal id, and with neither `points_<type>`. A name that is
   taken gets its type after it (`snowflakes_103`).
-- It needs `admin.content.view` and `content.manage` too, as adding one on the Content page does.
+- It needs `admin.content.view` and `content.manage` too, as adding one on the Currencies tab does.
 - A currency is not part of the catalog: it is in use at once, published or not, and stays when the
-  import is undone or refused. Rename or delete it on the Content page.
+  import is undone or refused. Rename or delete it on the Currencies tab.
 - One that is there but turned off is not missing. It stays off, and the plan says so.
 
 An import that deletes anything first takes a backup, *Before importing a catalogue capture*, listed
@@ -1694,13 +1704,13 @@ passkey; they add more while signed in instead.
 | `admin.permissions.view` | The Permissions page under Access: seeing groups, any player's permissions and who has a node; and the Permission log under Logs. |
 | `permissions.manage` | Changing permissions on that page, within the rule in [Permission editor](#permission-editor). The in-game `:group` command needs it too, and follows the same rule. |
 | `permissions.superuser` | With `permissions.manage`: lifts the weight and held-node limits of the permission editor (see [Permission editor](#permission-editor)). No wildcard grants it. |
-| `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Client page, and the Bundle discounts and Online rewards pages, which edit settings. |
+| `admin.settings.view` | The Settings page: every server setting, where its value comes from and what waits on a restart. Secrets are never shown. Also the Client page, and Catalog > Discounts and Rewards > Online rewards, which edit settings. |
 | `admin.database.backup` | The Database page: building a backup of the tables chosen, downloading it as SQL and deleting it from the server; and freeing up the space of tables. A backup holds everything in its tables, so no wildcard grants it. |
 | `admin.server.update` | The Updates page: what is live and what is new, starting an update, choosing whether the hotel updates by itself, and the updates' logs. An update puts new code on the server, so no wildcard grants it. |
 | `settings.manage` | Changing settings on that page: overriding appsettings.json, replacing a secret, putting a setting back (see `docs/settings.md`). Also building and deploying the client with its imager, and where it goes (`docs/client-releases.md`). |
-| `admin.content.view` | The Content page: achievements, badges, the navigator's categories, currencies, daily tasks and quests; the Groups page; the Rooms page's Room models and Room polls tabs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
-| `content.manage` | Changing the content on that page: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest of its tabs. |
-| `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) on the Content page. |
+| `admin.content.view` | The game's [content](#content): the Achievements, Badges, Quests and Daily tasks tabs of Rewards; the Navigator, Public rooms, Room models and Room polls tabs of Rooms; the Catalog's Currencies tab; Groups; Packs; Appearance > Chat bubbles; and a pet type's palettes and lines in the Library's Pets tab. |
+| `content.manage` | Changing that content: publishing achievements, pinning badges' rarity, giving or taking them (with `command.givebadge` or `command.takebadge` as well, as `:givebadge` and `:takebadge` need, each in the command log), and the rest. |
+| `navigator.public.manage` | With `content.manage`: changing the navigator's Public tab (its categories and the rooms in them) under Rooms > Public rooms. |
 | `admin.plugins.view` | The Plugins page: each plugin's manifest, whether it loaded and why not, and the capabilities, packet headers and migrations it added. |
 | `admin.plugins.manage` | Reloading a plugin, scanning the plugin folders again, and turning a plugin off or on on that page. |
 | `admin.plugins.install` | With `admin.plugins.manage`: installing a plugin package on that page, when `Turbo:Plugin:UploadEnabled` is on. No wildcard grants it. |
@@ -1755,7 +1765,9 @@ can't run them.
 
 ## Content
 
-The **Content** page is the game's content, each change made at once and on record:
+The game's content is changed in the place each part belongs to: **Rewards** has the achievements,
+badges, quests and daily tasks, **Rooms** the navigator, public rooms, room models and room polls,
+and **Catalog** the currencies. Each change is made at once and on record:
 
 - **Achievements**, from the achievement catalog, by category. An edit (a level's requirement,
   badge, score or reward, the state, the dates, or the whole definition as JSON) is **checked** as
@@ -1790,7 +1802,7 @@ The **Content** page is the game's content, each change made at once and on reco
   answers it now (each block's rooms with their users now, a plugin's room order applied). Changing
   needs `navigator.public.manage` as well as `content.manage` (`GET` says `canManage`); every
   change, refused ones too, is in the command log as `navigator public ...`. Players see it with
-  their next search (Habbo pushes none). The panel's page (Content > Navigator, Public rooms):
+  their next search (Habbo pushes none). The panel's page (Rooms > Public rooms):
   categories down the left, dragged into order, each shown or hidden, opened closed, as a list or
   thumbnails, renamed, added or removed; the picked category's rooms on the right, dragged into
   order or onto another category to move them, removed, and added by searching a room by name,
@@ -1799,8 +1811,7 @@ The **Content** page is the game's content, each change made at once and on reco
   (`hotel.Navigator.Public`, `docs/hotel-api.md`) shows "from plugin X" and stays editable; its
   changes are in the command log with source `plugin`. A plugin may order a category's rooms its
   own way with an `IPublicRoomOrder` policy (`docs/plugin-policies.md`).
-- **Room models** (`/api/admin/content/room-models`; in the panel a tab of the Rooms page, not of
-  Content): the floor plans rooms are built on, the `room_models` table. The list shows the hotel's models (the ones players pick from when they
+- **Room models** (`/api/admin/content/room-models`): the floor plans rooms are built on, the `room_models` table. The list shows the hotel's models (the ones players pick from when they
   create a room), each with its size, its door, how many rooms are built on it and, for one the
   hotel leaves out because it does not read, why; **Rooms' own** lists the floor plans rooms drew
   themselves (`room_<room id>`). A model is its name, its heightmap (one row a line: `x` for no
@@ -1817,8 +1828,7 @@ The **Content** page is the game's content, each change made at once and on reco
   `room model add|save|delete <id> <name>`. Models move between hotels as a pack's `room-models`
   section (`docs/packs.md`): the Packs page's **Make a pack** writes the ones chosen, and
   installing it adds the names a hotel lacks; **Packs** on this tab leads there.
-- **Groups** (`/api/admin/content/groups`; in the panel a place of its own under Community, not a
-  tab of Content): found by name, owner, group or room id. Staff rename a group (as typed, not
+- **Groups** (`/api/admin/content/groups`; a place of its own, under Community): found by name, owner, group or room id. Staff rename a group (as typed, not
   word-filtered), put its badge back to the default, take any member, admin, request or block out,
   or delete it, whatever its size or `Turbo:Guilds:DeletionEnabled`. Each goes through the group's
   grain (`StaffRenameAsync`, ...) as the owner's own change would, the staff member named in the
@@ -1835,7 +1845,7 @@ The **Content** page is the game's content, each change made at once and on reco
   has the badge parts and colours group badges are built from: added under the next id of
   their kind (ids are written into badge codes, so they are never reused), their files or hex
   changed, and read again by the group directory at once.
-- **Pets** are not a tab here: they are edited in **Gamedata > Library > Pets**, where a pet type
+- **Pets** are edited in **Gamedata > Library > Pets**, where a pet type
   opens from the list of pet bundles as a furniture does. Its popup has the type's palettes (the
   body the info stand names, the rarity breeding weighs, whether the catalogue sells it), the
   lines it says (and the ones every type without lines of its own says), and its bundle. A type
@@ -1843,13 +1853,13 @@ The **Content** page is the game's content, each change made at once and on reco
   `/api/admin/content/pets`, so seeing them takes `admin.content.view` and changing them
   `content.manage`; staff with the library alone see the bundle only. A change reloads the pet
   providers, so pets in rooms use it at once.
-- **Bots** are not a tab here: a room's page has **Bots** and **Pets** tabs for those standing in
+- **Bots** have no page of their own: a room's page has **Bots** and **Pets** tabs for those standing in
   it (`/api/admin/rooms/<id>/bots`, `/pets`), which need what the room's settings need. A bot is
   set as its owner's skills could (name, motto, look, lines, roaming, dance; held to `Turbo:Bots`'
   lengths, not word-filtered) through its room grain (`StaffUpdateBotAsync`), so the room sees it,
   or taken back to its owner's inventory; a pet's name, level, energy, nutrition and riding and
   breeding permissions the same way.
-- **Chat styles** are not a tab here: the chat bubbles are edited in **Appearance > Chat bubbles**
+- **Chat styles**, the chat bubbles, are edited in **Appearance > Chat bubbles**
   (see [Chat styles](#chat-styles)).
 - **Daily tasks**: the tasks a player is given a few of each day at random (`Turbo:DailyTasks`),
   and the bonus ones once those are done. Each is an explore task (rooms other players own, each
@@ -1863,7 +1873,7 @@ The **Content** page is the game's content, each change made at once and on reco
   of any other type is marked, as players can take it but it never moves. Quests are read on
   every use, so a change reaches players at once. Deleting a quest or a campaign takes the
   players' progress on it.
-- **Room polls** (in the panel a tab of the Rooms page, not of Content): a poll is a room's, offered to everyone who enters it until they finish it or
+- **Room polls**: a poll is a room's, offered to everyone who enters it until they finish it or
   say no (no is final). Its questions are answered with one choice, several, a line or a text; a
   score poll's choice decides which follow-up comes next (a follow-up names its question, and asks
   after a choice whose category matches). Beside each question is what players answered: each
@@ -1934,7 +1944,7 @@ for other previews to draw with too.
 
 ## Media library
 
-Gamedata > Media library finds the images the hotel can show (the image library, the client's own
+Gamedata > Library > Media finds the images the hotel can show (the image library, the client's own
 images, plugins' images), and shows what a field stores for it and where it is shown. New ones are
 brought in on the [Import](#import) page. See [media-library.md](media-library.md). Badges'
 pictures are the Library's **Badges** tab instead: a page of them at a time, found by code, each
@@ -1963,7 +1973,7 @@ Habbo's removes those too: promos that are over, and any staff made themselves.
 
 ## Import
 
-The **Import** page takes any file for the hotel, or several at once, dropped anywhere on it: a content pack, a
+The **Import** page (Gamedata > Import & packs) takes any file for the hotel, or several at once, dropped anywhere on it: a content pack, a
 furni, clothing, effect or pet bundle, the chat bubbles, a picture or a sound, a room, a capture of Habbo's
 catalogue, a capture of its reward tracks. Each is read for what is in it, never for a kind chosen for it, and
 nothing is kept until **Install** is pressed. Anyone who may see the gamedata, the catalog or the packs, import
@@ -2038,7 +2048,7 @@ The other kinds go through routes of their own, which check what each needs: a b
 
 ## Packs
 
-The **Packs** page (World) lists the hotel's [content packs](packs.md) and makes new ones: a zip of data for the hotel's own
+The **Packs** page (Gamedata > Import & packs) lists the hotel's [content packs](packs.md) and makes new ones: a zip of data for the hotel's own
 tables, such as furni, catalog pages, rooms, chat bubbles, achievements and the texts that name them. What a pack
 brings is the hotel's from then on, so a pack is not turned off, rolled back or uninstalled. A zip that is a
 plugin is refused as a pack, and a pack is refused on the Plugins page, each with the page it belongs on.

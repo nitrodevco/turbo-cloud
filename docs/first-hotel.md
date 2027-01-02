@@ -179,7 +179,7 @@ text of their `global_category` (`navigator.flatcategory.global.GAMES`, "Habbo G
 ones are no longer offered but still name the rooms filed under them. An event category's title goes by
 its id (`navigator.searchcode.title.eventcategory__2`), so keep the ids.
 
-Change, hide or add to them in the panel, under **Content > Navigator** ([Content](admin-panel.md#content)),
+Change, hide or add to them in the panel, under **Rooms > Navigator** ([Content](admin-panel.md#content)),
 or from the API:
 
 ```bash
@@ -217,7 +217,7 @@ page sells afterwards is under **Audit > Not sold**, to be put on pages by hand.
 
 Every wallet credit, every catalog price and `:give` name a row of `currency_types`.
 `scripts/sql/fresh-start/currencies.sql` gives a hotel with none the three the client draws in the purse: `credits`
-(type Credits), `duckets` (activity points, type 0) and `diamonds` (activity points, type 5). Under **Content > Currencies** staff rename, disable or add others;
+(type Credits), `duckets` (activity points, type 0) and `diamonds` (activity points, type 5). Under **Catalog > Currencies** staff rename, disable or add others;
 the change reaches the wallets at once. Then give yourself something to spend, in the hotel:
 
 ```

@@ -176,7 +176,7 @@ internal sealed class CatalogEndpoints(
             .RequirePermission(PermissionNodes.Catalog.MANAGE, NO_MANAGE)
             .RequirePermission(PermissionNodes.Admin.CATALOG_IMPORT, NO_IMPORT)
             .ChecksInHandler(
-                "An import asked to add the currencies it lacks needs what adding one on the Content page does."
+                "An import asked to add the currencies it lacks needs what adding one on the Currencies page does."
             );
     }
 
@@ -228,7 +228,7 @@ internal sealed class CatalogEndpoints(
             }
         );
 
-    /// <summary>Whether the staff member may add a currency, as the Content page's routes ask (<see cref="ContentAccess"/>).</summary>
+    /// <summary>Whether the staff member may add a currency, as the Currencies page's routes ask (<see cref="ContentAccess"/>).</summary>
     private async Task<bool> CanAddCurrenciesAsync(HttpContext http, CancellationToken ct) =>
         await grainFactory
             .HoldsAsync(http, PermissionNodes.Admin.CONTENT_VIEW, ct)

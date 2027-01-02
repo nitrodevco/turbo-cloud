@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Assets;
 using Turbo.Admin.Media;
+using Turbo.Database.Entities.Campaigns;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Hotel;
 using Turbo.Primitives.Furniture;
@@ -152,6 +153,53 @@ public sealed class MediaLibraryTests : IDisposable
                     Id = "5",
                     Field = "ads_background",
                     Link = "/rooms/5",
+                }
+            );
+    }
+
+    [Theory]
+    [InlineData("xmas.png", "xmas26")]
+    [InlineData("gift.png", "Day 5")]
+    public async Task Search_LeadsFromAGiftCalendarsPicture_ToTheCalendars(
+        string picture,
+        string title
+    )
+    {
+        _db.Insert(
+            new CampaignCalendarEntity
+            {
+                Id = 3,
+                Name = "xmas26",
+                Image = "campaign/xmas.png",
+            }
+        );
+        _db.Insert(
+            new CampaignCalendarRewardEntity
+            {
+                Id = 1,
+                CampaignCalendarEntityId = 3,
+                DayIndex = 4,
+                ProductCode = "",
+                CustomImage = "campaign/gift.png",
+                FurnitureClassName = "",
+                BadgeCode = "",
+            }
+        );
+        Library_($"campaign/{picture}", Png(1, 1));
+
+        var image = await Library.GetAsync($"library:campaign/{picture}", Ct);
+
+        image!
+            .UsedOn!.Should()
+            .ContainSingle()
+            .Which.Should()
+            .BeEquivalentTo(
+                new
+                {
+                    Area = "campaign",
+                    Id = "3",
+                    Title = title,
+                    Link = "/rewards/calendars",
                 }
             );
     }

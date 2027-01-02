@@ -46,7 +46,7 @@ public sealed class AdminActionLog(
     /// <summary>A group deleted by staff: <c>group delete &lt;id&gt;</c>.</summary>
     public const string GROUP = "group";
 
-    /// <summary>A badge given or taken on the Content page: <c>badge give|take &lt;code&gt; &lt;player id&gt;</c>.</summary>
+    /// <summary>A badge given or taken on the Badges page: <c>badge give|take &lt;code&gt; &lt;player id&gt;</c>.</summary>
     public const string BADGE = "badge";
 
     /// <summary>A player marked as a system account or a person again: <c>player system &lt;id&gt; on|off</c>.</summary>
@@ -56,7 +56,7 @@ public sealed class AdminActionLog(
     /// A room given to another player: <c>room owner &lt;room id&gt; &lt;player id&gt;</c>; a room
     /// built from a file: <c>room copy &lt;owner id&gt; &lt;name&gt; as &lt;room id&gt;</c>; a room
     /// saved as one: <c>room export &lt;room id&gt; &lt;name&gt;</c>; or a room model changed on the
-    /// Content page: <c>room model add|save|delete &lt;id&gt; &lt;name&gt;</c>.
+    /// Room models page: <c>room model add|save|delete &lt;id&gt; &lt;name&gt;</c>.
     /// </summary>
     public const string ROOM = "room";
 

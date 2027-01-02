@@ -16,7 +16,7 @@ namespace Turbo.Tests.Admin;
 /// The panel's catalogue import (<c>/api/admin/catalog/import</c>): seeing what a capture would do
 /// takes <c>admin.catalog.import</c>, making it <c>catalog.manage</c> as well; staff without them
 /// are refused before the capture is read. Having it add the currencies this hotel lacks takes what
-/// the Content page asks for adding one. A JSON capture may be larger than the server takes of
+/// the Currencies page asks for adding one. A JSON capture may be larger than the server takes of
 /// a request otherwise, as both of Habbo's catalogues are.
 /// </summary>
 public sealed class CatalogImportEndpointsTests : IAsyncDisposable

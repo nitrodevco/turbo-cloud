@@ -39,7 +39,7 @@ achievement unretire twelve-days-of-christmas --apply back-xmas-2027 Back for th
 achievement reload
 ```
 
-The console moves an achievement to another [state](#states-retiring-and-seasons) and reloads the catalog. A change of state validates only, and says what it would do, unless `--apply <operation-id> <reason>` is given; applying publishes one audited revision. Failed reloads retain the working catalog. Operations are replayable: reusing an operation ID with different content is rejected. Definitions are not typed into the console: they are [installed from a pack](#adding-your-own-achievements-without-code) or edited on the panel's Content page. The in-game `:refresh achievements` operator command does the same as `achievement reload`. To keep a copy of the hotel's catalog, [make a pack of it](packs.md#making-a-pack-from-a-hotel).
+The console moves an achievement to another [state](#states-retiring-and-seasons) and reloads the catalog. A change of state validates only, and says what it would do, unless `--apply <operation-id> <reason>` is given; applying publishes one audited revision. Failed reloads retain the working catalog. Operations are replayable: reusing an operation ID with different content is rejected. Definitions are not typed into the console: they are [installed from a pack](#adding-your-own-achievements-without-code) or edited in the panel, under Rewards > Achievements. The in-game `:refresh achievements` operator command does the same as `achievement reload`. To keep a copy of the hotel's catalog, [make a pack of it](packs.md#making-a-pack-from-a-hotel).
 
 Configuration defaults:
 
@@ -166,7 +166,7 @@ An achievement **waits** while it names something the hotel lacks, and the plan 
 
 | Listed as | Give the hotel |
 | --- | --- |
-| `currency activity_points:0` | That currency, on the Content page or from a pack (a new hotel [starts with](database.md) duckets) |
+| `currency activity_points:0` | That currency, added in the panel under Catalog > Currencies or from a pack (a new hotel [starts with](database.md) duckets) |
 | `source myplugin.heist-completed (version 1)` | The plugin that registers the source, loaded |
 | `badge picture ACH_ChristmasRooms1` | The badge's picture, from a pack or uploaded in the panel; only an enabled achievement needs it |
 | `text badge_name_ACH_ChristmasRooms` | The badge's name text; only an enabled achievement needs it. A description is not waited for: one the hotel lacks shows blank |

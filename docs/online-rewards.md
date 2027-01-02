@@ -16,7 +16,7 @@ and gives it rules. While it is off nothing runs but one look at the setting eve
 
 ## Settings
 
-Every setting but `CheckSeconds` applies at once, from the panel's Online rewards page or its
+Every setting but `CheckSeconds` applies at once, from the panel's Rewards > Online rewards or its
 Settings page (`Turbo:OnlineRewards`).
 
 | Setting | Default | What it does |
