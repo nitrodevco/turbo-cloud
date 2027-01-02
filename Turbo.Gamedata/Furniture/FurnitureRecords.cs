@@ -23,6 +23,8 @@ internal static class FurnitureRecords
     public const string CLASS_NAME_KEY = "classname";
     public const string NAME_KEY = "name";
     public const string LOGIC_KEY = "logic";
+    public const string USAGE_POLICY_KEY = "usagepolicy";
+    public const string STATES_KEY = "states";
     public const string SPECIAL_TYPE_KEY = "specialtype";
     public const string CUSTOM_PARAMS_KEY = "customparams";
 

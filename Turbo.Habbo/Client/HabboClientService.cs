@@ -257,49 +257,62 @@ public sealed class HabboClientService(
             .FirstOrDefault(x => environments.GetValueOrDefault(x)?.Version is not null);
     }
 
-    private Task StartDownloadAsync(string environment, string version, string url) =>
-        _downloading.GetOrAdd(version, v =>
-            Task.Run(async () =>
+    /// <summary>
+    /// The download of a release, started unless it runs already. It is listed before it starts,
+    /// and takes itself off the list as it ends: one that ended before it was listed would stay on
+    /// it, and the release could not be opened, forgotten or asked for again until a restart.
+    /// </summary>
+    private Task StartDownloadAsync(string environment, string version, string url)
+    {
+        var start = new Task<Task>(() => DownloadAndAdoptAsync(environment, version, url));
+        var download = start.Unwrap();
+        var listed = _downloading.GetOrAdd(version, download);
+
+        if (ReferenceEquals(listed, download))
+            start.Start(TaskScheduler.Default);
+
+        return listed;
+    }
+
+    private async Task DownloadAndAdoptAsync(string environment, string version, string url)
+    {
+        try
+        {
+            await DownloadAsync(version, url, CancellationToken.None).ConfigureAwait(false);
+            _downloadErrors.TryRemove(version, out _);
+            await AdoptAsync(environment, version, CancellationToken.None).ConfigureAwait(false);
+
+            // Any other environment on the same release has it too.
+            foreach (var (name, _) in HabboClientSource.ENVIRONMENTS)
             {
-                try
-                {
-                    await DownloadAsync(v, url, CancellationToken.None).ConfigureAwait(false);
-                    _downloadErrors.TryRemove(v, out _);
-                    await AdoptAsync(environment, v, CancellationToken.None).ConfigureAwait(false);
+                var state = (
+                    await ReadEnvironmentsAsync(CancellationToken.None).ConfigureAwait(false)
+                ).GetValueOrDefault(name);
 
-                    // Any other environment on the same release has it too.
-                    foreach (var (name, _) in HabboClientSource.ENVIRONMENTS)
-                    {
-                        var state = (
-                            await ReadEnvironmentsAsync(CancellationToken.None)
-                                .ConfigureAwait(false)
-                        ).GetValueOrDefault(name);
+                if (name != environment && state?.LiveVersion == version)
+                    await AdoptAsync(name, version, CancellationToken.None).ConfigureAwait(false);
+            }
 
-                        if (name != environment && state?.LiveVersion == v)
-                            await AdoptAsync(name, v, CancellationToken.None).ConfigureAwait(false);
-                    }
+            await PruneAsync(CancellationToken.None).ConfigureAwait(false);
+            ReleaseDownloaded?.Invoke(version);
+        }
+        catch (Exception ex)
+        {
+            _downloadErrors[version] = ex.Message;
+            logger.LogWarning(
+                ex,
+                "Habbo client release {Version} could not be downloaded from {Url}",
+                version,
+                url
+            );
 
-                    await PruneAsync(CancellationToken.None).ConfigureAwait(false);
-                    ReleaseDownloaded?.Invoke(v);
-                }
-                catch (Exception ex)
-                {
-                    _downloadErrors[v] = ex.Message;
-                    logger.LogWarning(
-                        ex,
-                        "Habbo client release {Version} could not be downloaded from {Url}",
-                        v,
-                        url
-                    );
-
-                    throw;
-                }
-                finally
-                {
-                    _downloading.TryRemove(v, out _);
-                }
-            })
-        );
+            throw;
+        }
+        finally
+        {
+            _downloading.TryRemove(version, out _);
+        }
+    }
 
     /// <summary>Downloads and checks a release into a folder of its own, beside its place until it is whole.</summary>
     private async Task DownloadAsync(string version, string url, CancellationToken ct)

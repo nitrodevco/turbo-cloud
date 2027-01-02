@@ -194,12 +194,14 @@ content/
   instead. Start a pack's classnames with its key.
 - **Its name and description** are the `name` and `description` fields, which furnidata
   carries. Any other text goes in [`texts.json`](#texts).
-- **What a furni does comes with its behaviour.** A pack that has a furni and a
-  [behaviour](#furniture-behaviours) for it says the same in both files: the `logic` the
-  behaviour's section is (`vending_machine`), its `usagepolicy` and, for a crackable, its
-  `states`. The behaviour's own section is left out of the furni's `extradata`: it is the
-  behaviour's to give, and the furni's item neither holds it nor removes it. A furni whose item
-  says another logic than its behaviour gave reads as changed by staff on the next install.
+- **What a furni does comes with its behaviour.** A furni with a
+  [behaviour](#furniture-behaviours), its own pack's or another's, needs no `logic` in its item:
+  the behaviour gives the furni its logic, its usage (not a crafting table's) and a crackable's
+  states, and the item leaves them alone on every install. An item that says the behaviour's own
+  logic, as one made from a hotel's furni does, means the same. One that says another logic takes
+  the furni off its behaviour. The behaviour's section is left out of the furni's `extradata`: it
+  is the behaviour's to give, and the furni's item neither holds it nor removes it. What staff
+  make a furni do that no installed pack says is a change like any other.
 - **What names a furni waits for it.** A behaviour, a reward track or a room in the same pack is
   installed after the furni; one in another pack that waited is given once the furni is made.
 
@@ -774,6 +776,9 @@ hotel reads and saves its rows.
 - **What the hotel reads back is what the pack says.** An untouched row's value must equal the
   pack's item, or the item is updated again on every install. A part of the row another
   section gives (a furni's behaviour section) is left out of the value, and kept by the write.
+  A part an item may say or leave to that section (the same furni's logic) is in the value:
+  `ReadAsync` names the section in the row's `SharedWith`, `ValueFor` answers the row as an item
+  that leaves it out sees it, and the write leaves it too.
 - **A row the server itself gives is not the hotel's own.** A section that has such rows says
   which they are (`IsBuiltIn`), and a pack's goes over them without asking.
 - **The hotel numbers its rows.** An item holds no id, and a new row takes the next the hotel

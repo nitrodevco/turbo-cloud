@@ -55,6 +55,28 @@ internal sealed record FurnitureBehaviour(
         };
 
     /// <summary>
+    /// The definition's fields a behaviour on each of the three logics gives beside its section, by
+    /// their furnidata keys: a crafting table's usage and a vending furni's states are its own.
+    /// </summary>
+    public static ImmutableArray<string> FieldsOf(string logic) =>
+        logic switch
+        {
+            FurnitureBehaviours.CRACKABLE =>
+            [
+                FurnitureRecords.LOGIC_KEY,
+                FurnitureRecords.USAGE_POLICY_KEY,
+                FurnitureRecords.STATES_KEY,
+            ],
+            FurnitureBehaviours.VENDING_MACHINE =>
+            [
+                FurnitureRecords.LOGIC_KEY,
+                FurnitureRecords.USAGE_POLICY_KEY,
+            ],
+            FurnitureBehaviours.CRAFTING => [FurnitureRecords.LOGIC_KEY],
+            _ => [],
+        };
+
+    /// <summary>
     /// The behaviour <paramref name="item"/> says, with what it leaves out filled in. Throws
     /// <see cref="ArgumentException"/>, in words for whoever wrote the pack, for an item that
     /// names no furni, holds none or several of the three sections, or holds one the logic

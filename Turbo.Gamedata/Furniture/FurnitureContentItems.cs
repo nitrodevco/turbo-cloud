@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities.Furniture;
+using Turbo.Database.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -142,6 +143,37 @@ internal static class FurnitureContentItems
 
         return sections.Count == 0 ? null : InOrder(sections).ToJsonString();
     }
+
+    /// <summary>
+    /// What the hotel holds of a furni on which a pack's behaviour is, as <paramref name="said"/>,
+    /// a pack's item of it, sees it: the fields the behaviour gives are as that item has them, when
+    /// it says no logic or the behaviour's own. An item that says another logic wants the furni to
+    /// run that one, and sees what the hotel holds.
+    /// </summary>
+    public static JsonObject LeavingItsBehaviour(JsonObject held, JsonObject said)
+    {
+        var logic = LogicOf(held);
+
+        if (!FurnitureBehaviours.MayTake(LogicOf(said), logic))
+            return held;
+
+        var given = FurnitureBehaviour.FieldsOf(logic);
+        var seen = new JsonObject
+        {
+            [TYPE_KEY] = held[TYPE_KEY]?.DeepClone(),
+            [FurnitureRecords.CLASS_NAME_KEY] = held[FurnitureRecords.CLASS_NAME_KEY]?.DeepClone(),
+        };
+
+        // In the order Of writes them, so two that say the same are the same value.
+        foreach (var key in FurnitureFields.All.Select(x => x.Key).Where(x => !seen.ContainsKey(x)))
+            if ((given.Contains(key) ? said : held)[key] is { } value)
+                seen[key] = value.DeepClone();
+
+        return seen;
+    }
+
+    private static string LogicOf(JsonObject item) =>
+        item[FurnitureRecords.LOGIC_KEY]?.GetValue<string>() ?? string.Empty;
 
     /// <summary>Whether two extra datas hold the same sections, however each is written.</summary>
     public static bool SameExtraData(string? a, string? b) =>

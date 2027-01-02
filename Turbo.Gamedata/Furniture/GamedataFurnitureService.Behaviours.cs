@@ -69,6 +69,10 @@ internal sealed partial class GamedataFurnitureService
         ];
     }
 
+    /// <summary>What furni do, by the installed packs and the server (<see cref="FurnitureBehaviourLibrary"/>).</summary>
+    internal Task<FurnitureBehaviourSet> BehavioursAsync(CancellationToken ct) =>
+        behaviours.GetAsync(ct);
+
     /// <summary>Those of <paramref name="names"/> the hotel has no floor definition called.</summary>
     internal async Task<HashSet<string>> MissingFloorAsync(
         IReadOnlyCollection<string> names,

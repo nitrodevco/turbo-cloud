@@ -155,6 +155,14 @@ public interface IContentSection
     public string Compared(string value) => value;
 
     /// <summary>
+    /// The value of <paramref name="row"/> to compare with <paramref name="item"/>, the pack's item
+    /// that is about it: the row's own, unless another section gave part of the row
+    /// (<see cref="ContentRow.SharedWith"/>) and the item leaves that part to it. What the item does
+    /// not say is then no difference, and nobody's change.
+    /// </summary>
+    public string ValueFor(ContentRow row, ContentItem item) => row.Value;
+
+    /// <summary>
     /// Whether <paramref name="row"/> is what the server itself gives the hotel, as it gave it (a
     /// fridge with Habbo's drinks): nobody at the hotel chose it, so an install gives the
     /// pack's over it without asking staff. False for most sections, whose rows all come from

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Packs;
@@ -91,6 +92,7 @@ internal sealed class FurnitureContentSection(
     )
     {
         var toPack = (await numbers.ReadAsync(ct).ConfigureAwait(false)).ToPack();
+        var behaviours = await furniture.BehavioursAsync(ct).ConfigureAwait(false);
 
         return
         [
@@ -110,10 +112,24 @@ internal sealed class FurnitureContentSection(
                     )
                     .ConfigureAwait(false)
             ).Select(x =>
-                RowOf(FurnitureContentNumbers.Write(FurnitureContentItems.Of(x), toPack), x.Id)
+                RowOf(FurnitureContentNumbers.Write(FurnitureContentItems.Of(x), toPack), x.Id) with
+                {
+                    SharedWith = behaviours.IsOn(x) ? FurnitureBehaviourContentSection.NAME : null,
+                }
             ),
         ];
     }
+
+    /// <summary>
+    /// Without what a pack's behaviour gave the furni, where the item leaves that to it
+    /// (<see cref="FurnitureContentItems.LeavingItsBehaviour"/>).
+    /// </summary>
+    public override string ValueFor(ContentRow row, ContentItem item) =>
+        row.SharedWith is null
+            ? row.Value
+            : ValueOf(
+                FurnitureContentItems.LeavingItsBehaviour(ItemOf(row.Value), ItemOf(item.Value))
+            );
 
     public override async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,

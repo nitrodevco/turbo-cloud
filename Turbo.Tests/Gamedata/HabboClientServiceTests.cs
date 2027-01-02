@@ -9,6 +9,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Habbo.Client;
+using Turbo.Primitives.Gamedata.Snapshots;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
 using Xunit;
@@ -292,6 +293,50 @@ public sealed class HabboClientServiceTests : IDisposable
             .EnumerateDirectories(Path.Combine(_folder.Store.Root, ".habbo-client", "releases"))
             .Should()
             .BeEmpty();
+    }
+
+    /// <summary>
+    /// A download that ends at once is over when the check that waited for it answers, so the next
+    /// check tries again. Many times over: one that ended before it was listed as running stayed
+    /// listed, now and then and on a machine with few cores.
+    /// </summary>
+    [Fact]
+    public async Task A_download_that_failed_is_tried_again_by_the_next_check()
+    {
+        const int ROUNDS = 50;
+
+        _habbo.Serve(
+            "https://sandbox.habbo.com/gamedata/clienturls",
+            $$"""{"html-windows-version":"{{TestClientRelease.VERSION}}","html-windows":"{{LISTING}}"}"""
+        );
+
+        var client = Client();
+
+        // Its listing is not there yet.
+        for (var round = 1; round <= ROUNDS; round++)
+        {
+            var failed = Sandbox(await client.CheckAsync(wait: true, Ct));
+
+            (failed.Downloading, failed.Version).Should().Be((false, null));
+            failed.DownloadError.Should().NotBeNull();
+            _habbo.Requests.Count(x => x == LISTING).Should().Be(round);
+        }
+
+        var asar = TestClientRelease.Asar(
+            ("release-manifest.json", TestClientRelease.Manifest(TestClientRelease.VERSION))
+        );
+
+        _habbo.Serve(LISTING, TestClientRelease.Listing(asar));
+        _habbo.Serve(ASAR, asar);
+
+        var kept = Sandbox(await client.CheckAsync(wait: true, Ct));
+
+        (kept.Downloading, kept.Version, kept.DownloadError)
+            .Should()
+            .Be((false, TestClientRelease.VERSION, null));
+
+        static HabboClientEnvironmentSnapshot Sandbox(HabboClientStatus status) =>
+            status.Environments.Single(x => x.Environment == "sandbox");
     }
 
     /// <summary>

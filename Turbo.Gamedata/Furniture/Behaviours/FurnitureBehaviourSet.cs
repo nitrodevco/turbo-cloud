@@ -3,7 +3,9 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Furniture;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Rooms.Enums;
 
 namespace Turbo.Gamedata.Furniture.Behaviours;
@@ -34,8 +36,10 @@ internal sealed class FurnitureBehaviourSet
     /// What a pack has for the furni of exactly this classname, else what the server knows of it;
     /// null when neither has it.
     /// </summary>
-    public FurnitureBehaviour? Find(string className) =>
-        _byFurni.GetValueOrDefault(className) ?? HabbosOf(className);
+    public FurnitureBehaviour? Find(string className) => OfPacks(className) ?? HabbosOf(className);
+
+    /// <summary>What an installed pack has for the furni of exactly this classname; null when none has any.</summary>
+    public FurnitureBehaviour? OfPacks(string className) => _byFurni.GetValueOrDefault(className);
 
     /// <summary>
     /// What the server knows of the furni, whatever a pack says; null when it is none of its
@@ -48,6 +52,16 @@ internal sealed class FurnitureBehaviourSet
                 Furni = className,
             }
             : null;
+
+    /// <summary>
+    /// Whether the definition does what an installed pack says of its furni, and so runs a logic no
+    /// item of the furni has to name. Not one staff gave another logic, nor one whose behaviour
+    /// they removed.
+    /// </summary>
+    public bool IsOn(FurnitureDefinitionEntity definition) =>
+        definition.ProductType == ProductType.Floor
+        && OfPacks(definition.Name) is { } behaviour
+        && behaviour.Logic == definition.Logic;
 
     /// <summary>The logic the furni's behaviour gives it; null for one with none.</summary>
     public string? LogicOf(string className) => Find(className)?.Logic;
