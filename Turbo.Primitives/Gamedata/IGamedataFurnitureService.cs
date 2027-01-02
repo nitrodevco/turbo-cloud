@@ -104,6 +104,13 @@ public interface IGamedataFurnitureService
     /// </summary>
     public Task<FurnitureDraft?> DraftFromBundleAsync(string bundle, CancellationToken ct);
 
+    /// <summary>The same for a <c>.nitro</c> bundle the hotel need not have: what it would make if it were kept under the name.</summary>
+    public Task<FurnitureDraft> DraftFromFileAsync(
+        string bundle,
+        byte[] data,
+        CancellationToken ct
+    );
+
     /// <summary>
     /// Makes a definition of <paramref name="type"/> with these fields (furnidata and server keys,
     /// as <see cref="UpdateDefinitionAsync"/> takes them; <c>classname</c> is needed), and one more

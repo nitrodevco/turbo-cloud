@@ -76,7 +76,7 @@ public static class FigureLibraryParts
     }
 
     /// <summary>The part a picture's name is for; null for a name that is no part's.</summary>
-    private static (string Type, int Number)? PartOf(string name)
+    internal static (string Type, int Number)? PartOf(string name)
     {
         var pieces = name.Split('_');
 

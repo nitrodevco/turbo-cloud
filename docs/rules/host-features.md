@@ -364,6 +364,13 @@ only says what an item is and how the hotel reads and saves its rows.
   and `SoundContentSection` take a file by its path in the asset folder, whichever kind keeps it,
   and what may be kept under a name is `AssetFiles.ProblemOf`, for a pack and an upload alike. A
   new kind of asset gets its place in a section in the same change.
+- **A file is read before it is kept, by the code that keeps it.** `IAssetBundleService.ReadFileAsync` and
+  `UploadFileAsync` share their reading, and `AssetFiles` places a picture for the preview, for the
+  import and for a pack. A preview with a reading of its own would promise what the install refuses.
+- **What the Import page installs goes through the route of the page that owns it.** `ImportEndpoints`
+  reads files and keeps those with no route of their own (pictures and sounds); packs, captures, bundles, furni
+  and clothing use theirs, with their checks, and the panel's `runImport` only orders the calls. Something new
+  to import gets its place in `recognise.ts` or `/import/read`, and never an upload window of its own.
 - **A section whose rows are changed on more than one page says what each needs**
   (`IContentSection.InstallNodesOf`): catalog pictures need the catalog's node and badges the
   gamedata's, though both are `c_images`.

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Gamedata.Enums;
@@ -75,6 +76,19 @@ public interface IGamedataFigureService
         FigureRecordKind kind,
         IReadOnlyList<string> save,
         IReadOnlyList<string> delete,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Sets these pieces from their fields as JSON, as one change set described by the summary; their
+    /// ids, in the order given. One that names no <c>id</c> is new, and takes the next of the hotel's
+    /// own. Throws <see cref="System.ArgumentException"/> before anything is written when any doesn't
+    /// make one.
+    /// </summary>
+    public Task<ImmutableArray<int>> SavePiecesAsync(
+        IReadOnlyList<string> pieces,
         string summary,
         PlayerId player,
         CancellationToken ct

@@ -453,6 +453,49 @@ internal sealed class GamedataFigureService(
         );
     }
 
+    public Task<ImmutableArray<int>> SavePiecesAsync(
+        IReadOnlyList<string> pieces,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    ) => Writes.RunAsync(() => SavePiecesLockedAsync(pieces, summary, player, ct), ct);
+
+    private async Task<ImmutableArray<int>> SavePiecesLockedAsync(
+        IReadOnlyList<string> pieces,
+        string summary,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
+        var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        RowNumbers numbers;
+
+        await using (dbCtx.ConfigureAwait(false))
+            numbers = await NumbersAsync(dbCtx, FigureRecordKind.Set, ct).ConfigureAwait(false);
+
+        var records = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        var ids = ImmutableArray.CreateBuilder<int>(pieces.Count);
+
+        foreach (var data in pieces)
+        {
+            var record = Given(FigureRecordKind.Set, data, nameof(pieces), numbers);
+            var key = FigureRecords.KeyOf(FigureRecordKind.Set, record);
+
+            if (!records.TryAdd(key, record))
+                throw new ArgumentException(
+                    $"{Describe(FigureRecordKind.Set, key)} is given twice.",
+                    nameof(pieces)
+                );
+
+            ids.Add(record[FigureRecords.ID]!.GetValue<int>());
+        }
+
+        await WriteAsync(FigureRecordKind.Set, records, [], _ => summary, player, ct)
+            .ConfigureAwait(false);
+
+        return ids.MoveToImmutable();
+    }
+
     public Task<bool> DeleteAsync(
         FigureRecordKind kind,
         string key,
@@ -474,13 +517,24 @@ internal sealed class GamedataFigureService(
         );
 
     /// <summary>A record staff gave, in its one shape; <see cref="ArgumentException"/> for one that can't be kept.</summary>
-    private static JsonObject Given(FigureRecordKind kind, string data, string parameter)
+    /// <param name="numbers">Where one that names no id takes the next from; null when it has to name one.</param>
+    private static JsonObject Given(
+        FigureRecordKind kind,
+        string data,
+        string parameter,
+        RowNumbers? numbers = null
+    )
     {
         JsonObject record;
 
         try
         {
-            record = FigureRecords.Normalize(kind, FigureRecords.Parse(data));
+            var given = FigureRecords.Parse(data);
+
+            if (numbers is not null && given[FigureRecords.ID] is null)
+                given[FigureRecords.ID] = numbers.TakeNext();
+
+            record = FigureRecords.Normalize(kind, given);
         }
         catch (System.Text.Json.JsonException ex)
         {

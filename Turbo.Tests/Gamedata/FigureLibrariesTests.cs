@@ -37,91 +37,23 @@ public sealed class FigureLibrariesTests : IDisposable
 {
     private static readonly PlayerId STAFF = new(7);
 
-    private const string FIGURE_DATA = """
-        <figuredata>
-          <colors><palette id="3"><color id="10" index="0" club="0" selectable="1">FFFFFF</color></palette></colors>
-          <sets>
-            <settype type="ch" paletteid="3" mand_m_0="1" mand_f_0="1" mand_m_1="0" mand_f_1="1">
-              <set id="210" gender="U" club="0" colorable="1" selectable="1" preselectable="0">
-                <part id="210" type="ch" colorable="1" index="0" colorindex="1"/>
-                <part id="210" type="ls" colorable="1" index="0" colorindex="1"/>
-              </set>
-              SET
-            </settype>
-          </sets>
-        </figuredata>
-        """;
-
     private const string HABBOS_20900 =
         """<set id="20900" gender="F" club="2" colorable="0" selectable="1" preselectable="0"><part id="20900" type="ch" colorable="0" index="0" colorindex="0"/></set>""";
 
-    private readonly SqliteDb _db = new();
-    private readonly Fakes _fakes = new();
-    private readonly AssetFolder _folder;
-    private readonly GamedataFileService _files;
-    private readonly AssetBundleService _assets;
-    private readonly GamedataFigureService _figures;
-    private int _bundleId = 1000;
+    private readonly FigureHotel _hotel = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public FigureLibrariesTests()
-    {
-        var config = Options.Create(new GamedataConfig());
-        var writes = new GamedataWriteLock();
-
-        _files = new GamedataFileService(
-            _db,
-            config,
-            new FurnitureOfferCatalog(
-                _fakes.Create<ICatalogSnapshotProvider<NormalCatalog>>(),
-                _fakes.Create<ICatalogSnapshotProvider<BuildersClubCatalog>>()
-            ),
-            _fakes.Create<IServerSettings>(),
-            TimeProvider.System,
-            new LoadedPluginGamedata(),
-            NullLogger<GamedataFileService>.Instance
-        );
-        _folder = new AssetFolder(_db, files: _files, writes: writes);
-        _assets = new AssetBundleService(
-            _db,
-            Options.Create(_folder.Config),
-            _folder.Store,
-            new AssetBundleChecks(_db, Options.Create(_folder.Config), _folder.Store),
-            _folder.FigureLibraries,
-            _folder.EffectLibraries,
-            _folder.PetLibraries,
-            TimeProvider.System,
-            NullLogger<IAssetBundleService>.Instance
-        );
-        _figures = new GamedataFigureService(
-            _db,
-            config,
-            _files,
-            _fakes.Create<IFigureDataProvider>(),
-            new ClientFigureNumbers(_folder.Store, NullLogger<ClientFigureNumbers>.Instance),
-            _folder.FigureLibraries,
-            new HabboReleaseItems(_db, config),
-            writes,
-            TimeProvider.System,
-            NullLogger<GamedataFigureService>.Instance
-        );
-    }
-
-    public void Dispose()
-    {
-        _folder.Dispose();
-        _db.Dispose();
-    }
+    public void Dispose() => _hotel.Dispose();
 
     [Fact]
     public async Task an_uploads_parts_are_stored_under_numbers_of_the_hotels_own()
     {
-        await HabboShipsAsync("shirt_U_habbo", ("ch", 77), ("ls", 77));
+        await _hotel.HabboShipsAsync("shirt_U_habbo", ("ch", 77), ("ls", 77));
 
         // The hotel's own shirt was drawn under 77 too, and under 78, which nothing has yet: a later
         // release of Habbo's may use it.
-        var mine = Library("shirt_U_mine", ("ch", 77), ("ls", 77), ("ch", 78));
+        var mine = FigureHotel.Library("shirt_U_mine", ("ch", 77), ("ls", 77), ("ch", 78));
 
         await UploadAsync("shirt_U_mine", mine);
 
@@ -143,7 +75,7 @@ public sealed class FigureLibrariesTests : IDisposable
         // And so is the hotel's copy of it, taken out and put back.
         await UploadAsync(
             "shirt_U_mine",
-            Library("shirt_U_mine", ("ch", 20_000), ("ls", 20_000), ("ch", 20_001))
+            FigureHotel.Library("shirt_U_mine", ("ch", 20_000), ("ls", 20_000), ("ch", 20_001))
         );
         (await StoredPartsAsync("shirt_U_mine"))
             .Should()
@@ -151,7 +83,7 @@ public sealed class FigureLibrariesTests : IDisposable
         (await PartRowsAsync()).Should().HaveCount(5);
 
         // Taken away, the library leaves the map and keeps its rows, so it comes back the same.
-        await _assets.DeleteAsync(AssetBundleKind.Figure, "shirt_U_mine", STAFF, Ct);
+        await _hotel.Assets.DeleteAsync(AssetBundleKind.Figure, "shirt_U_mine", STAFF, Ct);
         (await MapAsync()).Should().NotContainKey("shirt_U_mine");
         await UploadAsync("shirt_U_mine", mine);
         (await MapAsync())["shirt_U_mine"]
@@ -163,14 +95,17 @@ public sealed class FigureLibrariesTests : IDisposable
     public async Task an_uploads_parts_keep_numbers_of_the_hotels_own_that_are_free()
     {
         // Habbo's SnowWar jackets have two numbers of the hotel's range.
-        await HabboShipsAsync("jacket_U_snowwar", ("ch", 20_000), ("ch", 20_001));
+        await _hotel.HabboShipsAsync("jacket_U_snowwar", ("ch", 20_000), ("ch", 20_001));
 
         // 77 moves past Habbo's two and past 20002, which the file names itself.
-        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 77), ("ch", 20_002)));
+        await UploadAsync(
+            "shirt_U_mine",
+            FigureHotel.Library("shirt_U_mine", ("ch", 77), ("ch", 20_002))
+        );
         (await StoredPartsAsync("shirt_U_mine")).Should().Equal(("ch", 20_003), ("ch", 20_002));
 
         // Another hotel's file with the same numbers is another shirt.
-        await UploadAsync("shirt_U_other", Library("shirt_U_other", ("ch", 20_002)));
+        await UploadAsync("shirt_U_other", FigureHotel.Library("shirt_U_other", ("ch", 20_002)));
         (await StoredPartsAsync("shirt_U_other")).Should().Equal(("ch", 20_004));
         (await StoredPartsAsync("jacket_U_snowwar")).Should().Equal(("ch", 20_000), ("ch", 20_001));
     }
@@ -178,15 +113,15 @@ public sealed class FigureLibrariesTests : IDisposable
     [Fact]
     public async Task an_upload_draws_the_part_a_piece_of_the_hotels_own_named_before_it()
     {
-        await _figures.ImportAsync(Version(1, string.Empty), STAFF, Ct);
-        await _figures.SaveAsync(
+        await _hotel.Figures.ImportAsync(_hotel.Version(1, string.Empty), STAFF, Ct);
+        await _hotel.Figures.SaveAsync(
             FigureRecordKind.Set,
             """{"id":20000,"type":"ch","gender":"U","club":0,"colorable":false,"selectable":true,"preselectable":false,"sellable":false,"parts":[{"id":900,"type":"ch","colorable":false,"index":0,"colorindex":0}],"hiddenlayers":[]}""",
             STAFF,
             Ct
         );
 
-        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 900)));
+        await UploadAsync("shirt_U_mine", FigureHotel.Library("shirt_U_mine", ("ch", 900)));
 
         (await StoredPartsAsync("shirt_U_mine")).Should().Equal(("ch", 900));
         (await MapAsync())["shirt_U_mine"].Should().Equal("ch 900");
@@ -195,11 +130,11 @@ public sealed class FigureLibrariesTests : IDisposable
     [Fact]
     public async Task habbos_piece_and_part_whose_numbers_the_hotel_took_get_the_next_free_ones_everywhere()
     {
-        await _figures.ImportAsync(Version(1, string.Empty), STAFF, Ct);
+        await _hotel.Figures.ImportAsync(_hotel.Version(1, string.Empty), STAFF, Ct);
 
         // The hotel draws a shirt of its own as part 20900 and makes it piece 20900.
-        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 20900)));
-        await _figures.SaveAsync(
+        await UploadAsync("shirt_U_mine", FigureHotel.Library("shirt_U_mine", ("ch", 20900)));
+        await _hotel.Figures.SaveAsync(
             FigureRecordKind.Set,
             """{"id":20900,"type":"ch","gender":"U","club":0,"colorable":false,"selectable":true,"preselectable":false,"sellable":false,"parts":[{"id":20900,"type":"ch","colorable":false,"index":0,"colorindex":0}],"hiddenlayers":[]}""",
             STAFF,
@@ -209,7 +144,7 @@ public sealed class FigureLibrariesTests : IDisposable
         var mine = await SetAsync(20900);
 
         // Habbo's next release has a piece 20900 drawn from a part 20900 of its own.
-        await _figures.ImportAsync(Version(2, HABBOS_20900), STAFF, Ct);
+        await _hotel.Figures.ImportAsync(_hotel.Version(2, HABBOS_20900), STAFF, Ct);
 
         // The hotel's piece is as it was; Habbo's is piece 20901, and its part is 20901 too.
         (await SetAsync(20900))!.ToJsonString().Should().Be(mine!.ToJsonString());
@@ -220,7 +155,7 @@ public sealed class FigureLibrariesTests : IDisposable
         theirs["parts"]![0]!["id"]!.GetValue<int>().Should().Be(20901);
 
         // Habbo's library comes with its pictures named for 20900, and is stored named for 20901.
-        var kept = await HabboShipsAsync("shirt_U_habbo", ("ch", 20900));
+        var kept = await _hotel.HabboShipsAsync("shirt_U_habbo", ("ch", 20900));
 
         FigureLibraryParts.Read(kept, "shirt_U_habbo").Should().Equal(("ch", 20901));
         (await StoredPartsAsync("shirt_U_habbo")).Should().Equal(("ch", 20901));
@@ -242,8 +177,11 @@ public sealed class FigureLibrariesTests : IDisposable
             .BeEquivalentTo([210, 20900, 20901]);
 
         // The next release changes Habbo's piece: its own row follows, by Habbo's number.
-        await _figures.ImportAsync(
-            Version(3, HABBOS_20900.Replace("club=\"2\"", "club=\"0\"", StringComparison.Ordinal)),
+        await _hotel.Figures.ImportAsync(
+            _hotel.Version(
+                3,
+                HABBOS_20900.Replace("club=\"2\"", "club=\"0\"", StringComparison.Ordinal)
+            ),
             STAFF,
             Ct
         );
@@ -253,7 +191,7 @@ public sealed class FigureLibrariesTests : IDisposable
 
         // Staff replace Habbo's library with a redrawn copy of Habbo's file: its numbers are
         // read as Habbo's, so it is the same part.
-        await UploadAsync("shirt_U_habbo", Library("shirt_U_habbo", ("ch", 20900)));
+        await UploadAsync("shirt_U_habbo", FigureHotel.Library("shirt_U_habbo", ("ch", 20900)));
         (await StoredPartsAsync("shirt_U_habbo")).Should().Equal(("ch", 20901));
         (await MapAsync())["shirt_U_habbo"].Should().Equal("ch 20901");
     }
@@ -261,12 +199,12 @@ public sealed class FigureLibrariesTests : IDisposable
     [Fact]
     public async Task a_part_that_moves_never_takes_a_number_the_same_release_names()
     {
-        await _figures.ImportAsync(Version(1, string.Empty), STAFF, Ct);
-        await UploadAsync("shirt_U_mine", Library("shirt_U_mine", ("ch", 20900)));
+        await _hotel.Figures.ImportAsync(_hotel.Version(1, string.Empty), STAFF, Ct);
+        await UploadAsync("shirt_U_mine", FigureHotel.Library("shirt_U_mine", ("ch", 20900)));
 
         // Habbo ships parts 20900 and 20901 together: 20900 moves, and must not push 20901 along.
-        await _figures.ImportAsync(
-            Version(
+        await _hotel.Figures.ImportAsync(
+            _hotel.Version(
                 2,
                 """<set id="20900" gender="F" club="0" colorable="0" selectable="1" preselectable="0"><part id="20900" type="ch" colorable="0" index="0" colorindex="0"/></set><set id="20901" gender="F" club="0" colorable="0" selectable="1" preselectable="0"><part id="20901" type="ch" colorable="0" index="0" colorindex="0"/></set>"""
             ),
@@ -283,7 +221,7 @@ public sealed class FigureLibrariesTests : IDisposable
     {
         // As the hotel is after the move to rows: Habbo's part under its library, and an upload
         // with a file and no parts.
-        _db.Insert(
+        _hotel.Db.Insert(
             new FigurePartEntity
             {
                 Type = "ch",
@@ -294,22 +232,22 @@ public sealed class FigureLibrariesTests : IDisposable
                 Listed = true,
             }
         );
-        Bundle(
+        _hotel.Keep(
             "shirt_U_habbo",
             AssetBundleSource.Habbo,
-            await StoreAsync("shirt_U_habbo", ("ch", 77))
+            await _hotel.StoreAsync("shirt_U_habbo", ("ch", 77))
         );
 
-        var old = Library("shirt_U_old", ("ch", 77), ("ch", 500));
+        var old = FigureHotel.Library("shirt_U_old", ("ch", 77), ("ch", 500));
 
-        Bundle(
+        _hotel.Keep(
             "shirt_U_old",
             AssetBundleSource.Upload,
-            await _folder.Store.WriteAsync(AssetBundleKind.Figure, "shirt_U_old", old, Ct)
+            await _hotel.Folder.Store.WriteAsync(AssetBundleKind.Figure, "shirt_U_old", old, Ct)
         );
         (await MapAsync())["shirt_U_old"].Should().BeEmpty();
 
-        await _folder.FigureLibraries.AdoptAsync(Ct);
+        await _hotel.Folder.FigureLibraries.AdoptAsync(Ct);
 
         // Its file can't be renamed now, so the part Habbo's library draws stays Habbo's.
         var map = await MapAsync();
@@ -318,7 +256,7 @@ public sealed class FigureLibrariesTests : IDisposable
         map["shirt_U_habbo"].Should().Equal("ch 77");
         (
             await File.ReadAllBytesAsync(
-                _folder.Store.FullPathOf(AssetBundleKind.Figure, "shirt_U_old"),
+                _hotel.Folder.Store.FullPathOf(AssetBundleKind.Figure, "shirt_U_old"),
                 Ct
             )
         )
@@ -326,84 +264,24 @@ public sealed class FigureLibrariesTests : IDisposable
             .Equal(old);
     }
 
-    /// <summary>Habbo's figure map lists a library and its file is taken in, as a sync does both.</summary>
-    private async Task<NitroBundle> HabboShipsAsync(
-        string name,
-        params (string Type, int Number)[] parts
-    )
-    {
-        await _folder.FigureLibraries.ListHabboAsync([(name, parts)], Ct);
-
-        var kept = await _folder.FigureLibraries.KeepHabboAsync(name, Library(name, parts), Ct);
-
-        Bundle(
-            name,
-            AssetBundleSource.Habbo,
-            await _folder.Store.WriteAsync(AssetBundleKind.Figure, name, kept, Ct)
-        );
-
-        return NitroBundle.Read(kept);
-    }
-
-    private Task<string> StoreAsync(string name, params (string Type, int Number)[] parts) =>
-        _folder.Store.WriteAsync(AssetBundleKind.Figure, name, Library(name, parts), Ct);
-
-    private void Bundle(string name, AssetBundleSource source, string hash) =>
-        _db.Insert(
-            new AssetBundleEntity
-            {
-                Id = ++_bundleId,
-                Kind = AssetBundleKind.Figure,
-                Name = name,
-                Revision = "1",
-                Source = source,
-                Hash = hash,
-                UpdatedAt = DateTime.UtcNow,
-            }
-        );
-
     private Task UploadAsync(string name, byte[] library) =>
-        _assets.UploadAsync(AssetBundleKind.Figure, null, $"{name}.nitro", library, STAFF, Ct);
-
-    /// <summary>A clothing library that draws these parts, one picture each, with a sheet.</summary>
-    private static byte[] Library(string name, params (string Type, int Number)[] parts)
-    {
-        var names = parts.Select(x => $"h_std_{x.Type}_{x.Number}_0_0").ToList();
-
-        return NitroBundle
-            .Create(
-                new Dictionary<string, byte[]>
-                {
-                    [$"{name}.json"] = Encoding.UTF8.GetBytes(
-                        new JsonObject
-                        {
-                            ["type"] = name,
-                            ["assets"] = new JsonArray([
-                                .. names.Select(x => new JsonObject { ["name"] = x }),
-                            ]),
-                        }.ToJsonString()
-                    ),
-                    [$"{name}_spritesheet.json"] = Encoding.UTF8.GetBytes(
-                        new JsonObject
-                        {
-                            ["frames"] = new JsonObject(
-                                names.Select(x => new KeyValuePair<string, JsonNode?>(
-                                    $"{name}_{x}",
-                                    new JsonObject()
-                                ))
-                            ),
-                        }.ToJsonString()
-                    ),
-                }
-            )
-            .Write();
-    }
+        _hotel.Assets.UploadAsync(
+            AssetBundleKind.Figure,
+            null,
+            $"{name}.nitro",
+            library,
+            STAFF,
+            Ct
+        );
 
     /// <summary>The parts the stored library's pictures and its sheet's frames are named for.</summary>
     private async Task<List<(string Type, int Number)>> StoredPartsAsync(string name)
     {
         var bundle = NitroBundle.Read(
-            await File.ReadAllBytesAsync(_folder.Store.FullPathOf(AssetBundleKind.Figure, name), Ct)
+            await File.ReadAllBytesAsync(
+                _hotel.Folder.Store.FullPathOf(AssetBundleKind.Figure, name),
+                Ct
+            )
         );
         var parts = FigureLibraryParts.Read(bundle, name);
 
@@ -432,12 +310,12 @@ public sealed class FigureLibrariesTests : IDisposable
 
     private async Task<string> FileAsync(string file) =>
         Encoding.UTF8.GetString(
-            GamedataBytes.Decompress((await _files.GetCurrentAsync(file, Ct)).Gzipped)
+            GamedataBytes.Decompress((await _hotel.Files.GetCurrentAsync(file, Ct)).Gzipped)
         );
 
     private async Task<JsonObject?> SetAsync(int id)
     {
-        await using var dbCtx = await _db.CreateDbContextAsync(Ct);
+        await using var dbCtx = await _hotel.Db.CreateDbContextAsync(Ct);
         var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         return (await FigureRows.FindAsync(dbCtx, FigureRecordKind.Set, [key], Ct))
@@ -447,31 +325,8 @@ public sealed class FigureLibrariesTests : IDisposable
 
     private async Task<List<FigurePartEntity>> PartRowsAsync()
     {
-        await using var dbCtx = await _db.CreateDbContextAsync(Ct);
+        await using var dbCtx = await _hotel.Db.CreateDbContextAsync(Ct);
 
         return await dbCtx.FigureParts.AsNoTracking().ToListAsync(Ct);
-    }
-
-    /// <summary>A version of Habbo's figure data with these pieces among its shirts.</summary>
-    private int Version(int id, string sets)
-    {
-        var data = Encoding.UTF8.GetBytes(
-            FIGURE_DATA.Replace("SET", sets, StringComparison.Ordinal)
-        );
-
-        _db.Insert(
-            new HabboFigureVersionEntity
-            {
-                Id = id,
-                Domain = "com",
-                Hash = GamedataBytes.Hash(data),
-                Content = GamedataBytes.Compress(data),
-                SetCount = 1,
-                ColorCount = 1,
-                CheckedAt = DateTime.UtcNow,
-            }
-        );
-
-        return id;
     }
 }

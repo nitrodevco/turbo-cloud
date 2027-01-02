@@ -389,7 +389,9 @@ Each check of Habbo also downloads its `figuredata` (XML), and keeps a new versi
   (`figure_id`).
 - **Editing:** staff browse clothing by kind, colours and kinds. They change who may wear a piece
   (everyone, club), whether it is offered, sold or given to new looks, and a colour's hex and
-  club level. **All fields** edits the whole record, parts included. Staff may add the hotel's own
+  club level. A new piece is made from its bundle (`GamedataClothingService`): the form reads the bundle and
+  staff say who wears it (`docs/admin-panel.md`, *Clothing dropped in by itself*); **Not wearable yet** lists
+  the bundles without one. **All fields** edits the whole record, parts included. Staff may add the hotel's own
   records and remove any. Every change is in the history and rolls back.
 - **The file** is the client's FigureData.json (`palettes` and `setTypes`), served at
   `/gamedata/figuredata_json/0` and listed in the hashes as `figurepartlist_json`. Point the

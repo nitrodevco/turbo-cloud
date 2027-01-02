@@ -124,6 +124,7 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<PetLibraries>();
         services.AddHostedService<LibraryAdoption>();
         services.AddSingleton<IGamedataFigureService, GamedataFigureService>();
+        services.AddSingleton<IGamedataClothingService, GamedataClothingService>();
         services.AddSingleton<IFigureDataProvider, FigureDataProvider>();
         services.AddSingleton<IGamedataImportJobs, FurnitureImportJobs>();
         services.AddAssetBundleServices();

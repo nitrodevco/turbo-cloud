@@ -308,6 +308,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(IAssetSyncService),
                 typeof(IAssetJobs),
                 typeof(IGamedataFigureService),
+                typeof(IGamedataClothingService),
                 typeof(Turbo.Primitives.Figures.IPlayerClothingService),
                 typeof(IGamedataTextService),
                 typeof(IGamedataProductService),

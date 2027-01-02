@@ -47,6 +47,8 @@
     - [Chat styles](#chat-styles)
 - [Media library](#media-library)
 - [Hotel view](#hotel-view)
+- [Import](#import)
+    - [Clothing dropped in by itself](#clothing-dropped-in-by-itself)
 - [Packs](#packs)
 - [Plugins](#plugins)
 - [Server settings](#server-settings)
@@ -108,6 +110,7 @@ and show as tabs along its header:
 | Section | Place | Its tabs |
 | --- | --- | --- |
 |  | **Overview** | the dashboard, Performance, Client health, Usage |
+|  | **Import** | none: any file for the hotel, or a whole pack ([Import](#import)) |
 | Community | **Players**, **Moderation**, **Rooms**, **Groups** | Moderation: Reports, Word filter; Rooms: Rooms, Room models, Room polls, Import; Groups: Groups, Badge parts |
 | Shop | **Catalog** | Editor, Images, Audit (furni not sold, furni sold twice), Import, Backups, Vouchers, Songs, Recycler, Discounts |
 | World | **Hotel view**, **Notices**, **Reward tracks**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Online rewards**, **Content**, **Packs** | their own |
@@ -1954,6 +1957,66 @@ switch kept as one, and is saved with **Save** like any other change. On a hotel
 library of its own, the view's pictures it lacks are copied from Habbo as an asset job at once;
 players see them once the assets are published. Ticking the hotel's variables that are not among
 Habbo's removes those too: promos that are over, and any staff made themselves.
+
+## Import
+
+The **Import** page takes any file for the hotel, or several at once, dropped anywhere on it: a content pack, a
+furni, clothing, effect or pet bundle, a picture or a sound, a capture of Habbo's catalogue, a capture of its
+reward tracks. Each is read for what is in it, never for a kind chosen for it, and nothing is kept until
+**Install** is pressed. Anyone who may see the gamedata, the catalog, the packs or manage the reward tracks has the
+page; what you may not install is refused with why.
+
+Every file gets a card with what it is and what would become of it:
+
+| What is dropped in | What the card shows | What Install does |
+| --- | --- | --- |
+| A content pack | Its plan, as on the [Packs](#packs) page: staff edits it would replace first, each with the hotel's value beside the pack's | Installs it as ticked |
+| A furni bundle | Whether it is new, replaces the hotel's, or is the file the hotel has; the furni it would make, read from the file | Keeps it, and makes the furni and its offer unless unticked |
+| A clothing bundle | The same, and the [clothing form](#clothing-dropped-in-by-itself) | Keeps it, and makes the piece unless unticked |
+| An effect or pet bundle | The same | Keeps it |
+| A picture or a sound | Where it goes in the asset folder, to change when the file can't say: a picture as small as a badge is one, `icon_<number>.png` is a catalog icon | Keeps it at that path |
+| A catalogue capture | The plan of [Importing Habbo's catalogue](#importing-habbos-catalogue) | Takes it in as that page does, one step to undo |
+| A reward track capture | Its tracks, each with a tick | Takes in those ticked ([Reward tracks](reward-tracks.md)) |
+
+A file of Habbo's name is not taken until staff tick that Habbo's goes. One the hotel can't tell is listed with why.
+A gamedata file (furniture data, texts, a client config) is pointed to the page it is changed on.
+
+One **Install** does them all, in the order they need each other: bundles, then files, then clothing, then packs,
+then reward tracks, then the catalogue. A file that fails says why and keeps back only what depends on it; **Install**
+again does what is left, and makes nothing twice. As with every upload, players see it once the assets are
+[published](asset-bundles.md#publishing).
+
+### Clothing dropped in by itself
+
+A clothing bundle only holds pictures: nobody can wear it until a piece names its parts. The card has the form for
+one, filled in from the file:
+
+- **Kind**, from its name, else its parts; **Gender**, from the `_M_`, `_F_` or `_U_` in its name.
+- **Layers**, the one furthest back first, each with its picture and its colour: the wearer's first, their second, or
+  none of theirs. The file does not say which layer takes which, so the first two are a guess to look at.
+- **Hides other clothing**: what it covers, such as hair under a helmet. Nothing unless ticked.
+- **Who can wear it**: everyone, club members, or only who owns it. Clothing only its owner wears comes from a
+  furni that gives it: one the hotel has, or one dropped in with it. Without one the form says that nobody can get
+  it yet.
+
+`jacket_M_x` and `jacket_F_x` dropped in together share a form: two pieces, filled in once, given by the same furni.
+A file of several pieces has **Add another piece**, each with its own layers.
+
+Clothing the hotel already has gets no form. Its pictures are replaced and its pieces stay; parts the new file adds
+can be added to one of them, and parts it no longer has are a warning.
+
+**Make it wearable** unticked keeps the file without a piece. **Library → Clothing → Not wearable yet** lists those, each with the same form.
+The bundles the routes below name are kept first, by `POST /assets/upload`, which gives their parts the hotel's numbers.
+
+| Call | Answer |
+| --- | --- |
+| `POST /import/read` | Multipart `file` and `name` (default: the file's). What the file is, with nothing kept: `{ bundle }` (`kind`, `name`, `inHotel`, `isUnchanged`, `isHabbo`, `furniture`: the draft of a furni, `clothing`: what it draws, `problem`), `{ file }` (`path`, null when staff must say; `isPicture`, `width`, `height`, `inHotel`, `isUnchanged`, `isHabbo`, `problem`) or `{ gamedata }`. 422 for a file it can't tell. |
+| `POST /import/files` | Multipart `file`, `path` and `replaceHabbo`. Keeps a picture or a sound at a path of the asset folder. 204; 400 with why not. Catalog pictures need `catalog.manage`, every other file `gamedata.manage`. |
+| `GET /gamedata/clothing/unworn` | The names of the clothing bundles no piece draws from. |
+| `GET /gamedata/clothing/bundles/{name}` | What a bundle draws: its `kind` and `gender`, its `parts` with the colour guessed for each, the parts its pieces name that it has `lost`, its `pieces`, and a picture of it and of each layer. |
+| `POST /gamedata/clothing` | `{ pieces: [ { bundle, parts: [ { type, number, color } ], kind, gender, club, owned, hides, pieceId } ], furnitureId }`. Makes them as one change of the gamedata history, or adds the parts to `pieceId`; answers `{ ids }`. With `furnitureId`, that furni gives them. |
+
+A capture and a pack go through the routes of their own pages, which check what each needs.
 
 ## Packs
 

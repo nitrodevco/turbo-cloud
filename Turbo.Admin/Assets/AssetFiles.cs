@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Turbo.Admin.Content.Sections;
 using Turbo.Admin.Media;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
@@ -37,6 +39,15 @@ public sealed partial class AssetFiles(
 {
     /// <summary>The largest file one may be.</summary>
     public const int MAX_BYTES = MediaLibrary.UPLOAD_MAX_BYTES;
+
+    /// <summary>The sounds' folder in the asset folder.</summary>
+    private const string SOUNDS = SoundContentSection.NAME + "/";
+
+    /// <summary>The side a picture is at most to be taken for a badge: the client draws one at 40, and a few of Habbo's are larger.</summary>
+    private const int BADGE_SIDE = 50;
+
+    private const string NO_FOLDER =
+        "A picture's path starts with c_images/ and a sound's with sounds/.";
 
     private const string GIF = ".gif";
     private const string JSON = ".json";
@@ -124,6 +135,128 @@ public sealed partial class AssetFiles(
             await retry.ArrivedAsync([ContentNames.BadgePicture(code)], ct).ConfigureAwait(false);
 
         return row;
+    }
+
+    /// <summary>
+    /// What a picture or a sound would be kept as at <paramref name="path"/> of the asset folder -
+    /// or, when none is given, at the path that suits it (<see cref="PathOfAsync"/>) - with nothing
+    /// kept; null for a file that is neither.
+    /// </summary>
+    public async Task<AssetFilePlacing?> PlaceAsync(
+        string? path,
+        string fileName,
+        byte[] data,
+        CancellationToken ct
+    )
+    {
+        var type = MediaImageSize.TypeOf(data);
+
+        if (type is null && !IsMp3(data))
+            return null;
+
+        path = string.IsNullOrWhiteSpace(path)
+            ? await PathOfAsync(Path.GetFileName(fileName.Replace('\\', '/')), type, data, ct)
+                .ConfigureAwait(false)
+            : path.Trim();
+
+        var size = MediaImageSize.SizeOf(data);
+        var owner = path is null ? null : OwnerOf(path);
+        var row = owner is { } at
+            ? (await HeldAsync([at.Kind], [at], null, ct).ConfigureAwait(false)).FirstOrDefault()
+            : null;
+
+        return new AssetFilePlacing(
+            path,
+            type is not null,
+            size?.Width,
+            size?.Height,
+            row?.Hash is not null,
+            row?.Hash is { } hash && hash == store.HashOf(data),
+            row?.Source == AssetBundleSource.Habbo,
+            path is null ? null
+                : owner is { } kept ? ProblemOf(kept.Kind, kept.Name, data)
+                : NO_FOLDER
+        );
+    }
+
+    /// <summary>
+    /// Keeps a picture or a sound at a path of the asset folder (<see cref="KeepAsync"/>). Throws
+    /// <see cref="ArgumentException"/>, with why, for a path or a file that won't do, and for one of
+    /// Habbo's unless <paramref name="replaceHabbo"/> says that Habbo's is to go.
+    /// </summary>
+    public async Task KeepAtAsync(
+        string path,
+        byte[] data,
+        bool replaceHabbo,
+        PlayerId player,
+        CancellationToken ct
+    )
+    {
+        var (kind, name) = OwnerOf(path) ?? throw new ArgumentException(NO_FOLDER);
+        var held = await HeldAsync([kind], [(kind, name)], null, ct).ConfigureAwait(false);
+
+        if (!replaceHabbo && held.Exists(x => x.Source == AssetBundleSource.Habbo))
+            throw new ArgumentException(
+                $"{path} is a file of Habbo's: give this one another name, or say that Habbo's is to be replaced."
+            );
+
+        await KeepAsync(kind, name, data, player, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The kind that keeps the file at a path of the asset folder, and its name there; null outside its pictures and sounds.</summary>
+    public static (AssetBundleKind Kind, string Name)? OwnerOf(string path) =>
+        path.StartsWith(ImageLibraryPaths.ROOT, StringComparison.Ordinal)
+            ? ImageLibraryPaths.OwnerOf(path[ImageLibraryPaths.ROOT.Length..])
+        : path.StartsWith(SOUNDS, StringComparison.Ordinal)
+            ? (AssetBundleKind.Sound, path[SOUNDS.Length..])
+        : null;
+
+    /// <summary>
+    /// Where a file goes by itself: a sound with the sounds, a catalog icon by its name, a picture
+    /// over the one picture the hotel has of its name, and any other as small as a badge with the
+    /// badges. Null when nothing says, which is for staff to.
+    /// </summary>
+    private async Task<string?> PathOfAsync(
+        string file,
+        string? type,
+        byte[] data,
+        CancellationToken ct
+    )
+    {
+        if (type is null)
+            return SOUNDS + file;
+
+        if (ImageLibraryPaths.IsCatalogIcon(file))
+            return ImageLibraryPaths.ROOT + ImageLibraryPaths.CATALOGUE + file;
+
+        // The client asks for a badge and a catalog picture as .gif, also when it is a PNG.
+        var asked = type is "gif" or "png" ? Path.ChangeExtension(file, GIF) : file;
+        string[] names = [.. new[] { file, asked }.Distinct(StringComparer.Ordinal)];
+        string[] ends = [.. names.Select(x => "/" + x)];
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+        var held = await db
+            .AssetBundles.AsNoTracking()
+            .Where(x =>
+                ImageLibraryPaths.KINDS.Contains(x.Kind)
+                && (
+                    x.Name == names[0]
+                    || x.Name == names[names.Length - 1]
+                    || x.Name.EndsWith(ends[0])
+                    || x.Name.EndsWith(ends[ends.Length - 1])
+                )
+            )
+            .Select(x => new { x.Kind, x.Name })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var mine = held.Where(x => names.Contains(x.Name.Split('/')[^1])).ToList();
+
+        return mine.Count == 1 ? store.PathOf(mine[0].Kind, mine[0].Name)
+            : mine.Count == 0
+            && type is "gif" or "png"
+            && MediaImageSize.SizeOf(data) is { Width: <= BADGE_SIDE, Height: <= BADGE_SIDE }
+                ? ImageLibraryPaths.ROOT + ImageLibraryPaths.BADGES + asked
+            : null;
     }
 
     /// <summary>The files of these kinds a pack may hold (<see cref="AssetBundleEntityExtensions.HeldAsync"/>).</summary>

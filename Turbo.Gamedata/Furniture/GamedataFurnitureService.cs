@@ -589,17 +589,27 @@ internal sealed partial class GamedataFurnitureService(
 
         var path = bundles.FullPathOf(AssetBundleKind.Furniture, bundle);
 
-        if (!File.Exists(path))
-            return null;
+        return File.Exists(path)
+            ? await DraftFromFileAsync(
+                    bundle,
+                    await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false),
+                    ct
+                )
+                .ConfigureAwait(false)
+            : null;
+    }
 
+    public async Task<FurnitureDraft> DraftFromFileAsync(
+        string bundle,
+        byte[] data,
+        CancellationToken ct
+    )
+    {
         FurnitureAssetInfo info;
 
         try
         {
-            info = FurnitureAssetReader.Read(
-                await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false),
-                bundle
-            );
+            info = FurnitureAssetReader.Read(data, bundle);
         }
         catch (AssetFormatException ex)
         {

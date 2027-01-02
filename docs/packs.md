@@ -17,7 +17,8 @@ A new hotel has what `setup` gave it (room layouts, the navigator, currencies, a
 reward tracks and a table for the recycler if you want them, [Database](database.md#a-new-hotels-rows))
 and what it took in of Habbo's ([The First Hotel](first-hotel.md)). A **content pack** brings more: furni,
 catalog pages, chat bubbles, rooms, achievements, recycler prizes, and the texts that name them. It is a
-zip, installed on the panel's **Packs** page ([Admin panel](admin-panel.md#packs)).
+zip, installed on the panel's **Import** page beside any other file, or on its **Packs** page
+([Admin panel](admin-panel.md#import)).
 
 A pack is installed once, and what it brings becomes the hotel's. Every item is written into the
 hotel's own tables, through the same editor the panel saves that data with, and staff change or

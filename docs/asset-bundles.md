@@ -32,8 +32,9 @@ found by code).
 
 ## Uploading
 
-The panel has one upload, for any file. The server reads what the file is from its content, not its
-name or a kind chosen for it (`AssetBundleService.UploadFileAsync`):
+The panel's [Import](admin-panel.md#import) page takes any file, and shows what it is before it is kept. The server
+reads what the file is from its content, not its name or a kind chosen for it
+(`AssetBundleService.ReadFileAsync`, and `UploadFileAsync` to keep it):
 
 - **A library** (an SWF, a `.hab` or a `.nitro`, by its first bytes; a `.nitro` of the old layout,
   from before bundles were zips, by its layout, repacked as the current one) is converted, and its asset
@@ -55,11 +56,14 @@ name or a kind chosen for it (`AssetBundleService.UploadFileAsync`):
   the next free place (`pet_types`). The bundle's page shows the number, and for an effect how
   long one use of it lasts, which staff can set there.
   A furniture bundle no definition draws from yet can be made one from its own data (see
-  `docs/gamedata.md`, furniture of the hotel's own): the upload offers it.
+  `docs/gamedata.md`, furniture of the hotel's own): the import offers it, and for a clothing
+  bundle no piece draws from, the piece ([Clothing dropped in by itself](admin-panel.md#clothing-dropped-in-by-itself)).
   A content pack's furniture bundles (`content/bundles/furniture/`, `docs/packs.md`) are kept the same
   way, as uploads, without converting: a pack holds `.nitro` files as this server keeps them.
   Its pictures (`content/c_images/`) and sounds (`content/sounds/`) are kept at the same path
   here, as uploads too.
+- **A picture or a sound** is kept at its path in the folder (`AssetFiles`), which its name gives for a
+  catalog icon and its size for a badge; for any other picture staff say the path.
 - **A gamedata file** (furniture data, product data, figure data, the figure or effect map, texts,
   variables or a client config, as JSON, XML or text; `GamedataFileDetector`) is recognised and
   not taken: the hotel builds its gamedata from the database. The panel points to where it is
@@ -597,7 +601,7 @@ runs at a time; starting another while one runs is 409.
 | `PUT /assets/effects/{id}/duration` | Body `{ seconds }`, null for the hotel's usual length. 204; 404 for an effect the hotel has no row of, 400 for less than a second. |
 | `GET /assets/bundles/{kind}/{name}/file` | The `.nitro` file. |
 | `POST /assets/bundles` | Multipart `file` (a `.swf`, `.hab` or `.nitro`), `kind`, and `name` (default: the file's). Converts and keeps it as an upload; answers the `AssetBundle`. |
-| `POST /assets/upload` | Multipart `file` and `name` (default: the file's), any file, found by its content (see Uploading). `{ type: "bundle", bundle: AssetBundle }` or `{ type: "gamedata", gamedata: "furnidata"\|"productdata"\|"figuredata"\|"figuremap"\|"effectmap"\|"texts"\|"variables" }`; 422 with why when it can't be told what it is, 400 for a file it can't take. |
+| `POST /assets/upload` | Multipart `file`, `name` (default: the file's) and `replaceHabbo` (`true` to keep it over Habbo's library of that name, else 400), any bundle or gamedata file, found by its content (see Uploading). `{ type: "bundle", bundle: AssetBundle }` or `{ type: "gamedata", gamedata: "furnidata"\|"productdata"\|"figuredata"\|"figuremap"\|"effectmap"\|"texts"\|"variables" }`; 422 with why when it can't be told what it is, 400 for a file it can't take. |
 | `GET /assets/pending?relist=` | What a sync would download, without downloading it: `{ domain, revision, listedAt, kinds: [ { kind, listed, habboLibraries, upToDate, uploads, new, updated, items: [ { name, reason: "new"\|"updated", habboRevision, hotelRevision, error } ], truncated } ] }`, furniture, clothing, effects, pets, room libraries, badges, catalog icons and pictures, image library pictures and trax samples. Habbo's lists are read again after `SyncPreviewMinutes`, or now with `relist=true`; 502 when Habbo can't be read. |
 | `DELETE /assets/bundles/{kind}/{name}` | 204. A Habbo library is downloaded again by the next sync. |
 | `POST /assets/sync` | Starts a sync; answers the `AssetJob`. |

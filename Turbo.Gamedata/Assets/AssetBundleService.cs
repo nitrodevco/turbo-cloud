@@ -397,36 +397,76 @@ internal sealed partial class AssetBundleService(
         string? name,
         string fileName,
         byte[] data,
+        bool replaceHabbo,
         PlayerId player,
+        CancellationToken ct
+    )
+    {
+        var file = await ReadFileAsync(name, fileName, data, ct).ConfigureAwait(false);
+
+        if (file.Kind is not { } kind)
+        {
+            logger.LogInformation(
+                "Player {PlayerId} uploaded {FileName}, which is {File}; it is not taken",
+                player,
+                fileName,
+                file.Gamedata
+            );
+
+            return new AssetUploadResult { Gamedata = file.Gamedata };
+        }
+
+        if (file.IsHabbo && !replaceHabbo)
+            throw new ArgumentException(
+                $"{file.Name} is the name of a bundle of Habbo's: give the file another name, or say that Habbo's is to be replaced."
+            );
+
+        return new AssetUploadResult
+        {
+            Bundle = await KeepAsync(kind, file.Name, file.Bundle, player, ct)
+                .ConfigureAwait(false),
+        };
+    }
+
+    public async Task<AssetFileReading> ReadFileAsync(
+        string? name,
+        string fileName,
+        byte[] data,
         CancellationToken ct
     )
     {
         CheckFile(data);
 
         if (!IsLibrary(data))
-        {
-            if (GamedataFileDetector.Detect(data) is not { } file)
-                throw new AssetKindUnknownException(
+            return GamedataFileDetector.Detect(data) is { } file
+                ? new AssetFileReading { Gamedata = file }
+                : throw new AssetKindUnknownException(
                     $"{fileName} is neither a library (an SWF, a .hab or a .nitro) nor a gamedata file."
                 );
-
-            logger.LogInformation(
-                "Player {PlayerId} uploaded {FileName}, which is {File}; it is not taken",
-                player,
-                fileName,
-                file
-            );
-
-            return new AssetUploadResult { Gamedata = file };
-        }
 
         name = NameOf(name, fileName);
 
         var (kind, bundle) = await DetectAsync(name, fileName, data, ct).ConfigureAwait(false);
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+        var held = await FindAsync(dbCtx.AssetBundles.AsNoTracking(), kind, name, ct)
+            .ConfigureAwait(false);
 
-        return new AssetUploadResult
+        return new AssetFileReading
         {
-            Bundle = await KeepAsync(kind, name, bundle, player, ct).ConfigureAwait(false),
+            Kind = kind,
+            // As the hotel has it: a library is found by its name whatever the case.
+            Name = held?.Name ?? name,
+            Bundle = bundle,
+            InHotel = held?.Hash is not null,
+            IsUnchanged = held?.Hash is { } hash && hash == store.HashOf(bundle),
+            // Clothing of Habbo's stays Habbo's by name once its file was replaced: its parts are.
+            IsHabbo =
+                held?.Source == AssetBundleSource.Habbo
+                || (
+                    kind == AssetBundleKind.Figure
+                    && await figureLibraries.IsHabboAsync(name, ct).ConfigureAwait(false)
+                ),
         };
     }
 

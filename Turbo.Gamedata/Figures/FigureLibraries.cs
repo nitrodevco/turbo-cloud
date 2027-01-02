@@ -49,6 +49,17 @@ internal sealed class FigureLibraries(
     public Task<byte[]> KeepUploadAsync(string name, byte[] bundle, CancellationToken ct) =>
         KeepAsync(name, bundle, (book, parts) => book.KeepUpload(name, parts), ct);
 
+    /// <summary>Whether a library's name is one Habbo lists, so that an upload under it replaces Habbo's.</summary>
+    public async Task<bool> IsHabboAsync(string name, CancellationToken ct)
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        return await dbCtx
+            .FigureParts.AnyAsync(x => x.Library == name && x.HabboId != null, ct)
+            .ConfigureAwait(false);
+    }
+
     private async Task<byte[]> KeepAsync(
         string name,
         byte[] bundle,

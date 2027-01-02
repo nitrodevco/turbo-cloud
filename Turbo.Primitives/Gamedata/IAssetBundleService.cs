@@ -83,7 +83,8 @@ public interface IAssetBundleService
     /// <c>.nitro</c>) is kept as an uploaded bundle of the kind its asset data says - furniture,
     /// a pet, an effect or clothing, or, when the data says none, the kind a bundle of its name
     /// already is; a gamedata file is recognised and named, not taken. <paramref name="name"/>
-    /// defaults to the file's name without its extension. Throws
+    /// defaults to the file's name without its extension. One under a name of Habbo's is refused
+    /// unless <paramref name="replaceHabbo"/> says that Habbo's is to go. Throws
     /// <see cref="AssetKindUnknownException"/> when the content says what it is no way, and
     /// <see cref="System.ArgumentException"/>, with why, for a name, file or size it can't take.
     /// </summary>
@@ -91,7 +92,19 @@ public interface IAssetBundleService
         string? name,
         string fileName,
         byte[] data,
+        bool replaceHabbo,
         PlayerId player,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// What <see cref="UploadFileAsync"/> would take a file for, with nothing kept: refused as an
+    /// upload of it is, but for a name of Habbo's, which the answer tells.
+    /// </summary>
+    Task<AssetFileReading> ReadFileAsync(
+        string? name,
+        string fileName,
+        byte[] data,
         CancellationToken ct
     );
 
