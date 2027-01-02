@@ -183,6 +183,11 @@ one of these uses it, and does not copy a neighbour.
   own file whole (beside it, then moved): what is wanted with a request id, and what became of it with the
   time. A name changed on one side is changed on the other, and in both tests
   (`scripts/tests/test_imager_service.py`, `ImagerServiceStub`).
+- **The hotel works out what another process needs of it and hands over the values**, as `ImagerSettings` does in
+  `wanted.json`. The service read them from the served external variables over a copy of the client's own
+  configuration, so it knew neither which address is a folder on this server (each bundle went out through
+  the web server and back) nor when one moved. What is handed over goes stale, so its owner looks whether it
+  changed (`ClientImagerWatcher`).
 - **What happens when somewhere else changes is polled** (`ClientRepositoryWatcher`,
   `PluginUpdateWatcher`): a hotel need not be reachable from there, and no secret has to be set up at
   the other end. What was found is marked as seen *before* it is acted on, and the mark is taken back

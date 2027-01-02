@@ -72,15 +72,14 @@ public sealed class ClientImagerTests : IAsyncLifetime
         )
             File.Exists(Path.Combine(build, file)).Should().BeTrue(file);
 
-        (await File.ReadAllTextAsync(Path.Combine(build, "nitro-config.json"), Ct))
-            .Should()
-            .Contain("the client", "the service reads from it where the client's files are");
+        // What it is started with: ImagerSettingsTests.
         _service
-            .Wanted!.Value.GetProperty("hotel")
+            .Wanted!.Value.GetProperty("settings")
+            .GetProperty("IMAGER_FIGUREDATA_URL")
             .GetString()
             .Should()
             .Be(
-                "http://127.0.0.1:8090",
+                "http://127.0.0.1:8090/gamedata/figuredata_json/0",
                 "the hotel listens on every address, and this one is here"
             );
 

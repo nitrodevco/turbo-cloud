@@ -42,7 +42,6 @@ internal sealed class ClientSourceBuild(
 
     private const string CLIENT_PACKAGE = "@nitrodevco/nitro-react";
     private const string CLIENT_FOLDER = "packages/nitro-react";
-    private const string CLIENT_CONFIG = "public/config/nitro-config.json";
     private const string IMAGER_PACKAGE = "@nitrodevco/nitro-imager";
     private const string IMAGER_FOLDER = "packages/nitro-imager";
 
@@ -315,11 +314,7 @@ internal sealed class ClientSourceBuild(
                     ct
                 )
                 .ConfigureAwait(false);
-            kept = imager.Keep(
-                commit.Name,
-                ImagerFolder,
-                Path.Combine(ClientFolder, CLIENT_CONFIG)
-            );
+            kept = imager.Keep(commit.Name, ImagerFolder);
         }
 
         if (kept is null)

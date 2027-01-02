@@ -271,7 +271,8 @@ internal sealed class PublishedPets(
         }
     }
 
-    private static List<string> TypesOf(string? stored)
+    /// <summary>The names in the variable's value, each at its type's place, empty where it has none.</summary>
+    internal static List<string> TypesOf(string? stored)
     {
         if (string.IsNullOrWhiteSpace(stored))
             return [];

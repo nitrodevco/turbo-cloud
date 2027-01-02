@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -10,7 +11,6 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Primitives.ClientReleases.Enums;
 using Turbo.Primitives.ClientReleases.Snapshots;
 using Turbo.Runtime.Jobs;
-using Turbo.WebApi.Configuration;
 
 namespace Turbo.Gamedata.ClientReleases.Imager;
 
@@ -18,12 +18,12 @@ namespace Turbo.Gamedata.ClientReleases.Imager;
 /// The imagers built with the client, in a folder among the releases, and the service that runs the
 /// one the hotel wants (<c>scripts/imager/serve.mjs</c>). That is a process of its own, so images are
 /// drawn while the hotel restarts. The two meet only in this folder: the hotel writes which build it
-/// wants, and the service what became of it.
+/// wants and what that draws from, and the service what became of it.
 /// </summary>
 internal sealed class ClientImager(
     ClientReleaseStore store,
     IOptionsMonitor<ClientUpdateConfig> config,
-    IOptions<WebApiConfig> web,
+    ImagerSettings settings,
     TimeProvider time,
     ILogger<ClientImager> logger
 ) : IDisposable
@@ -35,13 +35,10 @@ internal sealed class ClientImager(
     private const string STATE = "state.json";
     private const string UNFINISHED = ".new";
 
-    /// <summary>What the service reads the imager's settings from, beside the hotel's own.</summary>
-    private const string CLIENT_CONFIG = "nitro-config.json";
-
     /// <summary>The imager's compiled library, which a build that runs by itself has with it.</summary>
     private const string OWN_PACKAGES = "dist/node_modules";
 
-    /// <summary>What a build is, besides the client's configuration.</summary>
+    /// <summary>What a build is, besides its <c>package.json</c>.</summary>
     private static readonly string[] PARTS = ["dist", "data"];
 
     /// <summary>After this long without a word of it, the service does not run: it writes every 5 seconds.</summary>
@@ -66,9 +63,9 @@ internal sealed class ClientImager(
     /// Keeps what a build left in the imager's package, to run while the repository is at another
     /// commit; null when it needs more than that, as those from before imagers were built here do.
     /// </summary>
-    public ImagerBuild? Keep(string commit, string package, string clientConfig)
+    public ImagerBuild? Keep(string commit, string package)
     {
-        if (!Directory.Exists(Path.Combine(package, OWN_PACKAGES)) || !File.Exists(clientConfig))
+        if (!Directory.Exists(Path.Combine(package, OWN_PACKAGES)))
             return null;
 
         // The same commit can be built again while the one before still runs.
@@ -79,7 +76,6 @@ internal sealed class ClientImager(
             Copy(Path.Combine(package, part), Path.Combine(folder, part));
 
         File.Copy(Path.Combine(package, "package.json"), Path.Combine(folder, "package.json"));
-        File.Copy(clientConfig, Path.Combine(folder, CLIENT_CONFIG));
 
         return build;
     }
@@ -122,7 +118,7 @@ internal sealed class ClientImager(
         {
             return $"The imager of {build.Commit} is still starting.";
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
             logger.LogError(ex, "The imager of {Commit} could not be handed over", build.Commit);
 
@@ -146,10 +142,48 @@ internal sealed class ClientImager(
                 return false;
 
             if (wanted is not null && wanted.Run != On)
-                await WriteAsync(new ImagerBuild(wanted.Build, wanted.Commit))
+                await WriteAsync(
+                        new ImagerBuild(wanted.Build, wanted.Commit),
+                        await settings.ReadAsync(ct).ConfigureAwait(false)
+                    )
                     .ConfigureAwait(false);
 
             return true;
+        }
+        finally
+        {
+            _asking.Release();
+        }
+    }
+
+    /// <summary>
+    /// Has the service start the imager anew when what that draws from is not where it was told: the
+    /// hotel published its artwork for the first time, or that moved.
+    /// </summary>
+    public async Task RefreshAsync(CancellationToken ct)
+    {
+        // Turned on, it is told.
+        if (!On)
+            return;
+
+        await _asking.WaitAsync(ct).ConfigureAwait(false);
+
+        try
+        {
+            if (await ReadWantedAsync().ConfigureAwait(false) is not { } wanted)
+                return;
+
+            var now = await settings.ReadAsync(ct).ConfigureAwait(false);
+
+            if (wanted.Settings is { } before && IsSame(before, now))
+                return;
+
+            logger.LogInformation(
+                "What the imager of {Commit} draws from moved, so it is started again",
+                wanted.Commit
+            );
+            await WriteAsync(new ImagerBuild(wanted.Build, wanted.Commit), now)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -236,7 +270,8 @@ internal sealed class ClientImager(
 
         try
         {
-            await WriteAsync(build).ConfigureAwait(false);
+            await WriteAsync(build, await settings.ReadAsync(ct).ConfigureAwait(false))
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -250,13 +285,13 @@ internal sealed class ClientImager(
             ? wanted
             : null;
 
-    private async Task WriteAsync(ImagerBuild build)
+    private async Task WriteAsync(ImagerBuild build, IReadOnlyDictionary<string, string> drawsFrom)
     {
         var wanted = new WantedImager(
             Guid.NewGuid().ToString("N"),
             build.Build,
             build.Commit,
-            HotelAddress(),
+            drawsFrom,
             On
         );
         var path = Path.Combine(Root, WANTED);
@@ -308,16 +343,10 @@ internal sealed class ClientImager(
             (var why, null) => $"The imager of {build.Commit} does not run. {why}",
         };
 
-    /// <summary>The web host's address from this same server, which may listen on every address it has.</summary>
-    private string HotelAddress()
-    {
-        var url = web.Value.Url.TrimEnd('/');
-
-        foreach (var every in new[] { "://0.0.0.0", "://[::]", "://*", "://+" })
-            url = url.Replace(every, "://127.0.0.1", StringComparison.Ordinal);
-
-        return url;
-    }
+    private static bool IsSame(
+        IReadOnlyDictionary<string, string> before,
+        IReadOnlyDictionary<string, string> now
+    ) => before.Count == now.Count && !before.Except(now).Any();
 
     private static void Copy(string from, string to)
     {

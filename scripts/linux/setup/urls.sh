@@ -60,8 +60,6 @@ move_hotel() {
   now 100 15 "Restarting the hotel"
   systemctl restart turbo-server
   wait_for_server
-  # It asks the server where its files are as it starts.
-  if has imager "$PARTS"; then systemctl restart turbo-imager; fi
 }
 
 # It ended before the hotel moved, for whatever reason. certbot may have the names it would have had by

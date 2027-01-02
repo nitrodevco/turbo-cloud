@@ -39,7 +39,8 @@ internal sealed partial class PublishedAddresses(
     IOptions<AssetBundleConfig> config
 )
 {
-    private const string BUNDLE_NAME = "%libname%.nitro";
+    /// <summary>What follows a bundle kind's folder in its address.</summary>
+    internal const string BUNDLE_NAME = "%libname%.nitro";
 
     /// <summary>What Habbo's own pictures' addresses start with, in every one of its countries.</summary>
     private static readonly string HABBO_PICTURES = HabboUrls.LIBRARY_FILE[
@@ -510,10 +511,10 @@ internal sealed partial class PublishedAddresses(
     private static string Listed(IEnumerable<string> names) =>
         string.Join(", ", names.Order(StringComparer.Ordinal));
 
-    private static string AddressOf(string publicUrl, AssetBundleKind kind, string name) =>
+    internal static string AddressOf(string publicUrl, AssetBundleKind kind, string name) =>
         $"{publicUrl.Trim().TrimEnd('/')}/{AssetBundleStore.FolderOf(kind)}/{name}";
 
-    private static bool IsWebAddress(string address) =>
+    internal static bool IsWebAddress(string address) =>
         Uri.TryCreate(address, UriKind.Absolute, out var url)
         && (url.Scheme == Uri.UriSchemeHttp || url.Scheme == Uri.UriSchemeHttps);
 

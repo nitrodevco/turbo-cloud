@@ -163,6 +163,17 @@ check_client() {
   say "       To try again: sudo turbo deploy client"
 }
 
+# It runs once it has something to draw from, which is what the hotel published.
+check_imager() {
+  has imager "$PARTS" && has_client || return 0
+  if jq -e '.settings | .IMAGER_TEMPLATES_URL and .IMAGER_FIGURE_BUNDLE_URL' \
+    "$DIR/server/.deploy/shared/client-releases/imager/wanted.json" >/dev/null 2>&1; then
+    answers "$IMAGER_URL" "200 400 404" /avatar
+  else
+    say "  $IMAGER_URL draws once you publish the hotel's assets: Gamedata > Sync & publish in the admin panel."
+  fi
+}
+
 build_hotel() {
   if [ "$INSTALLED" = yes ]; then
     heading "Saving your changes"
@@ -278,7 +289,7 @@ check_hotel() {
   check_client
   answers "$GAMEDATA_URL" 200 /external_variables/0
   answers "$GAME_URL" 101
-  if has imager "$PARTS" && has_client; then answers "$IMAGER_URL" "200 400 404" /avatar; fi
+  check_imager
   if [ "$ASSETS" = here ]; then
     answers "$ASSETS_URL" 200 /turbo-check.txt
     as_turbo rm -f "$DIR/www/assets/turbo-check.txt"

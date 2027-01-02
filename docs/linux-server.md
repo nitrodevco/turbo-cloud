@@ -404,8 +404,8 @@ Both come from [nitro-next](https://github.com/nitrodevco/nitro-next), and the h
   one in the panel, and the client has it the next time it is opened, without a build.
 - **The imager** (`nitro-imager`) draws avatars, badges, pets and furniture, and takes about 1 GB of memory. It is a
   service of its own, `turbo-imager`, which takes up each new build by itself: [The Imager](client-releases.md#the-imager).
-  It reads where the hotel's clothing and furniture are each time it starts, so restart it after you publish to an
-  asset host for the first time, in the panel or with `sudo turbo restart imager`. Anything else it can be told goes in
+  It starts drawing within a minute of your first publish to the [asset host](#the-asset-host), and reads the files
+  straight from the folder when that is this server. Anything else it can be told goes in
   `/srv/turbo/server/.deploy/shared/client-releases/imager/.env`.
 
 ### Building the Client

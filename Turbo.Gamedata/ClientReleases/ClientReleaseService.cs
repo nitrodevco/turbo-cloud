@@ -557,7 +557,7 @@ internal sealed class ClientReleaseService(
     }
 
     /// <summary>
-    /// Once the server runs: what was turned on or off while it did not. It builds no imager then, as
+    /// Once the server runs: what was turned on or off, or moved, while it did not. It builds no imager then, as
     /// one that takes the server down with it would do so at every start.
     /// </summary>
     private async Task StartImagerAsync(CancellationToken ct)
@@ -565,6 +565,7 @@ internal sealed class ClientReleaseService(
         var live = await FindLiveAsync(ct).ConfigureAwait(false);
 
         await imager.FollowAsync(live?.Build, ct).ConfigureAwait(false);
+        await imager.RefreshAsync(ct).ConfigureAwait(false);
         await imager.TidyAsync().ConfigureAwait(false);
     }
 

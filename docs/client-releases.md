@@ -207,6 +207,8 @@ The public site has a setting of its own, `Turbo:Web:AvatarImageUrl`:
 - If the imager ends, it is started again.
 - It starts with the clothing, furniture and badges the hotel has then. **Restart** on the page starts the same build anew,
   after you published clothing for example.
+- It needs the hotel's artwork to draw from, so on a new hotel it runs once you have
+  [published that](asset-bundles.md#publishing) for the first time. Until then the page says what it lacks.
 - If a deploy can't *build* the imager, nothing of that commit goes live, as with a client that can't be built.
 - A release from before the hotel could run its imager goes live without: the one before goes on.
 
@@ -216,9 +218,17 @@ The hotel keeps the build that runs, the one to go back to and the newest, in `i
 
 ### Its settings
 
-The service asks the hotel for them each time it starts an imager: where clothing, effects, pets, furniture, figure
-data and badge parts are, from the client's own configuration with the hotel's
-[external variables](gamedata.md) over it. So there is nothing to fill in.
+There is nothing to fill in: the hotel works them out and puts them in `wanted.json`, and the service starts the imager
+with them.
+
+| What | Where the imager reads it |
+| --- | --- |
+| Clothing, effects, pets, furniture, the avatar data, badge part pictures | Where players load them from, by the hotel's [external variables](gamedata.md), or where you [published](asset-bundles.md#publishing) them while there is no variable for one. When that is a publish target that is a **folder on this server**, straight from the folder; at any other, by its public URL. Badge part pictures you have not published yet are looked for where a publish will put them, so avatars are drawn without them. |
+| Figure data, furnidata, the figure and effect maps, the badge parts' table | The hotel's own, from its web host on this server. That takes [`Turbo:Gamedata:Enabled`](gamedata.md). A variable that names another host's file is followed. |
+| The pet types | `renderer.petTypes`, or the imager's own list without it. |
+
+The hotel looks each minute whether any of it moved, such as after your first publish or when you changed a target, and
+has the imager started anew with what it is now.
 
 To set something by hand, put it in a file `.env` in the folder `imager`, and press **Restart**. It takes every setting
 of nitro-imager's
