@@ -31,6 +31,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
     state/                         which version of each is live, and which one failed
     undo                           how to go back, while a deploy is changing the database
     shared/plugins/                plugin folder, kept across releases
+    shared/packs/                  the files of installed content packs (Turbo:Packs:Directory), kept across releases
     shared/assets/                 asset bundles (Turbo:Assets:Directory), kept across releases
     shared/assets/.before-updates/ the same as it was at each backup, as hard links
     shared/camera/                 camera photos, room thumbnails, starter room pictures, kept across releases

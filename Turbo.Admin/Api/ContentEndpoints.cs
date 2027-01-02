@@ -139,28 +139,36 @@ internal sealed partial class ContentEndpoints(
             "/groups/parts",
             (GroupBadgePartRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await groups.SavePartAsync(0, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await groups.SavePartAsync(0, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPut(
             "/groups/parts/{id:int}",
             (int id, GroupBadgePartRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await groups.SavePartAsync(id, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await groups.SavePartAsync(id, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPost(
             "/groups/colors",
             (GroupColorRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await groups.SaveColorAsync(0, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await groups.SaveColorAsync(0, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPut(
             "/groups/colors/{id:int}",
             (int id, GroupColorRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await groups.SaveColorAsync(id, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await groups.SaveColorAsync(id, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapGet("/currencies", async (CancellationToken ct) =>
@@ -170,7 +178,7 @@ internal sealed partial class ContentEndpoints(
             "/currencies",
             (CurrencyRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await currencies
                             .SaveAsync(0, request, ContentAccess.Actor(http), ct)
                             .ConfigureAwait(false)
@@ -181,7 +189,7 @@ internal sealed partial class ContentEndpoints(
             "/currencies/{id:int}",
             (int id, CurrencyRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await currencies
                             .SaveAsync(id, request, ContentAccess.Actor(http), ct)
                             .ConfigureAwait(false)
@@ -190,7 +198,7 @@ internal sealed partial class ContentEndpoints(
         );
         group.MapDelete("/currencies/{id:int}", (int id, HttpContext http, CancellationToken ct) =>
             ContentAccess.ChangeAsync(async () =>
-                Removed(
+                AdminResults.Removed(
                     await currencies
                         .DeleteAsync(id, ContentAccess.Actor(http), ct)
                         .ConfigureAwait(false)
@@ -204,33 +212,41 @@ internal sealed partial class ContentEndpoints(
             "/pets/breeds",
             (PetBreedRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await pets.SaveBreedAsync(0, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await pets.SaveBreedAsync(0, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPut(
             "/pets/breeds/{id:int}",
             (int id, PetBreedRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await pets.SaveBreedAsync(id, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await pets.SaveBreedAsync(id, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPost(
             "/pets/speech",
             (PetSpeechRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await pets.SaveSpeechAsync(0, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await pets.SaveSpeechAsync(0, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPut(
             "/pets/speech/{id:int}",
             (int id, PetSpeechRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await pets.SaveSpeechAsync(id, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await pets.SaveSpeechAsync(id, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapDelete("/pets/speech/{id:int}", (int id, HttpContext http, CancellationToken ct) =>
             ContentAccess.ChangeAsync(async () =>
-                Removed(await pets.DeleteSpeechAsync(id, ct).ConfigureAwait(false))
+                AdminResults.Removed(await pets.DeleteSpeechAsync(id, ct).ConfigureAwait(false))
             )
         );
         group.MapGet("/chat-styles", ListChatStylesAsync);
@@ -245,7 +261,7 @@ internal sealed partial class ContentEndpoints(
             "/chat-styles",
             (ChatStyleRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await chatStyles
                             .SaveAsync(0, request.ToEdit(), AdminIdentity.Of(http).PlayerId, ct)
                             .ConfigureAwait(false)
@@ -256,7 +272,7 @@ internal sealed partial class ContentEndpoints(
             "/chat-styles/{id:int}",
             (int id, ChatStyleRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await chatStyles
                             .SaveAsync(id, request.ToEdit(), AdminIdentity.Of(http).PlayerId, ct)
                             .ConfigureAwait(false)
@@ -265,15 +281,16 @@ internal sealed partial class ContentEndpoints(
         );
         group.MapDelete("/chat-styles/{id:int}", (int id, HttpContext http, CancellationToken ct) =>
             ContentAccess.ChangeAsync(async () =>
-                Removed(
+                AdminResults.Removed(
                     await chatStyles
                         .DeleteAsync(id, AdminIdentity.Of(http).PlayerId, ct)
                         .ConfigureAwait(false)
                 )
             )
         );
-        group.MapPost("/chat-styles/import", ImportChatStylesAsync);
         // What taking in the client's styles would do: the Sync & publish page's From Habbo tab.
+        group.MapPost("/chat-styles/import", ImportChatStylesAsync);
+
         group.MapGet("/chat-styles/import-client", async (CancellationToken ct) =>
         {
             try
@@ -329,7 +346,7 @@ internal sealed partial class ContentEndpoints(
             "/navigator/categories",
             (NavigatorFlatCategoryRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await navigator.SaveFlatCategoryAsync(0, request, ct).ConfigureAwait(false)
                     )
                 )
@@ -343,7 +360,7 @@ internal sealed partial class ContentEndpoints(
                 CancellationToken ct
             ) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await navigator.SaveFlatCategoryAsync(id, request, ct).ConfigureAwait(false)
                     )
                 )
@@ -352,14 +369,16 @@ internal sealed partial class ContentEndpoints(
             "/navigator/categories/{id:int}",
             (int id, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Removed(await navigator.DeleteFlatCategoryAsync(id, ct).ConfigureAwait(false))
+                    AdminResults.Removed(
+                        await navigator.DeleteFlatCategoryAsync(id, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPost(
             "/navigator/event-categories",
             (NavigatorEventCategoryRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await navigator.SaveEventCategoryAsync(0, request, ct).ConfigureAwait(false)
                     )
                 )
@@ -373,7 +392,7 @@ internal sealed partial class ContentEndpoints(
                 CancellationToken ct
             ) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(
+                    AdminResults.Saved(
                         await navigator
                             .SaveEventCategoryAsync(id, request, ct)
                             .ConfigureAwait(false)
@@ -384,28 +403,36 @@ internal sealed partial class ContentEndpoints(
             "/navigator/event-categories/{id:int}",
             (int id, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Removed(await navigator.DeleteEventCategoryAsync(id, ct).ConfigureAwait(false))
+                    AdminResults.Removed(
+                        await navigator.DeleteEventCategoryAsync(id, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPost(
             "/navigator/tabs",
             (NavigatorContextRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await navigator.SaveContextAsync(0, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await navigator.SaveContextAsync(0, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapPut(
             "/navigator/tabs/{id:int}",
             (int id, NavigatorContextRequest request, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Saved(await navigator.SaveContextAsync(id, request, ct).ConfigureAwait(false))
+                    AdminResults.Saved(
+                        await navigator.SaveContextAsync(id, request, ct).ConfigureAwait(false)
+                    )
                 )
         );
         group.MapDelete(
             "/navigator/tabs/{id:int}",
             (int id, HttpContext http, CancellationToken ct) =>
                 ContentAccess.ChangeAsync(async () =>
-                    Removed(await navigator.DeleteContextAsync(id, ct).ConfigureAwait(false))
+                    AdminResults.Removed(
+                        await navigator.DeleteContextAsync(id, ct).ConfigureAwait(false)
+                    )
                 )
         );
     }
@@ -751,11 +778,6 @@ internal sealed partial class ContentEndpoints(
 
             return Results.Ok(forum);
         });
-
-    private static IResult Saved(int id) => Results.Ok(new { id });
-
-    private static IResult Removed(bool removed) =>
-        removed ? Results.NoContent() : Results.NotFound();
 
     /// <summary>A definition as the catalog reads it; refused when it isn't one.</summary>
     private static AchievementDefinition Read(string? json)

@@ -161,19 +161,27 @@ public sealed class WiredUserBoxFieldsTests
             { "action.43.E9", typeof(WiredActionUserToFurni), "wf_act_user_to_furni", [2], true },
             { "action.43.E9", typeof(WiredActionUserToFurni), "wf_act_user_to_furni", [3], false },
             // action.52.E9-E11: NumberInputParam(13, 0, 10000), NumberInputParam(2, 0, 2), type
-            // radio 0/1 (actiontypes/_-K1A.as:40-44).
+            // radio 0/1 (actiontypes/_-K1A.as:40-44). Of the numbers the editor takes, the server
+            // keeps an effect the hotel has, or none.
             {
                 "action.52.E9",
                 typeof(WiredActionGiveEffect),
                 "wf_act_give_effect",
-                [10000, 2, 0],
+                [HotelEffects.LAST, 2, 0],
                 true
             },
             {
                 "action.52.E9",
                 typeof(WiredActionGiveEffect),
                 "wf_act_give_effect",
-                [10001, 2, 0],
+                [0, 2, 0],
+                true
+            },
+            {
+                "action.52.E9",
+                typeof(WiredActionGiveEffect),
+                "wf_act_give_effect",
+                [HotelEffects.LAST + 1, 2, 0],
                 false
             },
             {

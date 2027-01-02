@@ -1,8 +1,12 @@
+using System.Collections.Immutable;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Content;
+using Turbo.Primitives.Achievements;
+using Turbo.Primitives.Achievements.Enums;
 using Turbo.Primitives.Players.Providers;
+using Turbo.Primitives.Players.Wallet;
 using Turbo.Tests.Catalog;
 using Xunit;
 using static Turbo.Tests.Catalog.CatalogFixture;
@@ -21,11 +25,16 @@ public sealed class AdminCurrencyEditorTests : IDisposable
     private readonly CatalogFixture _catalog = new();
     private readonly AdminCurrencyEditor _editor;
 
+    /// <summary>The hotel's achievements, as the catalog publishes them.</summary>
+    private ImmutableArray<AchievementDefinition> _achievements = [];
+
     public AdminCurrencyEditorTests()
     {
+        _catalog.Fakes.Handlers["get_Current"] = _ => _achievements;
         _editor = new AdminCurrencyEditor(
             _catalog.Db,
             _catalog.Fakes.Create<ICurrencyTypeProvider>(),
+            _catalog.Fakes.Create<IAchievementCatalog>(),
             NullLogger<AdminCurrencyEditor>.Instance
         );
     }
@@ -151,6 +160,41 @@ public sealed class AdminCurrencyEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task A_batch_saves_what_is_taken_together_and_reloads_once()
+    {
+        BatchSave<CurrencyRequest>[] batch =
+        [
+            new(0, new("tokens", "silver", null, null)),
+            new(0, new("coins", "silver", null, null)),
+            new(0, new("diamonds", "activity_points", 9, null)),
+            new(DUCKETS_ROW, new("pixels", "activity_points", 0, null)),
+            new(CREDITS_ROW, new("credits", "credits", null, false)),
+            new(DUCKETS_ROW, new("seasonal", "activity_points", 7, null)),
+        ];
+        bool[] taken = [true, false, false, true, false, false];
+
+        (await _editor.SaveManyAsync(batch, ACTOR, dryRun: true, Ct))
+            .Select(x => x.Done)
+            .Should()
+            .Equal(taken);
+        (await _editor.ListAsync(Ct)).Items.Should().HaveCount(3, "a dry run saves nothing");
+        Reloads().Should().Be(0);
+
+        var saved = await _editor.SaveManyAsync(batch, ACTOR, dryRun: false, Ct);
+
+        saved.Select(x => x.Done).Should().Equal(taken);
+        saved[1].Refusal.Should().Contain("silver is a currency already");
+        saved[2].Refusal.Should().Contain("called diamonds already");
+        saved[4].Refusal.Should().Contain("Credits can't be turned off");
+        saved[5].Refusal.Should().Contain("can't become another kind");
+        Reloads().Should().Be(1);
+        (await _editor.ListAsync(Ct))
+            .Items.Select(x => x.Name)
+            .Should()
+            .BeEquivalentTo("credits", "pixels", "diamonds", "tokens");
+    }
+
+    [Fact]
     public async Task Only_a_currency_nothing_uses_is_deleted()
     {
         var unused = await _editor.SaveAsync(
@@ -177,5 +221,63 @@ public sealed class AdminCurrencyEditorTests : IDisposable
         (await _editor.DeleteAsync(other, ACTOR, Ct)).Should().BeTrue();
         (await _editor.ListAsync(Ct)).Items.Select(x => x.Id).Should().NotContain(other);
         (await _editor.DeleteAsync(other, ACTOR, Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_currency_an_achievement_pays_in_stays_and_keeps_its_kind()
+    {
+        var seasonal = await _editor.SaveAsync(
+            0,
+            new CurrencyRequest("seasonal", "activity_points", 105, null),
+            ACTOR,
+            Ct
+        );
+
+        // Archived: nobody earns it any more, and it still owes the awards it opened.
+        _achievements =
+        [
+            new()
+            {
+                Id = 1,
+                Key = "collector",
+                Revision = 1,
+                Category = "identity",
+                Source = "identity.figure-change",
+                Reducer = AchievementReducer.Counter,
+                State = AchievementState.Archived,
+                Levels =
+                [
+                    new()
+                    {
+                        Requirement = 1,
+                        BadgeCode = "ACH_Collector1",
+                        Rewards =
+                        [
+                            new() { Currency = CurrencyKind.ActivityPoints(105), Amount = 5 },
+                        ],
+                    },
+                ],
+            },
+        ];
+
+        var delete = () => _editor.DeleteAsync(seasonal, ACTOR, Ct);
+        var rekind = () =>
+            _editor.SaveAsync(
+                seasonal,
+                new CurrencyRequest("seasonal", "activity_points", 106, null),
+                ACTOR,
+                Ct
+            );
+
+        (await delete.Should().ThrowAsync<ArgumentException>()).WithMessage(
+            "*1 achievement pays in it; turn it off instead*"
+        );
+        (await rekind.Should().ThrowAsync<ArgumentException>()).WithMessage(
+            "*1 achievement pays in it*"
+        );
+
+        _achievements = [];
+
+        (await _editor.DeleteAsync(seasonal, ACTOR, Ct)).Should().BeTrue();
     }
 }

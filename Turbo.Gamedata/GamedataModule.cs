@@ -10,14 +10,17 @@ using Turbo.Gamedata.ChatStyles;
 using Turbo.Gamedata.ClientModules;
 using Turbo.Gamedata.ClientReleases;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Files;
 using Turbo.Gamedata.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Gamedata.HandItems;
 using Turbo.Gamedata.History;
 using Turbo.Gamedata.HotelView;
+using Turbo.Gamedata.Pets;
 using Turbo.Gamedata.Plugins;
 using Turbo.Gamedata.Products;
 using Turbo.Gamedata.Texts;
@@ -27,6 +30,7 @@ using Turbo.Habbo.Client;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Plugins;
 using Turbo.Primitives.Texts;
 using Turbo.WebApi;
@@ -92,20 +96,48 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<IGamedataFileService>(sp =>
             sp.GetRequiredService<IThemeFileService>()
         );
-        services.AddSingleton<IGamedataFurnitureService, GamedataFurnitureService>();
+        services.AddSingleton(sp => new FurnitureBehaviourLibrary(
+            sp.GetService<IInstalledPacks>(),
+            sp.GetRequiredService<IContentNumbers>()
+        ));
+        services.AddSingleton<IContentNumbers, ContentNumberReader>();
+        services.AddSingleton<GamedataFurnitureService>();
+        services.AddSingleton<IGamedataFurnitureService>(sp =>
+            sp.GetRequiredService<GamedataFurnitureService>()
+        );
+        services.AddSingleton<IContentSection, FurnitureContentSection>();
+        services.AddSingleton<IContentSection, FurnitureBehaviourContentSection>();
         services.AddSingleton<IGamedataHistoryService, GamedataHistoryService>();
-        services.AddSingleton<IGamedataTextService, GamedataTextService>();
+        services.AddSingleton<GamedataTextService>();
+        services.AddSingleton<IGamedataTextService>(sp =>
+            sp.GetRequiredService<GamedataTextService>()
+        );
+        services.AddSingleton<IContentSection, TextContentSection>();
         services.AddSingleton<IGamedataProductService, GamedataProductService>();
         services.AddSingleton<IGamedataVariableService, GamedataVariableService>();
         services.AddSingleton<IHabboVariableService, HabboVariableService>();
         services.AddSingleton<IHotelViewService, HotelViewService>();
         services.AddSingleton<IHotelTextProvider, HotelTextProvider>();
         services.AddSingleton<IHandItemCatalog, HandItemCatalog>();
+        services.AddSingleton<ClientFigureNumbers>();
+        services.AddSingleton<FigureLibraries>();
+        services.AddSingleton<IAvatarEffectProvider, AvatarEffectProvider>();
+        services.AddSingleton<EffectLibraries>();
+        services.AddSingleton<IContentSection, EffectContentSection>();
+        services.AddSingleton<PetLibraries>();
+        services.AddHostedService<LibraryAdoption>();
         services.AddSingleton<IGamedataFigureService, GamedataFigureService>();
+        services.AddSingleton<GamedataClothingService>();
+        services.AddSingleton<IGamedataClothingService>(sp =>
+            sp.GetRequiredService<GamedataClothingService>()
+        );
+        services.AddSingleton<IContentSection, ClothingContentSection>();
         services.AddSingleton<IFigureDataProvider, FigureDataProvider>();
         services.AddSingleton<IGamedataImportJobs, FurnitureImportJobs>();
         services.AddAssetBundleServices();
-        services.AddSingleton<IChatStyleService, ChatStyleService>();
+        services.AddSingleton<ChatStyleService>();
+        services.AddSingleton<IChatStyleService>(sp => sp.GetRequiredService<ChatStyleService>());
+        services.AddSingleton<IContentSection, ChatStyleContentSection>();
         services.AddAssetPublishingServices();
         services.AddClientReleases(builder);
         services.AddHostedService<HabboReleaseWatcher>();

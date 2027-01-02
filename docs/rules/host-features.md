@@ -7,11 +7,12 @@
 - [Web routes](#web-routes)
 - [Updates](#updates)
 - [Themes](#themes)
+- [Content packs](#content-packs)
 - [AI continuations](#ai-continuations)
 
 Rules for host-side features an operator drives from the admin panel: hand items and vending
 configuration, asset discovery and jobs, the furniture library, the web host's routes, updating the hotel,
-themes, and AI continuations.
+themes, content packs, and AI continuations.
 [`CONTEXT.md`](../../CONTEXT.md) says which type owns each of them.
 
 ## Hand items and vending
@@ -25,8 +26,9 @@ themes, and AI continuations.
   the tests passed while every real hand item showed "Asset missing". A fixture for client art is
   named as a real bundle names it: open one (`assets/bundled/figures/hh_human_item.nitro` is a
   zip) before writing it.
-- Furniture import applies known vending defaults only while creating floor definitions assigned
-  the vending logic. Preserve existing server fields.
+- A furniture write gives a definition the behaviour a pack or the server has for it only as it
+  makes the definition or sets its logic (`FurnitureBehaviourApplier.Apply`), and only when the
+  definition holds none. Preserve existing server fields.
 - Vending repairs require an explicit versioned preview selection. Revalidate after beginning the
   selected-row transaction, preserve custom JSON and saved access unless explicitly accepted,
   and commit the entire selected batch with its history. Import defaults never rewrite existing
@@ -317,6 +319,213 @@ and the two leave each other files in `Turbo:Updates:Directory` ([`scripts/linux
 - Theme creation and package installation (staging, the key reservation, publishing under the
   reload gate, rollback) are a boundary of the plugin manager: [`CONTEXT.md`](../../CONTEXT.md),
   *Hard boundaries*.
+
+## Content packs
+
+A pack gives the hotel rows of its own tables (`docs/packs.md`). `PackInstaller` (`Turbo.Packs/`) owns the
+rules (`PackRules`) and the ledger; a section (`IContentSection`, beside the service that owns its data)
+only says what an item is and how the hotel reads and saves its rows.
+
+- **A pack is not a plugin.** Packs were a `content/` folder in a plugin first. The hotel's own rows
+  then came with what a plugin has and a row has not: on and off, rollback, an uninstall that
+  tried to take back what players used. A pack is installed once, and what it gave is the hotel's.
+  A plugin that ships hotel data ships a pack beside it.
+- **The pack wins over what staff changed of its rows, and staff are asked first.** An update exists
+  to bring the hotel up to the pack, and keeping every edited row left hotels on old versions with
+  no word of it. Where people made the hotel differ (`PackConflict`), the report carries both values
+  and the plan asks; what goes by itself is in `PackRules.Decide` and nowhere else. A new
+  section answers `Compared` with what staff can read, since that is what they are shown.
+- **Without somebody to ask, nothing staff did is replaced.** A retry has no plan, so it writes only
+  items that waited, as the hotel itself, and leaves a row staff made or changed meanwhile.
+- **Default data is neither a migration nor a table in C#.** What every new hotel starts with is in
+  `scripts/sql/fresh-start/` (`docs/database.md`), which `setup` runs when staff say so; what a
+  hotel adds later is a pack staff install. The one exception is what Habbo's own furni do
+  (`Turbo.Database/Furniture/Defaults/`), which lies beneath what a pack says. No row is ever put
+  in on start: the currency seed migration wrote rows into every hotel as it migrated, an install
+  nobody asked for, and was retired.
+- **A section writes through the editor the panel uses, as one batch with a dry run.** The
+  editor's save of one row is a batch of one (`BatchSaves`), so a pack's item and a row staff
+  typed pass the same checks. The room model import had its own loop over the single save and its
+  own "replace" rule beside the editor's.
+- **An item's key is what the client knows the row by, checked in the client.** Event categories
+  were keyed by name, with a new "no two of one name" rule in the editor to make that work, until
+  Habbo's own list and `RoomAdsCatalogWidget` showed the client never shows the name: it titles a
+  category by `navigator.searchcode.title.eventcategory__<id>`. The key is the number, the new
+  row takes the number the item names, and the name rule was taken out again.
+- **`Normalize` gives an item the JSON the hotel's row reads back as**: trimmed, cased and
+  defaulted as the editor stores it. The ledger's hash is of the row as the hotel has it after
+  the write, read back through the section, never of what the pack held, so a value the editor
+  adjusts does not read as "staff changed it" at the next install.
+- **A pack holds no id and reserves none.** A new row takes the next id the hotel has free, and
+  the ledger ties the item's key to it. Achievement packs declared id ranges
+  (`IAchievementPack.IdRanges`, 1001 for Habbo's, 100000 for a hotel's own) so that two packs
+  could not collide, and the catalog refused an id outside its owner's range. The key was
+  already unique, and the client compares an achievement's id only with itself.
+- **Nor does it hold a number of the hotel's inside a value.** Clothing, effects and pets are
+  numbered by each hotel, and their numbers are in outfits, furni params, offers, prizes and wired.
+  A section writes each through `ContentNumbers.ToPack` as it reads the hotel's row and through
+  `ToHotel` as it gives one (`docs/packs.md`, *Names in place of numbers*), asks `ToHotel().Missing` in
+  `MissingAsync`, and passes `Normalize` through `ContentNumbers.Tidy`. Where the numbers are is said
+  once for each kind of data (`FurnitureContentNumbers`, `RoomCopyNumbers`, `EffectCustomParams`,
+  `ContentTranslation.Figure`), and the same function goes both ways. A new place that holds such a
+  number goes in there, or a pack of it puts the wrong clothes on somebody in the next hotel.
+- **Waiting is for what the hotel can be given; refusing is for what is wrong with the item.**
+  `MissingAsync` asks the domain's own check (`AchievementCatalog.LackingAsync` uses the lookups
+  `Validate` uses) and never restates it. Installed at startup, the Habbo achievements were one
+  import: a single missing badge text refused all 168 and logged a warning nobody saw.
+- **What the hotel has to have is asked of what is being published, not of all it holds.** The
+  catalog checked every achievement's badge image and text on each import, so on a hotel that
+  started with Habbo's and had no badge images yet, turning one off was refused over another's.
+- **A domain that has an audited write path is written through it, as one batch.** The
+  achievements section publishes through `AchievementCatalog.ImportAsync`, which the panel and
+  the console use: a new revision, never an edited row. `achievement sync` was a second way to
+  bring definitions in, with its own report of missing texts and images.
+- **What uses a row across sections is part of its editor's "in use".** A pack's achievement pays in
+  the pack's currency, and deleting that currency left the catalog refusing every later publish
+  ("Invalid reward payload or currency"). `AdminCurrencyEditor.InUseAsync` counts the
+  achievements that pay in it.
+- **What the server reads of installed packs, it reads from the files it keeps, by their
+  revision.** `IInstalledPacks.ItemsAsync` answers a section's items of every pack the hotel has,
+  and `Revision` moves whenever that can change: an install or a retry. The furni library keeps
+  the behaviours it read until the revision moves (`FurnitureBehaviourLibrary`).
+- **A write that makes what a pack waits for says so after it has let go of its lock.**
+  `GamedataFurnitureService` queues the classnames it made and calls `IPackRetry.ArrivedAsync` once
+  `GamedataWriteLock` is released; the retry gives the waiting items through that same service.
+  Installs and retries take turns (`PackInstaller`'s `_turn`), and an arrival that comes in during a
+  turn is kept and run by whoever ends the turn, never started inside it: a section's own write may be
+  what made the furni, and a retry begun there would wait for the turn its caller holds.
+- **Wait only for what a row can't be written without.** A recycler prize is its level's number
+  and a furni's classname, read when a recycle draws, so it is installed whether or not the
+  hotel has either. Its first form waited for its level, which the prize never needed.
+- **A plan counts in what the pack's own earlier sections bring.** A section names what its
+  items give the hotel (`IContentSection.Brings`, in `ContentNames`' words), and the plan takes
+  a later item whose every missing name is on its way as given, without asking its editor: the
+  editor checks against rows a plan has not written. Before, a pack with a currency and an
+  achievement that pays in it planned the achievement as waiting and installed it as given.
+- **A pack holds any file the hotel keeps.** The files section took catalog pictures alone at
+  first, so an achievement's badges had to be uploaded by hand before its pack. `ImageContentSection`
+  and `SoundContentSection` take a file by its path in the asset folder, whichever kind keeps it,
+  and what may be kept under a name is `AssetFiles.ProblemOf`, for a pack and an upload alike. A
+  new kind of asset gets its place in a section in the same change.
+- **A file is read before it is kept, by the code that keeps it.** `IAssetBundleService.ReadFileAsync` and
+  `UploadFileAsync` share their reading, and `AssetFiles` places a picture for the preview, for the
+  import and for a pack. A preview with a reading of its own would promise what the install refuses.
+- **What the Import page installs goes through the route of the page that owns it.** `ImportEndpoints`
+  reads files and keeps those with no route of their own (pictures and sounds); packs, captures, rooms, chat
+  bubbles, bundles, furni and clothing use theirs, with their checks, and the panel's `runImport` only orders the
+  calls. Something new to import gets its place in `recognise.ts` or `/import/read`.
+- **No page has an upload window for what Import takes.** Nearly every page had one, each with rules of its own:
+  the Library's replaced Habbo's file without a word, and a badge's picture had a route for itself. A page that lacks a file links to Import, and says what the file is to be kept as
+  with `importTo` (`lib/importTo.ts`). What stays beside a field is an upload into an editor with unsaved
+  changes (the image picker), and it keeps its file through the import's route.
+- **A section whose rows are changed on more than one page says what each needs**
+  (`IContentSection.InstallNodesOf`): catalog pictures need the catalog's node and badges the
+  gamedata's, though both are `c_images`.
+- **An item names exactly one row.** A pack's furniture behaviour is for the classname it says and
+  no colour variant of it. The server's own lists do match `fridge*2` by its base name, which a
+  ledger can't follow: one item would stand for rows it does not list, and nothing could say
+  which of them it gave.
+- **What the server gives by itself is not the hotel's own** (`IContentSection.IsBuiltIn`). A
+  fridge taken in from Habbo holds the server's drinks, which nobody at the hotel chose, so an
+  install gives a pack's over them without asking staff to choose. The ledger has that row as given,
+  never adopted.
+- **What players come to own is made once** (`IContentSection.Updates` false). A room is its
+  owner's once built, so the installer answers unchanged for a row the pack gave that still
+  exists, without reading, hashing or comparing it. Hashing a room to tell whether staff changed it
+  would call every room a player furnished changed, and write the pack's copy over it.
+- **A row with no key of its own is matched by its id or not at all** (`Listed` false). The
+  rooms section answers `ReadAsync` for the ids the ledger or a new pack names and ignores a
+  pack's keys, so a hotel's room is never adopted for sharing a file's name. Its rows carry no
+  value; a room is exported only in `WritePackAsync`, for the rows a new pack takes. Reading
+  the value in `ReadAsync` would export every room of a pack on each update to compare it.
+- **What a real write made is recorded without the caller's cancellation.** A room has no key to
+  find it by afterwards, so one the ledger did not hear of is built again by the next install.
+  The installer reads back and saves with no token after a write that was not a dry run, and
+  a section that makes costly things one by one answers for each (a failed or stopped one as
+  refused) instead of throwing after some were made.
+- **A choice that must hold for a later retry is stored with the pack; one for this install is
+  not.** Whose the rooms are is asked once and kept in `content_packs.room_owner`: a furni that
+  arrives weeks later brings no staff member to ask, and a room that waited must not go to
+  someone else than the rooms built at the install. Building without the missing furni is said
+  for one install and forgotten.
+- **Nothing a section needs is asked of items the installer will not write.** `MissingAsync`
+  gets the items that would be written, not the whole pack: planning a room walks its every
+  furni, and an update asked that of every room already built.
+- **A row's target is what stays the same when the row is saved again.** The reward track store
+  writes a track whole, so its row id changes with every save; the ledger's target is the track's
+  own id. A target that moved would read as "staff deleted the row" at the next install.
+- **An item never holds a number that is the hotel's own.** A reward track stores the id of the
+  furni a prize draws, which is another number in every hotel: the item names the classname, the
+  section writes the id, and reads the classname back. The seeded tracks held Habbo's numbers,
+  which named no furni or the wrong one on every hotel but Habbo.
+- **A pack's write is logged as the pack's, under the staff member who installed it.** The
+  command log's source is `pack` (`AdminActionLog.PACK_SOURCE`) and the arguments end with
+  `for <pack key>`: the source column holds 16 characters, so the key does not go in it. An
+  editor writes its line through `AdminActionLog`, and takes the pack's key beside the actor;
+  the reward track editor had a private copy of the log's write that could only say `panel`.
+- **A file that comes with an item is told by what it holds, not by its bytes.** A chat style's
+  bitmap is in the item's value as a hash of its size and pixels (`ChatStyleService.PixelsOf`).
+  The hotel keeps Habbo's PNG files as Habbo wrote them and its own as its encoder writes them,
+  so a hash of the file would call a style changed for being saved again. The bytes are read
+  from the pack's folder as the item is written (`ContentBatch.Folder`); the ledger never holds
+  them.
+- **A domain whose every save rebuilds something saves a section as one batch.** The chat style
+  service built the client's bundle after each style, and a plugin's seed looped over the single
+  save. `SaveManyAsync` saves them in one transaction, so a later style is checked against the
+  earlier ones and a dry run leaves nothing, and builds once. The single save is a batch of one.
+- **A second way in is removed when a section replaces it.** A plugin's `chatstyles/` folder was
+  read on every load with its own rule for which bubbles to add, and the panel took a whole
+  bundle file. Both went with the `chat-styles` section: one format, one set of outcomes.
+- **A row's value is what the pack would say of it, or it is updated forever.** The ledger
+  takes an untouched row for changed when its read-back differs from the pack's item, and
+  writes it again on every install. So the furniture item leaves out what another section puts
+  on the definition (its behaviour's section) and every field that is a plain definition's, and
+  the write keeps what it leaves out. Check a new section with a second install of the same
+  pack: every item is unchanged.
+- **A shared file is its own section, not a field of the rows that use it.** A furni's bundle
+  in the furni's value made one changed file read as every colour's change. `bundles` has its own
+  ledger rows and is installed before `furniture`.
+- **A folder in `content/` is a section.** There is no list of folder names set aside for
+  sections' files (`files`, `bundles`): an item's files lie in its own section's folder, and a
+  folder no section has is reported.
+- **A section of files alone extends `FileContentSection`.** Bundles and pictures
+  differ in the key a path has, the hash and the store behind them; reading the folder, the
+  faults, the ledger's value and the export are the base's.
+- **What staff arrange is not what the pack gave.** A catalog page's parent is where it is
+  first put. The section hashes a page without it (`IContentSection.Compared`), so a page staff
+  moved is still as the pack gave it and an update leaves it where it is. Hashed with the parent,
+  a moved page would be listed as changed by staff, and moved back by every update.
+- **An item of several rows is saved whole or not at all.** A catalog page is the page and its
+  offers, saved as one step of the editor's history; an offer the editor refuses undoes the
+  step. Half a page reads back as a page staff changed, and the next plan would say so.
+- **A choice staff make of the hotel's rows names the row by its id.** The page new catalog
+  pages go under is `PackInstallOptions.CatalogParentId`. Its first form was the page's link
+  key, which a page need not have and the panel's own tree does not pick by. A pack names
+  another row by its key; staff name the hotel's by what the panel holds.
+- **Deleting what a pack no longer has is the ledger's call, never the pack's.** Only a section
+  whose pack may be the whole table can (`IPruningContentSection`), and then only
+  rows the pack gave that are still as given go, through the section's own `RemoveAsync`,
+  for a section the pack still has items of and whose file read without a fault. The catalogue
+  import this replaced deleted every page its capture lacked, the hotel's own with them, and
+  needed a mark on each page to be usable; a list that failed to read would have emptied the
+  catalog.
+- **What an install gives has arrived.** The installer queues what each given item brings
+  (`Brings`) for the retry, so an item of a later section or another pack that waited for it
+  is given with no section saying so. A section calls `IPackRetry.ArrivedAsync`
+  itself only for rows that are made outside an install (the furni library's own writes, an uploaded
+  bundle's parts, effect or pet, a piece of clothing staff make).
+- **What a section ends an install with goes in `InstalledAsync`, not at the end of
+  `WriteAsync`.** After a section's write come the ledger's save, the rows the install deletes
+  and every later section. The catalog pages' section published at the end of its write: a
+  page pruned by the same install stayed in front of players, a pack with pages and a front
+  page published twice, and a publish that threw lost the ledger's record of pages already
+  saved. The installer calls `InstalledAsync` once every section is done, for each section
+  that added, changed or deleted a row; sections that end with the same thing share one call
+  that does nothing the second time (`CatalogContentPublish`).
+- **An item that is the whole of something has one constant key and one constant target.** The
+  catalog's root and its front page are one item each: the featured items are deleted and made
+  again by every save, so their row ids are no target, and the ledger knows the front page as
+  the one thing it is.
 
 ## AI continuations
 

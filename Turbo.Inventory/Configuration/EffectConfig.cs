@@ -13,11 +13,11 @@ public class EffectConfig
 {
     public const string SECTION_NAME = "Turbo:Effects";
 
-    /// <summary>Seconds one use of an effect lasts, unless <see cref="DurationOverrides"/> names it.</summary>
+    /// <summary>
+    /// Seconds one use of an effect lasts, unless the effect has a length of its own
+    /// (<c>avatar_effects.duration_seconds</c>, set on the panel's Assets page).
+    /// </summary>
     public int DefaultDurationSeconds { get; init; } = 3600;
-
-    /// <summary>Seconds one use lasts, by effect id, for the effects that differ from the default.</summary>
-    public Dictionary<int, int> DurationOverrides { get; init; } = [];
 
     /// <summary>
     /// Effects that are costumes. Only a player wearing one of theirs gets through the Costume Gate
@@ -100,25 +100,15 @@ public class EffectConfig
         226,
     ];
 
-    /// <summary>The highest effect id a player can be given or ask for; the client has none past it.</summary>
-    public int MaxEffectId { get; init; } = 10000;
-
-    /// <summary>Whether a player can be given the effect: an id from 1 to the highest, and not reserved.</summary>
-    public bool CanGive(int effectId) =>
-        effectId >= 1 && effectId <= MaxEffectId && !ReservedEffectIds.Contains(effectId);
-
     /// <summary>Copies of one effect a player can hold waiting to be activated.</summary>
     public int MaxCopiesPerType { get; init; } = 99;
 
     /// <summary>Different effects a player can own; a collection that grows per grant needs a cap.</summary>
     public int MaxDistinctEffects { get; init; } = 500;
 
-    /// <summary>Seconds one use of the effect lasts; never below one, because the client divides by it.</summary>
-    public int GetDurationSeconds(int effectId) =>
-        System.Math.Max(
-            1,
-            DurationOverrides.TryGetValue(effectId, out var seconds)
-                ? seconds
-                : DefaultDurationSeconds
-        );
+    /// <summary>
+    /// Seconds one use of an effect lasts: its own length when it has one, or the default; never
+    /// below one, because the client divides by it.
+    /// </summary>
+    public int GetDurationSeconds(int? own) => System.Math.Max(1, own ?? DefaultDurationSeconds);
 }

@@ -10,6 +10,7 @@ using Turbo.Players.Grains.Subscriptions;
 using Turbo.Primitives.Catalog.Snapshots;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Guilds.Grains;
 using Turbo.Primitives.Guilds.Snapshots;
 using Turbo.Primitives.Inventory;
@@ -203,6 +204,15 @@ public sealed class PaidGoodsTests : IDisposable
                     _world.Fakes,
                     _world.Db,
                     PLAYER
+                );
+                _world.Fakes.Handlers[nameof(IGivableEffects.CanGive)] = _ => true;
+                GrainHarness.Replace<IGivableEffects>(
+                    effects,
+                    _world.Fakes.Create<IGivableEffects>()
+                );
+                GrainHarness.Replace<IAvatarEffectProvider>(
+                    effects,
+                    _world.Fakes.Create<IAvatarEffectProvider>()
                 );
                 await effects.OnActivateAsync(Ct);
                 await effects.GivePurchasedEffectAsync(8, 1, paid, Ct);

@@ -248,6 +248,9 @@ public sealed record EffectIconsResponse(IReadOnlyDictionary<int, string> Icons)
         new(icons.ToDictionary(x => x.Key, x => Convert.ToBase64String(x.Value)));
 }
 
+/// <summary>How long one use of an effect lasts; null for the hotel's usual length.</summary>
+public sealed record EffectDurationRequest(int? Seconds);
+
 /// <summary>A file in a bundle's zip.</summary>
 public sealed record AssetBundleFileResponse(string Name, long Size);
 
@@ -264,7 +267,8 @@ public sealed record AssetBundleDetailResponse(
     DateTime UpdatedAt,
     bool Used,
     string Path,
-    AssetBundleFileResponse[] Files
+    AssetBundleFileResponse[] Files,
+    int? EffectDurationSeconds
 )
 {
     public static AssetBundleDetailResponse From(AssetBundleDetail detail)
@@ -283,7 +287,8 @@ public sealed record AssetBundleDetailResponse(
             bundle.UpdatedAt,
             bundle.Used,
             detail.Path,
-            [.. detail.Files.Select(x => new AssetBundleFileResponse(x.Name, x.Size))]
+            [.. detail.Files.Select(x => new AssetBundleFileResponse(x.Name, x.Size))],
+            detail.EffectDurationSeconds
         );
     }
 }

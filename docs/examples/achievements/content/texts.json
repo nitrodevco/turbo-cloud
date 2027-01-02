@@ -1,0 +1,7 @@
+[
+    { "key": "quests.christmas.name", "value": "Christmas" },
+    { "key": "badge_name_ACH_TwelveDaysOfChristmas", "value": "Twelve Days of Christmas" },
+    { "key": "badge_desc_ACH_TwelveDaysOfChristmas", "value": "Log in on %limit% of the 12 days of Christmas." },
+    { "key": "badge_name_ACH_ChristmasRooms", "value": "Christmas Rooms" },
+    { "key": "badge_desc_ACH_ChristmasRooms", "value": "Visit %limit% of the Christmas rooms." }
+]

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Pets;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Pets.Providers;
 
 namespace Turbo.Admin.Content;
@@ -15,10 +16,11 @@ namespace Turbo.Admin.Content;
 /// Pets as staff manage them. Pet breeds and pet speech are rows the server keeps in its
 /// providers: each change reloads them, so pets in rooms use it at once.
 /// </summary>
-public sealed class AdminPetEditor(
+public sealed partial class AdminPetEditor(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IPetBreedProvider breeds,
-    IPetSpeechProvider speech
+    IPetSpeechProvider speech,
+    IGamedataTextService texts
 )
 {
     public const int SPEECH_MAX_LENGTH = 100;

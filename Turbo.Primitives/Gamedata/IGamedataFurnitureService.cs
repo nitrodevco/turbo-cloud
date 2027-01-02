@@ -49,10 +49,14 @@ public interface IGamedataFurnitureService
 
     /// <summary>
     /// Takes in the release's furniture. Null when there is no such release; otherwise the
-    /// change set made, which is null too when the hotel already had everything.
+    /// change set made, which is null too when the hotel already had everything. An item whose
+    /// classname a furni of the hotel's own has (<see cref="FurnitureImportAction.Clash"/>) is
+    /// left out, unless that definition's id is in <paramref name="takeAsHabbo"/>: then it is
+    /// Habbo's furni from here on, and takes Habbo's values as a first import gives them.
     /// </summary>
     public Task<GamedataChangeSetSnapshot?> ImportAsync(
         int releaseId,
+        IReadOnlyCollection<int> takeAsHabbo,
         PlayerId? player,
         CancellationToken ct
     );
@@ -94,11 +98,15 @@ public interface IGamedataFurnitureService
     );
 
     /// <summary>
-    /// The definition a furniture bundle's own data says it would be (<see cref="FurnitureDraft"/>).
-    /// Null when there is no furniture bundle of that name with a file. Throws
-    /// <see cref="System.ArgumentException"/> when its file can't be read.
+    /// The definition a furniture bundle's own data says it would be (<see cref="FurnitureDraft"/>),
+    /// if the <c>.nitro</c> file were kept under the name <paramref name="bundle"/>. Throws
+    /// <see cref="System.ArgumentException"/> when the file can't be read.
     /// </summary>
-    public Task<FurnitureDraft?> DraftFromBundleAsync(string bundle, CancellationToken ct);
+    public Task<FurnitureDraft> DraftFromFileAsync(
+        string bundle,
+        byte[] data,
+        CancellationToken ct
+    );
 
     /// <summary>
     /// Makes a definition of <paramref name="type"/> with these fields (furnidata and server keys,

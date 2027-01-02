@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Turbo.Database.Entities.Permissions;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 
 namespace Turbo.Database.Extensions;
@@ -81,6 +83,20 @@ public static class PermissionEntityExtensions
             Value = entity.Value,
             ExpiresAt = entity.ExpiresAt,
         };
+
+    /// <summary>
+    /// The rows that make a player the hotel's owner at <paramref name="now"/>: a
+    /// <c>permissions.superuser</c> of their own that is on and has not run out.
+    /// </summary>
+    public static IQueryable<PlayerPermissionNodeEntity> OfOwners(
+        this IQueryable<PlayerPermissionNodeEntity> nodes,
+        DateTime now
+    ) =>
+        nodes.Where(x =>
+            x.Node == PermissionNodes.Permissions.SUPERUSER
+            && x.Value
+            && (x.ExpiresAt == null || x.ExpiresAt > now)
+        );
 
     /// <summary>One player's rows, read separately, as the resolver's input.</summary>
     public static PlayerPermissionAssignmentsSnapshot ToAssignmentsSnapshot(

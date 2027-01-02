@@ -13,9 +13,9 @@ using Xunit;
 namespace Turbo.Tests.Quests;
 
 /// <summary>
-/// Reward tracks are kept in the database, not configuration: Habbo's two tracks are put there
-/// as its client was sent them (RewardTracks, 2026-10-18 official client capture), a configured
-/// track is moved in, and a saved change is what players get next, without a restart.
+/// Reward tracks are kept in the database, not configuration: a configured track is moved in,
+/// and a saved change is what players get next, without a restart. Habbo's own tracks are rows
+/// <c>setup</c> offers a new hotel (<c>scripts/sql/fresh-start/reward-tracks.sql</c>).
 /// </summary>
 public sealed class RewardTrackStoreTests : IDisposable
 {
@@ -27,68 +27,20 @@ public sealed class RewardTrackStoreTests : IDisposable
     public void Dispose() => _db.Dispose();
 
     [Fact]
-    public async Task Habbos_introduction_and_habboween_tracks_are_seeded_whole_once()
+    public async Task A_type_is_counted_once_a_track_has_a_task_of_it_however_the_track_spells_it()
     {
-        await SeedAsync();
-        await SeedAsync();
         var store = Store();
+        var track = Track("habboween2026");
+        // Habbo sends its action types in upper case; the server names them in lower.
+        track.Tasks[0].ActionType = "PET_OTHER_USERS_ROOM";
 
-        await store.ReloadAsync(Ct);
+        store.Counts(RewardTrackActionTypes.PET_OTHER_USERS_ROOM).Should().BeFalse();
 
-        store.Tracks.Select(x => x.Id).Should().Equal("introduction", "habboween2026");
-        var introduction = store.Tracks[0];
-        introduction.Theme.Should().Be("blue");
-        introduction.Premium!.TaskPointsBoost.Should().Be(1.2);
-        (introduction.Premium.CostCredits, introduction.Premium.CostDiamonds)
-            .Should()
-            .Be((100, 100));
-        introduction.Tasks.Should().HaveCount(30);
-        introduction.Tasks.Sum(x => x.Levels.Count).Should().Be(61);
-        introduction
-            .Tasks[0]
-            .Levels.Select(x => (x.RequiredCount, x.Points))
-            .Should()
-            .Equal((1, 10), (5, 20), (20, 30));
-        introduction.Prizes.Should().HaveCount(49);
-        introduction.Prizes.Count(x => x.Premium).Should().Be(18);
-        introduction
-            .Prizes.Should()
-            .Contain(x => x.Id == "free_008" && x.ProductType == ProductDisplayType.Pet)
-            .And.Contain(x => x.Id == "premium_011" && x.ProductType == ProductDisplayType.Bot)
-            .And.Contain(x => x.Id == "free_031" && x.RewardTypeId == "JRH31");
+        await store.SaveAsync([track], Ct);
 
-        var habboween = store.Tracks[1];
-        habboween.Theme.Should().Be("red");
-        (habboween.Premium!.CostCredits, habboween.Premium.CostDiamonds).Should().Be((75, 75));
-        habboween.Tasks.Should().HaveCount(17);
-        habboween.Tasks.Sum(x => x.Levels.Count).Should().Be(31);
-        habboween.Tasks.Sum(x => x.Levels.Sum(l => l.Points)).Should().Be(1800);
-        habboween.Tasks.Count(x => x.ActionType == "CUSTOM_WIRED_ACTION").Should().Be(9);
-        habboween.Prizes.Should().HaveCount(60);
-        habboween.Prizes.Min(x => x.RequiredPoints).Should().Be(100);
-        habboween
-            .Prizes.Should()
-            .Contain(x => x.Id == "free30" && x.RequiredPoints == 1650 && x.RewardTypeId == "DAD18")
-            .And.Contain(x => x.Id == "premium30" && x.RewardTypeId == "DAD19");
-        RewardTrackRules.Problem(store.Tracks).Should().BeNull();
-    }
-
-    [Fact]
-    public async Task Every_action_type_of_habbos_tracks_is_one_the_server_counts()
-    {
-        await SeedAsync();
-        var store = Store();
-
-        await store.ReloadAsync(Ct);
-
-        store
-            .Tracks.SelectMany(x => x.Tasks)
-            .Select(x => x.ActionType.ToLowerInvariant())
-            .Distinct()
-            .Should()
-            .HaveCount(35)
-            .And.BeSubsetOf(RewardTrackActionTypes.ALL);
         store.Counts(RewardTrackActionTypes.PET_OTHER_USERS_ROOM).Should().BeTrue();
+        store.Counts(RewardTrackActionTypes.DANCE).Should().BeTrue();
+        store.Counts(RewardTrackActionTypes.WAVE).Should().BeFalse("no task is that any more");
         store.Counts("not_a_type").Should().BeFalse();
     }
 
@@ -147,16 +99,17 @@ public sealed class RewardTrackStoreTests : IDisposable
     [Fact]
     public async Task A_configured_track_the_database_lacks_is_moved_in_and_the_databases_own_wins()
     {
-        await SeedAsync();
-        var custom = Track("custom");
-        var introduction = Track("introduction");
-        _config = new() { Tracks = [introduction, custom] };
+        var saved = Track("introduction");
+        saved.Theme = "blue";
+        await Store().SaveAsync([saved], Ct);
+
+        _config = new() { Tracks = [Track("introduction"), Track("custom")] };
         var store = Store();
 
         await store.ReloadAsync(Ct);
 
-        store.Tracks.Select(x => x.Id).Should().Equal("introduction", "habboween2026", "custom");
-        store.Tracks[0].Tasks.Should().HaveCount(30, "the database's Introduction is kept");
+        store.Tracks.Select(x => x.Id).Should().Equal("introduction", "custom");
+        store.Tracks[0].Theme.Should().Be("blue", "the database's Introduction is kept");
         (await store.DeleteAsync("custom", Ct)).Should().BeTrue();
         await store.ReloadAsync(Ct);
         store.Tracks.Select(x => x.Id).Should().NotContain("custom");

@@ -11,8 +11,7 @@
 
 Gamedata > Media library in the [admin panel](admin-panel.md) is one searchable index of every image
 the hotel can show, wherever it is kept, and where each one is shown. Staff find a picture there by
-name, path or tag instead of typing an address, copy the value a field stores for it, and upload new
-ones. The admin API under `/api/admin/media` serves the same index to the panel's image picker.
+name, path or tag instead of typing an address, and copy the value a field stores for it. The admin API under `/api/admin/media` serves the same index to the panel's image picker.
 
 The catalog's pictures and icons are in the index, so the picker finds them for a catalog page's
 fields, but the page does not list them (it asks with `catalog=false`): Catalog > Images does, in
@@ -67,20 +66,23 @@ Catalog > Images deletes under `catalog.manage`.
 
 ## Uploading
 
-Upload one or many images at once (drop them onto the page, or choose them): PNG, GIF, JPEG or WebP,
-each at most 4 MB and named for its type. They go into the image library's chosen folder
-(`c_images/<folder>/`) and are recorded like any asset, so the next
+The page's **Import** button leads to the panel's [Import](admin-panel.md#import) page, set to keep
+pictures in `c_images/web_promo/`; each picture's card takes another path. They are PNG, GIF, JPEG or
+WebP, each at most 4 MB and named for its type, and are recorded like any asset, so the next
 [publish](asset-bundles.md#publishing) sends them where the client loads them. Players see them once
-the assets are published. The catalog's pictures and icons are uploaded on Catalog > Images, and
-pictures from a catalog page's own fields too, through the catalog's routes and `catalog.manage`
-([admin panel](admin-panel.md)); this API takes neither.
+the assets are published.
+
+A field that shows pictures also uploads from its picker, so an editor with unsaved changes stays
+open. It keeps them by the same route (`POST /api/admin/import/files`), in the folder the field's pictures are
+in, or `c_images/uploads/`. A picture with the name of one of Habbo's is refused there: the Import
+page asks before it replaces one.
 
 Tags (lowercase, found by search) are kept in the asset folder's `.media/tags.json`, beside the
 images they name, so every server sharing the folder sees them; a publish does not send it.
 
 ## API
 
-Reading needs `admin.gamedata.view`; uploading, renaming, tagging and deleting need `gamedata.manage`
+Reading needs `admin.gamedata.view`; renaming, tagging and deleting need `gamedata.manage`
 as well, and each change goes to the command log as `media`.
 
 | Call | Answers |
@@ -88,6 +90,5 @@ as well, and each change goes to the command log as `media`.
 | `GET /api/admin/media?q=&kind=&source=&shape=&used=all\|used\|unused&minWidth=&maxWidth=&minHeight=&maxHeight=&sort=name\|modified\|size\|used&desc=&page=&size=&catalog=` | `{ total, items, facets: { kinds, sources }, canManage }`; `kind`, `source` and `shape` take comma lists, `shape` keeps images that give that value (`relative`, `catalogpicture`, `catalogicon`, `clientimage`, `plugin`, `url`); `catalog=false` leaves the catalog's pictures and icons out, uncounted; paths sort by the numbers in them (`icon_2` before `icon_10`) |
 | `GET /api/admin/media/item?id=` | one image with `usedOn` |
 | `GET /api/admin/media/file?id=` | its bytes, before any publish |
-| `POST /api/admin/media` (form: `files`, `folder`) | `{ items, refused: [{ file, why }] }`; into the image library only |
 | `PATCH /api/admin/media/item?id=` `{ name?, tags? }` | the image; a rename keeps its folder and type |
 | `DELETE /api/admin/media/item?id=` | 204, or 409 `{ message, usedOn }`; 400 for a catalog picture or icon |

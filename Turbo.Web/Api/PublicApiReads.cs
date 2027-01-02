@@ -37,9 +37,6 @@ internal sealed class PublicApiReads(
     IAchievementCatalog achievements
 )
 {
-    private const string BADGE_NAME = "badge_name_";
-    private const string BADGE_DESC = "badge_desc_";
-
     /// <summary>Flash <c>HabboLocalizationManager._romanNumerals</c>: a badge's level as <c>%roman%</c>.</summary>
     private static readonly string[] ROMAN_NUMERALS =
     [
@@ -456,10 +453,7 @@ internal sealed class PublicApiReads(
 
         var hotel = await texts
             .GetTextsAsync(
-                codes
-                    .SelectMany(code => new[] { code, AchievementBadgeCodes.BaseOf(code) })
-                    .SelectMany(code => new[] { BADGE_NAME + code, BADGE_DESC + code })
-                    .Distinct(StringComparer.Ordinal),
+                codes.SelectMany(AchievementBadgeCodes.TextKeysOf).Distinct(StringComparer.Ordinal),
                 ct
             )
             .ConfigureAwait(false);
@@ -491,7 +485,10 @@ internal sealed class PublicApiReads(
                         .Replace("%limit%", limit, StringComparison.Ordinal)
                     : none;
 
-            found[code] = (Worded(BADGE_NAME, code), Worded(BADGE_DESC, string.Empty));
+            found[code] = (
+                Worded(AchievementBadgeCodes.NAME_KEY, code),
+                Worded(AchievementBadgeCodes.DESCRIPTION_KEY, string.Empty)
+            );
         }
 
         return found;

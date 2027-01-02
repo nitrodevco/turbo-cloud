@@ -34,6 +34,9 @@ public interface IAssetBundleStore
     /// </summary>
     bool IsValidName(AssetBundleKind kind, string name);
 
+    /// <summary>The hash <see cref="WriteAsync"/> answers for these bytes, with nothing written: their SHA-1 in lowercase hex.</summary>
+    string HashOf(byte[] bundle);
+
     /// <summary>Writes a bundle's file whole, replacing any before it; returns its SHA-1 in lowercase hex.</summary>
     Task<string> WriteAsync(AssetBundleKind kind, string name, byte[] bundle, CancellationToken ct);
 

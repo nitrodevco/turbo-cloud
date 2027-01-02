@@ -37,4 +37,11 @@ public sealed record FurnitureImportPreview
     /// </summary>
     [Id(7)]
     public required int FilesToRead { get; init; }
+
+    /// <summary>
+    /// Items whose classname a furni of the hotel's own has. They are left out of the import;
+    /// <see cref="Items"/> lists them first, each with what taking it as Habbo's would change.
+    /// </summary>
+    [Id(8)]
+    public required int Clashes { get; init; }
 }

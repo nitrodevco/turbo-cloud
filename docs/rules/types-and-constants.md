@@ -52,6 +52,11 @@ a snapshot mapping or a literal.
   field is not `required`, so nothing failed to compile, and a room hidden by Builders Club went
   on being listed by the navigator for as long as it was active, because `NavigatorService`
   filters live rooms on exactly that field. A `: base(room)` constructor could not have lost it.
+- A new table with a player's, a room's or a guild's id in it is emptied in
+  `scripts/sql/remove-all-players.sql`, or is the hotel's setup and has the id taken out there: ids
+  start over after it, so a row left behind is the next player's. Sixty-two tables had been missed.
+  `RemoveAllPlayersSqlTests` goes by relations and by a column's property name (`Player`, `Room`,
+  `Guild`), so one named only `Actor` or `OwnerId` is yours to remember.
 - What a furni leads to is stored on the item, in the `RoomLinkerData` extra data section: a
   fixed `RoomId` for a room linker, the paired `ItemId` for a teleporter. There is no link table.
   A pair's room is never stored, because either half can be picked up and placed elsewhere;
@@ -92,3 +97,17 @@ a snapshot mapping or a literal.
   classes in one change. Convert through `TimeSpan` (`TimeSpan.FromSeconds(x).TotalMilliseconds`),
   or through the domain's own helper where one exists (`WiredPulses`).
 - Keep an inline literal only where it is local and self-evident, and comment why.
+- **A furni is named by classname, never by a number.** The number the client knows a furni by
+  (`furniture_definitions.sprite_id`) is Habbo's for Habbo's furni, but a hotel's own is whatever
+  was free there, and one of Habbo's gets another where the hotel had taken its number. So no
+  code, config value or file that moves between hotels may hold one. Flash's own client does
+  (`tempCategoryMapping`: 3001, 3002, 4057), and its 4057 was already another furni on Habbo by
+  2026-12.
+  - A definition's id is a third number, the hotel's alone. Never send it to the client as a
+    furni's type, and never look a type the client sent up as one: that is
+    `IFurnitureDefinitionProvider.TryGetDefinitionBySprite(type, sprite)`.
+  - A file that moves between hotels (a room copy, a pack) names furni by classname alone.
+  - A field added to a file another tool also writes is checked against a file that tool wrote.
+    A room copy from Habbo (the QX script's, `Turbo.Tests/Rooms/Fixtures/`) already has
+    `room.category`, Habbo's number, so the category's name is `room.categoryName`: the first
+    name made every captured room unreadable.

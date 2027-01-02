@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -20,7 +21,9 @@ using Turbo.Assets.Nitro;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Gamedata.Assets.Publishing;
+using Turbo.Gamedata.Effects;
 using Turbo.Gamedata.Figures;
+using Turbo.Gamedata.HandItems;
 using Turbo.Habbo.Client;
 using Turbo.Habbo.Client.Theme;
 using Turbo.Primitives.Gamedata;
@@ -111,24 +114,6 @@ internal sealed class ClientBundleBuilder(
             log(message);
         }
 
-        var actions = avatarActions is null ? null : Encoding.UTF8.GetString(avatarActions);
-        var actionsStamp = avatarActions is null
-            ? NO_ACTIONS
-            : Convert.ToHexStringLower(SHA256.HashData(avatarActions))[..16];
-        var builds = new (
-            string Library,
-            string Stamp,
-            Func<HabLibrary, Dictionary<string, byte[]>> Build
-        )[]
-        {
-            (ClientLibraries.AVATAR, actionsStamp, hab =>
-                ClientLibraries.AvatarRender(hab, actions)
-            ),
-            (ClientLibraries.VISUALIZATION, string.Empty, ClientLibraries.Visualization),
-            (ClientLibraries.LOCALIZATION, string.Empty, ClientLibraries.Localization),
-            (ClientLibraries.SOUNDS, string.Empty, ClientLibraries.Sounds),
-        };
-
         var release = await client.OpenFollowedAsync(ct).ConfigureAwait(false);
 
         if (release is null)
@@ -143,6 +128,31 @@ internal sealed class ClientBundleBuilder(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
         var built = 0;
+
+        // The actions table names effects, and the parts hand items are drawn from, by Habbo's
+        // numbers; it is written in the hotel's.
+        var movedEffects = await HabboEffectNumbers.MovedAsync(dbCtx, ct).ConfigureAwait(false);
+        var movedCarried = await FigurePartBook
+            .MovedAsync(dbCtx, HandItemCatalog.CARRIED_PART, ct)
+            .ConfigureAwait(false);
+        var actions = avatarActions is null ? null : Encoding.UTF8.GetString(avatarActions);
+        var actionsStamp = avatarActions is null
+            ? NO_ACTIONS
+            : Convert.ToHexStringLower(SHA256.HashData(avatarActions))[..16]
+                + MovedStamp(movedEffects, movedCarried);
+        var builds = new (
+            string Library,
+            string Stamp,
+            Func<HabLibrary, Dictionary<string, byte[]>> Build
+        )[]
+        {
+            (ClientLibraries.AVATAR, actionsStamp, hab =>
+                ClientLibraries.AvatarRender(hab, actions, movedEffects, movedCarried)
+            ),
+            (ClientLibraries.VISUALIZATION, string.Empty, ClientLibraries.Visualization),
+            (ClientLibraries.LOCALIZATION, string.Empty, ClientLibraries.Localization),
+            (ClientLibraries.SOUNDS, string.Empty, ClientLibraries.Sounds),
+        };
 
         foreach (var (library, stamp, build) in builds)
         {
@@ -773,5 +783,29 @@ internal sealed class ClientBundleBuilder(
             bundle.LongLength,
             hash
         );
+    }
+
+    /// <summary>
+    /// What the moved numbers add to the avatar render bundle's stamp, so it is built again when
+    /// one of Habbo's effects, or a part a hand item is drawn from, is given another number;
+    /// nothing while none has.
+    /// </summary>
+    private static string MovedStamp(Dictionary<int, int> effects, Dictionary<int, int> carried)
+    {
+        if (effects.Count == 0 && carried.Count == 0)
+            return string.Empty;
+
+        static string Pairs(Dictionary<int, int> moved) =>
+            string.Join(
+                ',',
+                moved
+                    .OrderBy(x => x.Key)
+                    .Select(x => string.Create(CultureInfo.InvariantCulture, $"{x.Key}>{x.Value}"))
+            );
+
+        return "+"
+            + Convert.ToHexStringLower(
+                SHA256.HashData(Encoding.UTF8.GetBytes($"{Pairs(effects)};{Pairs(carried)}"))
+            )[..8];
     }
 }

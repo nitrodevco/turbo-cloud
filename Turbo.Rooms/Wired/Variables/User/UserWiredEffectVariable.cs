@@ -5,6 +5,7 @@ using Turbo.Primitives.Rooms.Object.Avatars;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Primitives.Rooms.Wired.Variable;
 using Turbo.Rooms.Grains;
+using Turbo.Rooms.Wired.Rules;
 
 namespace Turbo.Rooms.Wired.Variables.User;
 
@@ -38,8 +39,7 @@ public sealed class UserWiredEffectVariable(RoomGrain roomGrain) : UserEffectIdV
     ) =>
         CanBind(key)
         && TryGetAvatarForKey(key, out var avatar)
-        && value.Value >= 0
-        && value.Value <= WiredConfig.MaxEffectId
+        && (value.Value == WiredEffectParamRule.NONE || AvatarEffects.Has(value.ClampToInt()))
             ? AvatarModule.SetAvatarWiredEffectAsync(
                 avatar.ObjectId,
                 value.ClampToInt(),

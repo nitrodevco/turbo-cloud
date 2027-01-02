@@ -293,7 +293,6 @@ public class WiredConfig
     public int MaxCoordinate { get; init; } = 255;
     public int StringParamMaxLength { get; init; } = 2000;
     public int MaxHandItemId { get; init; } = 10000;
-    public int MaxEffectId { get; init; } = 10000;
 
     /// <summary>
     /// The limit of the message text area Show Message and the two bot talk boxes share: 400

@@ -125,6 +125,7 @@ public class AdministrationCommandsTests : OperatorCommandsTestBase
                 Hotel.Fakes.Create<Turbo.Primitives.Rooms.Providers.IRoomModelProvider>(),
                 Hotel.Fakes.Create<Turbo.Primitives.Pets.Providers.IPetBreedProvider>(),
                 Hotel.Fakes.Create<Turbo.Primitives.Pets.Providers.IPetSpeechProvider>(),
+                Hotel.Fakes.Create<Turbo.Primitives.Gamedata.IAvatarEffectProvider>(),
                 Hotel.Fakes.Create<Turbo.Primitives.Achievements.IAchievementCatalog>(),
                 Hotel.Fakes.Create<Turbo.Primitives.Moderation.IWordFilter>(),
                 null! // the plugin host is a class, and no subject but plugins touches it
@@ -659,6 +660,7 @@ public class AdministrationCommandsTests : OperatorCommandsTestBase
     [InlineData("chatstyles", 1)]
     [InlineData("roommodels", 1)]
     [InlineData("petbreeds", 1)]
+    [InlineData("effects", 1)]
     public async Task Refresh_ReadsTheNamedCacheAgain_AndOnlyThat(string subject, int providers)
     {
         var staff = Staff(PermissionNodes.Command.RELOAD);

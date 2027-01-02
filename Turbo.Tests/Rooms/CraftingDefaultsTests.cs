@@ -4,6 +4,7 @@ using FluentAssertions;
 using Turbo.Database.Furniture;
 using Turbo.Database.Furniture.Defaults;
 using Turbo.Gamedata.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Tests.Support;
@@ -40,14 +41,14 @@ public sealed class CraftingDefaultsTests
             FurnitureBehaviours.CRAFTING
         );
 
-        FurnitureBehaviourApplier.Apply(table).Should().BeTrue();
+        FurnitureBehaviourApplier.Apply(table, FurnitureBehaviourSet.BuiltIn).Should().BeTrue();
 
         var given = table.ExtraData;
 
         JsonNode.Parse(given!)![CraftingData.SECTION]!["recipes"]!.AsArray().Should().HaveCount(21);
 
         table.ExtraData = """{"crafting":{"recipes":[]}}""";
-        FurnitureBehaviourApplier.Apply(table).Should().BeFalse();
+        FurnitureBehaviourApplier.Apply(table, FurnitureBehaviourSet.BuiltIn).Should().BeFalse();
         table.ExtraData.Should().Be("""{"crafting":{"recipes":[]}}""");
     }
 

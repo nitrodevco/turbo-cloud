@@ -32,8 +32,9 @@ found by code).
 
 ## Uploading
 
-The panel has one upload, for any file. The server reads what the file is from its content, not its
-name or a kind chosen for it (`AssetBundleService.UploadFileAsync`):
+The panel's [Import](admin-panel.md#import) page takes any file, and shows what it is before it is kept. The server
+reads what the file is from its content, not its name or a kind chosen for it
+(`AssetBundleService.ReadFileAsync`, and `UploadFileAsync` to keep it):
 
 - **A library** (an SWF, a `.hab` or a `.nitro`, by its first bytes; a `.nitro` of the old layout,
   from before bundles were zips, by its layout, repacked as the current one) is converted, and its asset
@@ -42,8 +43,28 @@ name or a kind chosen for it (`AssetBundleService.UploadFileAsync`):
   `h_...` are clothing. When the data says none of these, a bundle already of that name gives its
   kind. An effect or clothing library is converted again as one, dropping its shadows. It is kept
   as an upload, which a sync never replaces.
+  A clothing library is kept by the parts it draws (`figure_parts`; `docs/gamedata.md`,
+  *Numbers*). A part whose number another library draws gets the next free one, and the bundle is
+  stored with that part's pictures renamed to it: its assets' names and the pictures they draw,
+  its other names for them, and its sheet's frames (`FigureLibraryParts`). A sync does the same to
+  one of Habbo's libraries whose part the hotel knows by another number. The file a hotel serves
+  can so differ from the one uploaded, and uploading either again gives the same parts.
+  An effect library is kept as the effect its file is drawn for (`avatar_effects`;
+  `docs/gamedata.md`, *Effect and pet numbers*). When another effect has that number it gets the
+  next free one, and the bundle is stored renamed to it (`EffectLibraryNumbers`), as a sync
+  stores one of Habbo's that the hotel knows by another number. A pet library is a pet type at
+  the next free place (`pet_types`). The bundle's page shows the number, and for an effect how
+  long one use of it lasts, which staff can set there.
   A furniture bundle no definition draws from yet can be made one from its own data (see
-  `docs/gamedata.md`, furniture of the hotel's own): the upload offers it.
+  `docs/gamedata.md`, furniture of the hotel's own): the import offers it, and for a clothing
+  bundle no piece draws from, the piece ([Clothing dropped in by itself](admin-panel.md#clothing-dropped-in-by-itself)).
+  A content pack's bundles (`content/bundles/`, `docs/packs.md`) are kept the same way, as uploads,
+  their parts and effects numbered as above, but without converting: a pack holds `.nitro` files as this
+  server keeps them.
+  Its pictures (`content/c_images/`) and sounds (`content/sounds/`) are kept at the same path
+  here, as uploads too.
+- **A picture or a sound** is kept at its path in the folder (`AssetFiles`), which its name gives for a
+  catalog icon and its size for a badge; for any other picture staff say the path.
 - **A gamedata file** (furniture data, product data, figure data, the figure or effect map, texts,
   variables or a client config, as JSON, XML or text; `GamedataFileDetector`) is recognised and
   not taken: the hotel builds its gamedata from the database. The panel points to where it is
@@ -131,11 +152,13 @@ A sync (`Turbo.Gamedata/Assets`):
        bundles there are (`Posters`) where another definition shows its own bundle.
      - **Campaign versions** (`ads_cheetos_camp` for `ads_cheetos`, about fifty), each at its
        furniture's revision, and used while the hotel has that furniture.
-   - **Effects**, from `effectmap.xml`: each library, with the effect ids that use it and the highest
-     revision. Files and the map are `Turbo:Assets:GordonFileUrl` (`{name}` is `effectmap.xml`, or
-     `<lib>.swf`).
-   - **Pets**, from `pet.configuration`: each name, its type being its place in the list, at the
-     client revision.
+   - **Effects**, from `effectmap.xml`: each library, with the highest revision. Files and the map
+     are `Turbo:Assets:GordonFileUrl` (`{name}` is `effectmap.xml`, or `<lib>.swf`). The first
+     number the map lists a library under is its effect's, read into `avatar_effects` before any
+     file is downloaded; the other entries of a library that is no numbered effect (the dances)
+     are kept with its bundle, for the effect map.
+   - **Pets**, from `pet.configuration`: each name at the client revision. Its place in the list is
+     Habbo's number for the type, read into `pet_types`.
    - **Clothing**, from `figuremap.xml` (`GordonFileUrl` too): each `<lib id revision>`, but
      `hh_pets` and `hh_human_fx`, which are drawn from elsewhere, as nitro-studio skips them.
    - **Room libraries**, the six the client converts of its own (`GordonFileUrl`, `<Name>.swf`), at
@@ -371,12 +394,11 @@ with no icon to draw from has Habbo's (`FurnitureIconUrl`, at its revision), as 
 
 Then the pets:
 
-- **`renderer.petTypes`**, the client's pet types, where a type's id is its place in the list. Its
-  order is kept, since pets in the database are numbered by it. A pet bundle from Habbo fills the
-  places its type ids name (from Habbo's `pet.configuration`: `gnome` is both 26 and 27), growing the
-  list to them; a place the hotel set to another pet stays as it is, and is logged. The hotel's own
-  pet bundles, and one whose places were all taken, come after. A change is saved as a variable
-  change, so it is in the gamedata history.
+- **`renderer.petTypes`**, the client's pet types, where a type's id is its place in the list. It
+  is written from the pet types (`pet_types`; `docs/gamedata.md`, *Effect and pet numbers*): each
+  type's library at its place, the list grown to the highest. A type whose library the hotel has
+  no file of is written as an empty name, so no type after it moves; a place no type has stays as
+  the list had it. A change is saved as a variable change, so it is in the gamedata history.
 - **`pet_breeds`**: every palette a type's bundle can be drawn in that has no row yet, with the
   bundle's `breed` (else the palette's id) and `colorTag` (else -1). A master palette, and one for a
   part alone (tags without `body`: hair, a tail, a hat), are left out. Rows already there keep their
@@ -508,7 +530,7 @@ fails is logged, and the history keeps how many addresses were purged and why on
 The **Checks** tab of Sync & publish, under the checks and the window templates' problems (what
 the last build from Habbo's HTML client could not pack as the client wants it), lists everything players can't load, from four sources, each
 with the fixes that apply (`habbo`: take it from Habbo with a sync, or the catalog pictures by name;
-`upload`; `publish`):
+`upload`: the [Import](admin-panel.md#import) page, set to keep the next file under the missing one's name; `publish`):
 
 | Source | What it lists |
 | --- | --- |
@@ -577,10 +599,10 @@ runs at a time; starting another while one runs is 409.
 | --- | --- |
 | `GET /assets` | `{ directory, canManage, kinds: [ { kind, bundles, failed, bytes } ], job: AssetJob \| null, checks: { errors, warnings }, targets }`. `bundles` and `bytes` count the bundles with a file; `checks` counts the checks that found something, by severity; `targets` the publish targets. |
 | `GET /assets/bundles?kind=&q=&status=&page=` | `{ items: [ AssetBundle ], total, pageSize }`. `status` is `all`, `ok`, `failed` or `unused`; `q` matches the name, or an id. `page` from 0. |
-| `GET /assets/bundles/{kind}/{name}` | `AssetBundle` and `{ path, files: [ { name, size } ] }`, what the zip holds. |
+| `GET /assets/bundles/{kind}/{name}` | `AssetBundle` and `{ path, files: [ { name, size } ], effectDurationSeconds }`: what the zip holds, and for an effect how long one use lasts (null: the hotel's usual length). |
+| `PUT /assets/effects/{id}/duration` | Body `{ seconds }`, null for the hotel's usual length. 204; 404 for an effect the hotel has no row of, 400 for less than a second. |
 | `GET /assets/bundles/{kind}/{name}/file` | The `.nitro` file. |
-| `POST /assets/bundles` | Multipart `file` (a `.swf`, `.hab` or `.nitro`), `kind`, and `name` (default: the file's). Converts and keeps it as an upload; answers the `AssetBundle`. |
-| `POST /assets/upload` | Multipart `file` and `name` (default: the file's), any file, found by its content (see Uploading). `{ type: "bundle", bundle: AssetBundle }` or `{ type: "gamedata", gamedata: "furnidata"\|"productdata"\|"figuredata"\|"figuremap"\|"effectmap"\|"texts"\|"variables" }`; 422 with why when it can't be told what it is, 400 for a file it can't take. |
+| `POST /assets/upload` | Multipart `file`, `name` (default: the file's) and `replaceHabbo` (`true` to keep it over Habbo's library of that name, else 400), any bundle or gamedata file, found by its content (see Uploading). `{ type: "bundle", bundle: AssetBundle }` or `{ type: "gamedata", gamedata: "furnidata"\|"productdata"\|"figuredata"\|"figuremap"\|"effectmap"\|"texts"\|"variables" }`; 422 with why when it can't be told what it is, 400 for a file it can't take. |
 | `GET /assets/pending?relist=` | What a sync would download, without downloading it: `{ domain, revision, listedAt, kinds: [ { kind, listed, habboLibraries, upToDate, uploads, new, updated, items: [ { name, reason: "new"\|"updated", habboRevision, hotelRevision, error } ], truncated } ] }`, furniture, clothing, effects, pets, room libraries, badges, catalog icons and pictures, image library pictures and trax samples. Habbo's lists are read again after `SyncPreviewMinutes`, or now with `relist=true`; 502 when Habbo can't be read. |
 | `DELETE /assets/bundles/{kind}/{name}` | 204. A Habbo library is downloaded again by the next sync. |
 | `POST /assets/sync` | Starts a sync; answers the `AssetJob`. |
@@ -603,7 +625,6 @@ runs at a time; starting another while one runs is 409.
 | `GET /assets/broken` | `{ sources: [ { id, title, read, note, count } ], items: [ { source, key, title, kind, name, detail, count, actions: ("habbo"\|"upload"\|"publish")[], link, ignored: { note, playerId, playerName, ignoredAt } \| null } ] }`. A source's `count` leaves out the ignored. |
 | `POST /assets/broken/ignore` | Body `{ source, key, note }`; 204. |
 | `POST /assets/broken/unignore` | Body `{ source, key }`; 204, 404 when it was not ignored. |
-| `POST /assets/broken/badge-picture` | Multipart `code` and `file` (a GIF or a PNG): kept as `c_images/album1584/<code>.gif`, recorded so a publish sends it; 204, 400 with why. |
 
 `AssetBundle`: `{ kind, name, revision, source: "habbo"|"upload"|"built", hash, size, ids: number[], error,
 updatedAt, used }`. `used` is whether the hotel names it: a furniture definition for furniture, a

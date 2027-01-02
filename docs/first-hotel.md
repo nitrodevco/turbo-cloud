@@ -3,12 +3,15 @@
 - [Introduction](#introduction)
 - [What a New Hotel Has and Lacks](#what-a-new-hotel-has-and-lacks)
 - [Getting In](#getting-in)
+- [Installing a Pack](#installing-a-pack)
 - [Taking Habbo's Data In](#taking-habbos-data-in)
 - [Room Models](#room-models)
 - [The Navigator](#the-navigator)
 - [The Catalog](#the-catalog)
 - [Currencies and Credits](#currencies-and-credits)
+- [Achievements](#achievements)
 - [Furniture That Does Something](#furniture-that-does-something)
+- [The Recycler](#the-recycler)
 - [Checking the Result](#checking-the-result)
 - [Scripting It](#scripting-it)
 
@@ -17,9 +20,9 @@
 [Installation](installation.md) leaves you with a server that starts, migrates its own database
 and takes a client's connection. It does not leave you with a hotel: Turbo ships no database
 dump, by design. [`setup`](installation.md#3-set-up-the-hotel) makes the tables, fills in what a hotel starts
-with and hands you the link you make your account on, and the content comes from two places you drive
-yourself: Habbo's own files, which the server downloads and you take in from the admin panel, and the panel's
-editors and importers. Until you do, the shop is empty and there is no furniture, clothing or text of Habbo's.
+with and hands you the link you make your account on, and the content comes from three places you drive
+yourself: Habbo's own files, which the server downloads and you take in from the admin panel; the
+[packs](packs.md) you install; and the panel's editors and importers. Until you do, the shop is empty and there is no furniture, clothing or text of Habbo's.
 
 This page is the sequence from an empty database to a hotel you can play in, as installed from
 nothing on 2026-10-29 and checked against `main` since. Each step says what is missing, what
@@ -33,14 +36,15 @@ fills it and how to tell it worked. Most of the time goes to downloads from Habb
 
 `setup`, run before the first start ([Set up the hotel](installation.md#3-set-up-the-hotel)), gives the
 hotel its permission groups, currencies, room models, navigator, pet breeds, group badge parts, call for
-help topics and an empty catalog's root, and Habbo's quests, reward tracks and daily tasks if you want them.
+help topics and an empty catalog's root, and Habbo's achievements, quests, reward tracks and daily tasks and a
+prize table for the recycler if you want them.
 Its link makes the owner: you. On a server the [install script](linux-server.md) set up, all of this is done, and the
 first two of these come by themselves.
 What is left:
 
 | Table | Fills | Without it |
 | --- | --- | --- |
-| `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `gamedata_figure_records` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
+| `furniture_definitions`, `gamedata_texts`, `gamedata_products`, `figure_sets` and `figure_colors` | [Taking Habbo's data in](#taking-habbos-data-in) | One furni, no clothing, no texts of its own |
 | `player_chat_styles` | The server itself, once it has downloaded Habbo's client ([Asset bundles](asset-bundles.md)) | Everyone talks in the normal bubble |
 | `catalog_pages`, `catalog_offers` | [The catalog](#the-catalog) | An empty shop: a root page, with no furniture or club membership to buy |
 
@@ -63,6 +67,28 @@ player's page, and the [public site](public-site.md)'s Play button, which needs 
 > A ticket the server did not issue also works when written to `security_tickets` as it is, with
 > `is_locked = 1` so a login does not use it up ([Login tickets](admin-panel.md#login-tickets)).
 > Never on a hotel other people reach.
+
+## Installing a Pack
+
+What Habbo's files don't say, a [content pack](packs.md) brings: a zip of data for the hotel's own
+tables. Nothing below needs one.
+
+1. Drop the pack's zip on the panel's **Import** page.
+2. Its plan shows every item and what would become of it, before anything is written. On a hotel that
+   has some of this already, an equal row is adopted, and one that differs stays the hotel's unless you
+   tick the pack's.
+3. Press **Install**. The pack's row on the **Packs** page then lists what the hotel holds of it.
+
+```bash
+B=http://127.0.0.1:8090/api/admin/packs; A="Authorization: Bearer $TOKEN"
+curl -s -H "$A" -F file=@my-pack.zip $B/plan        # what it would do, nothing installed
+curl -s -H "$A" -F file=@my-pack.zip $B/install     # the answer says what was added
+```
+
+It needs `admin.content.view`, and the nodes for what it brings
+([Who may install what](packs.md#who-may-install-what)). The rows are the hotel's from then on: change
+them on the pages the sections below name. A newer version of the pack asks before it replaces
+what you changed.
 
 ## Taking Habbo's Data In
 
@@ -110,12 +136,12 @@ A room is created on a model: the floor plan the client offers in its room creat
 refused (`Rejected room creation by player 1: unknown model model_a`), and so is the built-in starter
 room ([New user flow](onboarding.md#starter-rooms)), which takes `model_h`.
 
-A model row is a name, a heightmap, the door and two flags:
+A model is a name, a heightmap, the door and two flags:
 
 | Column | Holds |
 | --- | --- |
 | `name` | What the client asks for: `model_a` |
-| `model` | The heightmap, one text row per tile row, rows separated by a line break. `x` is no tile; `0` to `9` and `a` to `z` are a tile at that height (`a` is 10). Rows may differ in length: a short row is `x` to the right. |
+| `model` | The heightmap, one text row per tile row. `x` is no tile; `0` to `9` and `a` to `z` are a tile at that height (`a` is 10). Rows may differ in length: a short row is `x` to the right. |
 | `door_x`, `door_y`, `door_rotation` | The door tile and the way in (`0` north, `2` east, `4` south, `6` west) |
 | `enabled` | Offered to room creation |
 | `custom` | A plan the floor plan editor saved for one room; never offered |
@@ -169,12 +195,15 @@ categories ([Public rooms](admin-panel.md#content)); a new hotel has none, which
 The catalog is a tree of pages under one root, and the editor makes every page under another
 (`POST /api/admin/catalog/pages` answers "Say which page to put it under" without a parent). The root
 itself comes from `scripts/sql/fresh-start/catalog.sql`, in both catalogs. Under **Catalog**, fill it
-one of two ways, both planned or checked before anything changes and both one step to undo:
+one of three ways, both planned or checked before anything changes and both one step to undo:
 
 - **Import** takes Habbo's catalogues in from a JSON capture of what its client was sent: the
   pages where Habbo has them, the offers for the furniture you took in, and the front page's
   featured items ([Importing Habbo's catalogue](admin-panel.md#importing-habbos-catalogue)).
   **Plan it** lists what would be made and what is left out and why; **Import** makes it.
+- **A pack** brings pages with their offers, the pictures they show and the front page's
+  featured items ([Catalog pages](packs.md#catalog-pages)). [Install it](#installing-a-pack): the
+  plan lists what each page becomes, and a page that sells furni the hotel lacks waits for them.
 - **Backups > Restore from a file** puts back a catalog another hotel with the same furniture
   downloaded as a backup ([Catalog](admin-panel.md#catalog), "Backups").
 
@@ -199,18 +228,31 @@ or on your player's page in the panel ([Players](admin-panel.md#players)). The p
 once. A hotel with no row of a kind is told nothing: the purse shows zero and a price in that
 currency cannot be charged.
 
+## Achievements
+
+`scripts/sql/fresh-start/achievements.sql` gives a hotel with none Habbo's 168, from the first start
+([Achievements](achievements.md#habbos-achievements)). Their names are in Habbo's texts. Put the badge
+images where the client loads them from, and set `Turbo:Achievements:BadgeAssetUrl` to that address or
+`BadgeAssetDirectory` to the folder.
+
+Without its name text or badge image an achievement counts all the same, but a change to it that leaves it
+enabled is refused, saying what it lacks. 113 of the 168 arrive disabled, because nothing in the hotel
+records what they count yet. Some levels pay duckets, which the hotel has to have
+([Currencies and Credits](#currencies-and-credits)).
+
 ## Furniture That Does Something
 
 A definition's `logic` column says what a furni does when it is used, stepped on or placed.
 The import sets it from four things it can read: a logic registered under the classname (the
 wired boxes, the HC, group and costume gates, the totem and the hoppers), the stock table
 (`StockFurnitureLogics`: the pet products, the wired chests, the effect, game and configuration
-furni, and the crackables and vending machines of Sulake's furni data), the client logic the
+furni), the client logic the
 furni's file names (`furniture_dice` is `dice`), and the furnidata's category (`vending_machine`,
-`gate`, `teleport`, `roller`, which the file calls `furniture_multistate` like any other). The
-behaviours table (`FurnitureBehaviours`) gives the
-known vending machines their hand items and the crackables their contents as the definition is
-made.
+`gate`, `teleport`, `roller`, which the file calls `furniture_multistate` like any other).
+
+What a fridge hands out, what a present box holds and what a crafting table makes is in none of
+Habbo's files. The server knows it for Habbo's own furni, and gives it to each as the definition
+is made ([Gamedata](gamedata.md#what-a-furni-does)).
 
 Two groups it cannot place, because nothing in Habbo's data says what they are:
 
@@ -223,8 +265,16 @@ A hotel that imported before the import read the category or the behaviours (bef
 has its fridges and gates on `default_floor`. In the furniture list, filter by **Wrong logic**,
 **Select all** and **Set logic** to each its matching logic (or call
 `POST /api/admin/gamedata/furniture/logic` with `{}`); **Repair vending**, on the same selection,
-gives the known machines their items ([Gamedata](gamedata.md)). Rooms load the
-new logic as they load again.
+gives the known machines their items ([Gamedata](gamedata.md)). Rooms load the new logic as they
+load again.
+
+## The Recycler
+
+The recycler gives a player a furni for the eight they put in, drawn from a prize table of
+levels and their furni. `scripts/sql/fresh-start/recycler.sql` gives a hotel with none a table to start
+from: five levels of Habbo's Eco furni, each given once the hotel has the furni. Change it, or enter your
+own, on the **Recycler** tab of the Catalog page ([Admin panel](admin-panel.md#recycler)). Without a table
+the client is told the recycler is closed.
 
 ## Checking the Result
 
@@ -241,9 +291,8 @@ new logic as they load again.
 ## Scripting It
 
 Everything above is SQL and calls to the admin API, so a hotel of your own can hold it in one
-script and run it after `bootstrap`: insert the owner and restart, take Habbo's files in, import
-the room models, add the tabs and categories, insert the root, import a capture and publish, give
-the credits. The panel's session token is the
+script and run it after `bootstrap`: run `setup`, take Habbo's files in, install the packs, import a
+capture and publish, give the credits. The panel's session token is the
 one its sign-in stores (`turbo-admin-session` in the browser's local storage), or, on a machine of
 your own, a row of `admin_sessions` holding the SHA-256 of a token you made up, upper-case hex,
 read when the auth grain activates.

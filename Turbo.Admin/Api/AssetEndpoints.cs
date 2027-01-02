@@ -1,5 +1,4 @@
 using System;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -7,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using Orleans;
@@ -35,12 +33,10 @@ internal sealed class AssetEndpoints(
     private const string NO_ACCESS = "You can't see the asset bundles.";
     private const string NO_MANAGE = "You can't change the asset bundles.";
     private const string NO_BUNDLE = "There is no such bundle.";
+    private const string NO_EFFECT = "The hotel has no such effect.";
     private const string BAD_KIND = "The kind is furniture, effect, pet, figure or template.";
     private const string BAD_STATUS = "The status is all, ok, failed or unused.";
     private const string NITRO_CONTENT_TYPE = "application/octet-stream";
-
-    // Room for the upload form's other fields and boundaries, beside the file itself.
-    private const long FORM_OVERHEAD_BYTES = 64 * 1024;
 
     public void Map(RouteGroupBuilder secured)
     {
@@ -64,10 +60,10 @@ internal sealed class AssetEndpoints(
                 )
             )
         );
-        group.MapPost("/bundles", UploadAsync);
         group.MapPost("/upload", UploadFileAsync);
         group.MapGet("/pending", (bool? relist, CancellationToken ct) => PendingAsync(relist, ct));
         group.MapDelete("/bundles/{kind}/{name}", DeleteAsync);
+        group.MapPut("/effects/{id:int}/duration", SetEffectDurationAsync);
         group.MapPost("/sync", Sync);
         group.MapGet("/job", () =>
             jobs.Current is { } job ? Results.Ok(AssetJobResponse.From(job)) : Results.NoContent()
@@ -135,47 +131,22 @@ internal sealed class AssetEndpoints(
             : AdminResults.Error(StatusCodes.Status404NotFound, NO_BUNDLE);
     }
 
-    private Task<IResult> UploadAsync(HttpContext http, CancellationToken ct) =>
-        WithFileAsync(http, ct, (form, file, data) =>
-        {
-            if (!AssetContractNames.TryParseKind(form["kind"], out var kind))
-                return Task.FromResult(
-                    AdminResults.Error(StatusCodes.Status400BadRequest, BAD_KIND)
-                );
-
-            return RefusedAsync(http, file.FileName, async () =>
-                Results.Ok(
-                    AssetBundleResponse.From(
-                        await bundles
-                            .UploadAsync(
-                                kind,
-                                form["name"].FirstOrDefault(),
-                                file.FileName,
-                                data,
-                                AdminIdentity.Of(http).PlayerId,
-                                ct
-                            )
-                            .ConfigureAwait(false)
-                    )
-                )
-            );
-        });
-
     /// <summary>
     /// Any file, found by its content: a library kept as the kind of bundle it is, a gamedata file
     /// named. One whose content says what it is no way is 422, so the panel can tell it apart from
-    /// a file it could not take.
+    /// a file it could not take. Over one of Habbo's it takes the form's <c>replaceHabbo</c>.
     /// </summary>
     private Task<IResult> UploadFileAsync(HttpContext http, CancellationToken ct) =>
-        WithFileAsync(http, ct, (form, file, data) =>
+        WithFileAsync(http, ct, file =>
             RefusedAsync(http, file.FileName, async () =>
                 Results.Ok(
                     AssetUploadResponse.From(
                         await bundles
                             .UploadFileAsync(
-                                form["name"].FirstOrDefault(),
+                                file.Form["name"].FirstOrDefault(),
                                 file.FileName,
-                                data,
+                                file.Data,
+                                file.Form["replaceHabbo"] == "true",
                                 AdminIdentity.Of(http).PlayerId,
                                 ct
                             )
@@ -239,59 +210,14 @@ internal sealed class AssetEndpoints(
     private async Task<IResult> WithFileAsync(
         HttpContext http,
         CancellationToken ct,
-        Func<IFormCollection, IFormFile, byte[], Task<IResult>> take
+        Func<AdminFileForm, Task<IResult>> take
     )
     {
-        if (!http.Request.HasFormContentType)
-            return AdminResults.Error(StatusCodes.Status400BadRequest, "Send the file as a form.");
+        var (form, refusal) = await AdminFileForm
+            .ReadAsync(http, bundles.UploadMaxBytes, logger, ct)
+            .ConfigureAwait(false);
 
-        var tooLarge = string.Create(
-            CultureInfo.InvariantCulture,
-            $"The file is larger than {bundles.UploadMaxBytes / (1024 * 1024)} MB."
-        );
-
-        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
-            limit.MaxRequestBodySize = bundles.UploadMaxBytes + FORM_OVERHEAD_BYTES;
-
-        IFormCollection form;
-
-        try
-        {
-            form = await http.Request.ReadFormAsync(ct).ConfigureAwait(false);
-        }
-        catch (BadHttpRequestException ex)
-            when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
-        {
-            return AdminResults.Error(StatusCodes.Status400BadRequest, tooLarge);
-        }
-        catch (InvalidDataException ex)
-        {
-            logger.LogWarning(ex, "An asset upload's form could not be read");
-
-            return AdminResults.Error(
-                StatusCodes.Status400BadRequest,
-                $"The form could not be read: {ex.Message}"
-            );
-        }
-
-        if (form.Files.GetFile("file") is not { } file)
-            return AdminResults.Error(StatusCodes.Status400BadRequest, "Choose a file.");
-
-        if (file.Length > bundles.UploadMaxBytes)
-            return AdminResults.Error(StatusCodes.Status400BadRequest, tooLarge);
-
-        byte[] data;
-
-        using (var memory = new MemoryStream((int)file.Length))
-        {
-            var stream = file.OpenReadStream();
-            await using var streamScope = stream.ConfigureAwait(false);
-
-            await stream.CopyToAsync(memory, ct).ConfigureAwait(false);
-            data = memory.ToArray();
-        }
-
-        return await take(form, file, data).ConfigureAwait(false);
+        return form is null ? refusal! : await take(form).ConfigureAwait(false);
     }
 
     private async Task<IResult> DeleteAsync(
@@ -309,6 +235,27 @@ internal sealed class AssetEndpoints(
             .ConfigureAwait(false)
             ? Results.NoContent()
             : AdminResults.Error(StatusCodes.Status404NotFound, NO_BUNDLE);
+    }
+
+    private async Task<IResult> SetEffectDurationAsync(
+        int id,
+        EffectDurationRequest request,
+        HttpContext http,
+        CancellationToken ct
+    )
+    {
+        try
+        {
+            return await bundles
+                .SetEffectDurationAsync(id, request.Seconds, AdminIdentity.Of(http).PlayerId, ct)
+                .ConfigureAwait(false)
+                ? Results.NoContent()
+                : AdminResults.Error(StatusCodes.Status404NotFound, NO_EFFECT);
+        }
+        catch (ArgumentException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message);
+        }
     }
 
     private IResult Sync(HttpContext http) =>

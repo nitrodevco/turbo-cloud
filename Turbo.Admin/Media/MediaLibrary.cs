@@ -14,7 +14,7 @@ using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Assets;
 using Turbo.Admin.Catalog;
 using Turbo.Database.Context;
-using Turbo.Database.Entities.Assets;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Furniture;
@@ -53,9 +53,6 @@ public sealed class MediaLibrary(
     /// <summary>The largest image an upload may be.</summary>
     public const int UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
 
-    /// <summary>The folder under the image library an upload goes to when none is chosen.</summary>
-    public const string UPLOAD_FOLDER = "uploads";
-
     /// <summary>The kind of a catalog picture (<c>c_images/catalogue</c>).</summary>
     public const string KIND_CATALOG_PICTURE = "catalogue-picture";
 
@@ -71,6 +68,9 @@ public sealed class MediaLibrary(
 
     // The client library whose PNGs a notice names (`static_bitmap.assetUri` without a `/`).
     private const string WINDOW_LIBRARY = "habbo-window-manager-com";
+
+    private const string CATALOG_ICON_PREFIX = "icon_";
+    private const string CATALOG_ICON_TYPE = ".png";
 
     /// <summary>The area of a use by a catalog page's <c>image_data</c>.</summary>
     private const string CATALOG_PAGE = "catalog-page";
@@ -225,116 +225,100 @@ public sealed class MediaLibrary(
     }
 
     /// <summary>
-    /// Keeps each file in the image library's <paramref name="folder"/> (<see cref="UPLOAD_FOLDER"/>
-    /// when none), recorded so a publish sends it; a file that is no PNG, GIF, JPEG or WebP of its
-    /// name's type, too large or badly named is refused with why, and the rest kept. The catalog's
-    /// pictures and icons are not uploaded here: <see cref="AdminCatalogImages.UploadAsync"/> and
-    /// <see cref="UploadCatalogIconAsync"/> take those, under the catalog's own permission.
+    /// Why <paramref name="data"/>, the file called <paramref name="file"/> where it comes from,
+    /// can't be a catalog icon (<see cref="KeepCatalogIconAsync"/>); null when it can.
     /// </summary>
-    public async Task<MediaUploadResponse> UploadAsync(
-        IReadOnlyList<(string FileName, byte[] Data)> files,
-        string? folder,
-        PlayerId player,
-        CancellationToken ct
-    )
-    {
-        var kept = new List<string>();
-        var refused = new List<MediaRefusal>();
-        var under = (folder ?? "").Trim().Trim('/').Replace('\\', '/');
-
-        if (under.Length == 0)
-            under = UPLOAD_FOLDER;
-
-        foreach (var (fileName, data) in files)
-        {
-            var name = Path.GetFileName(fileName.Replace('\\', '/'));
-
-            if (Problem(name, data) is { } why)
-            {
-                refused.Add(new(fileName, why));
-                continue;
-            }
-
-            try
-            {
-                var path = $"{under}/{name}";
-
-                if (KeptElsewhere(path) is { } where)
-                {
-                    refused.Add(new(fileName, where));
-                    continue;
-                }
-
-                if (!store.IsValidName(AssetBundleKind.LibraryImage, path))
-                {
-                    refused.Add(
-                        new(
-                            fileName,
-                            $"\"{path}\" can't be a path: letters, digits, _ - . and / only."
-                        )
-                    );
-                    continue;
-                }
-
-                await KeepAsync(AssetBundleKind.LibraryImage, path, data, ct).ConfigureAwait(false);
-                kept.Add($"library:{path}");
-
-                logger.LogInformation(
-                    "Player {PlayerId} uploaded the image {Path} to the media library",
-                    player,
-                    path
-                );
-            }
-            catch (ArgumentException ex)
-            {
-                refused.Add(new(fileName, ex.Message));
-            }
-        }
-
-        _index = null;
-
-        var index = await IndexAsync(ct).ConfigureAwait(false);
-
-        return new MediaUploadResponse(
-            [
-                .. kept.Select(index.Find)
-                    .OfType<Entry>()
-                    .Select(x => ImageOf(x, index, withUses: false)),
-            ],
-            refused
-        );
-    }
+    public static string? CatalogIconProblem(string file, byte[] data) =>
+        Path.GetExtension(file).Equals(CATALOG_ICON_TYPE, StringComparison.OrdinalIgnoreCase)
+            ? Problem(file, data)
+            : $"{file} is not a PNG.";
 
     /// <summary>
-    /// Keeps a PNG as the catalog icon of a number (<c>icon_&lt;n&gt;.png</c>), replacing the one it
-    /// has, recorded so a publish sends it. Answers the icon, or why the file is refused.
+    /// The number a picture is the catalog icon of: that of an uploaded icon that is the same
+    /// picture, else the next free number, which it is kept under. A pack's page brings its
+    /// icon as a file, and the number an icon has is each hotel's own.
     /// </summary>
-    public async Task<(MediaImage? Icon, string? Error)> UploadCatalogIconAsync(
-        int number,
+    public async Task<(int? Number, string? Error)> KeepCatalogIconAsync(
         byte[] data,
         PlayerId player,
         CancellationToken ct
     )
     {
-        if (number <= 0)
-            return (null, "An icon's number is 1 or more.");
-
-        var name = CatalogIconFile(number);
-
-        if (Problem(name, data) is { } why)
+        if (Problem(CATALOG_ICON_TYPE, data) is { } why)
             return (null, why);
 
+        var hash = store.HashOf(data);
+        var uploaded = await UploadedCatalogIconsAsync(ct).ConfigureAwait(false);
+
+        if (uploaded.FirstOrDefault(x => x.Value == hash) is { Value: not null } same)
+            return (same.Key, null);
+
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        // Habbo's icons a sync has listed and not yet fetched have their number too, and so
+        // has an icon a page names before the hotel has its file.
+        var taken = (
+            await db
+                .AssetBundles.AsNoTracking()
+                .Where(x => x.Kind == AssetBundleKind.CatalogIcon)
+                .Select(x => x.Name)
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+            .Concat(store.NamesOnDisk(AssetBundleKind.CatalogIcon))
+            .Select(CatalogIconNumber)
+            .Append(await db.CatalogPages.MaxAsync(x => (int?)x.Icon, ct).ConfigureAwait(false))
+            .OfType<int>()
+            .DefaultIfEmpty(0)
+            .Max();
+        var number = taken + 1;
+        var name = CatalogIconFile(number);
+
         await KeepAsync(AssetBundleKind.CatalogIcon, name, data, ct).ConfigureAwait(false);
+        Changed();
 
         logger.LogInformation("Player {PlayerId} uploaded the catalog icon {Name}", player, name);
 
-        _index = null;
+        return (number, null);
+    }
 
-        var index = await IndexAsync(ct).ConfigureAwait(false);
+    /// <summary>The hash of each catalog icon that was uploaded, by its number: Habbo's are told by their number alone.</summary>
+    public async Task<IReadOnlyDictionary<int, string>> UploadedCatalogIconsAsync(
+        CancellationToken ct
+    )
+    {
+        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
 
-        return index.Find(CatalogIconId(number)) is { } entry
-            ? (ImageOf(entry, index, withUses: false), null)
-            : (null, "The icon was not kept.");
+        var rows = await db
+            .AssetBundles.AsNoTracking()
+            .Where(x =>
+                x.Kind == AssetBundleKind.CatalogIcon
+                && x.Source == AssetBundleSource.Upload
+                && x.Hash != null
+            )
+            .OrderBy(x => x.Id)
+            .Select(x => new { x.Name, x.Hash })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var icons = new Dictionary<int, string>();
+
+        foreach (var row in rows)
+            if (CatalogIconNumber(row.Name) is { } number)
+                icons.TryAdd(number, row.Hash!);
+
+        return icons;
+    }
+
+    /// <summary>An uploaded catalog icon's file; null when the hotel has no file for the number.</summary>
+    public async Task<byte[]?> ReadCatalogIconAsync(int number, CancellationToken ct)
+    {
+        var path = store.FullPathOf(AssetBundleKind.CatalogIcon, CatalogIconFile(number));
+
+        return File.Exists(path)
+            ? await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false)
+            : null;
     }
 
     /// <summary>Renames an image (its folder kept) and sets its tags; see <see cref="MediaEditOutcome"/>.</summary>
@@ -431,7 +415,24 @@ public sealed class MediaLibrary(
     /// <summary>The id the index gives the catalog icon of a number.</summary>
     public static string CatalogIconId(int number) => $"catalog-icon:{CatalogIconFile(number)}";
 
-    private static string CatalogIconFile(int number) => $"icon_{number}.png";
+    private static string CatalogIconFile(int number) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{CATALOG_ICON_PREFIX}{number}{CATALOG_ICON_TYPE}"
+        );
+
+    /// <summary>The number of the icon a file is; null for a file that is no icon's.</summary>
+    private static int? CatalogIconNumber(string file) =>
+        file.StartsWith(CATALOG_ICON_PREFIX, StringComparison.Ordinal)
+        && file.EndsWith(CATALOG_ICON_TYPE, StringComparison.Ordinal)
+        && int.TryParse(
+            file[CATALOG_ICON_PREFIX.Length..^CATALOG_ICON_TYPE.Length],
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out var number
+        )
+            ? number
+            : null;
 
     private async Task<MediaEditOutcome> DeleteAsync(
         string id,
@@ -470,7 +471,14 @@ public sealed class MediaLibrary(
         return MediaEditOutcome.Done(null);
     }
 
-    private static string? Problem(string name, byte[] data)
+    /// <summary>Reads the folders and records again for the next that asks: an image changed elsewhere.</summary>
+    internal void Changed() => _index = null;
+
+    /// <summary>
+    /// Why <paramref name="data"/>, the file called <paramref name="name"/>, can't be an image of
+    /// the library: it is none of its name's type, or too large; null when it can.
+    /// </summary>
+    internal static string? Problem(string name, byte[] data)
     {
         if (data.Length == 0)
             return "The file is empty.";
@@ -501,31 +509,15 @@ public sealed class MediaLibrary(
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
-        // What a publish sends: the files recorded with their hash.
-        var row = await db
-            .AssetBundles.FirstOrDefaultAsync(x => x.Kind == kind && x.Name == name, ct)
+        await db.KeepUploadAsync(
+                kind,
+                name,
+                hash,
+                data.LongLength,
+                time.GetUtcNow().UtcDateTime,
+                ct
+            )
             .ConfigureAwait(false);
-
-        if (row is null)
-        {
-            row = new AssetBundleEntity
-            {
-                Kind = kind,
-                Name = name,
-                Source = AssetBundleSource.Upload,
-            };
-            db.AssetBundles.Add(row);
-        }
-
-        row.Source = AssetBundleSource.Upload;
-        row.Revision = null;
-        row.Hash = hash;
-        row.Size = data.LongLength;
-        row.Error = null;
-        row.Retry = false;
-        row.UpdatedAt = time.GetUtcNow().UtcDateTime;
-
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     private async Task ForgetAsync(AssetBundleKind kind, string name, CancellationToken ct)
@@ -764,28 +756,29 @@ public sealed class MediaLibrary(
             AssetBundleKind.CatalogIcon => new(
                 ImageLibraryPaths.CATALOGUE + name,
                 null,
-                bare.StartsWith("icon_", StringComparison.Ordinal)
-                && int.TryParse(bare["icon_".Length..], out var icon)
+                bare.StartsWith(CATALOG_ICON_PREFIX, StringComparison.Ordinal)
+                && int.TryParse(bare[CATALOG_ICON_PREFIX.Length..], out var icon)
                     ? icon
                     : null,
                 null,
                 null,
-                bare.StartsWith("icon_", StringComparison.Ordinal)
-                    ? Fill(assets.CatalogIcon, "%name%", bare["icon_".Length..])
+                bare.StartsWith(CATALOG_ICON_PREFIX, StringComparison.Ordinal)
+                    ? Fill(assets.CatalogIcon, "%name%", bare[CATALOG_ICON_PREFIX.Length..])
                     : ""
             ),
             _ => new(null, null, null, null, null, ""),
         };
     }
 
-    /// <summary>Where staff upload the file a path under the library is of, when that isn't here; null for the library's own.</summary>
+    /// <summary>Why an image can't be renamed to a path under the library that is another kind's; null for the library's own.</summary>
     private static string? KeptElsewhere(string path) =>
         ImageLibraryPaths.OwnerOf(path).Kind switch
         {
             AssetBundleKind.LibraryImage => null,
             AssetBundleKind.Badge =>
                 "A .gif in album1584 is a badge's picture, which the badges keep: put this one in another folder.",
-            _ => "The catalog's pictures and icons are uploaded on Catalog > Images.",
+            _ =>
+                "The catalog keeps its own pictures and icons in that folder: put this one in another.",
         };
 
     private static bool IsGif(string name) =>

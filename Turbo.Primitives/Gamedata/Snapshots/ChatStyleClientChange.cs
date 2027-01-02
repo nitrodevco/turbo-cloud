@@ -4,7 +4,10 @@ using Turbo.Primitives.Gamedata.Enums;
 
 namespace Turbo.Primitives.Gamedata.Snapshots;
 
-/// <summary>One of the chat styles of Habbo's HTML client that taking them in adds, updates or leaves as the hotel changed it.</summary>
+/// <summary>
+/// One of the chat styles of Habbo's HTML client, or of a bundle file, that taking them in adds,
+/// updates or leaves as the hotel changed it.
+/// </summary>
 [GenerateSerializer, Immutable]
 public sealed record ChatStyleClientChange
 {

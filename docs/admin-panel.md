@@ -47,6 +47,9 @@
     - [Chat styles](#chat-styles)
 - [Media library](#media-library)
 - [Hotel view](#hotel-view)
+- [Import](#import)
+    - [Clothing dropped in by itself](#clothing-dropped-in-by-itself)
+- [Packs](#packs)
 - [Plugins](#plugins)
 - [Server settings](#server-settings)
 - [Updating the hotel](#updating-the-hotel)
@@ -57,6 +60,7 @@
 - [Live updates](#live-updates)
 - [Songs](#songs)
 - [Vouchers](#vouchers)
+- [Recycler](#recycler)
 - [Things to know](#things-to-know)
 - [Troubleshooting](#troubleshooting)
 
@@ -109,9 +113,10 @@ and show as tabs along its header:
 | Section | Place | Its tabs |
 | --- | --- | --- |
 |  | **Overview** | the dashboard, Performance, Client health, Usage |
-| Community | **Players**, **Moderation**, **Rooms**, **Groups** | Moderation: Reports, Word filter; Rooms: Rooms, Room models, Room polls, Import; Groups: Groups, Badge parts |
-| Shop | **Catalog** | Editor, Images, Audit (furni not sold, furni sold twice), Import, Backups, Vouchers, Songs, Discounts |
-| World | **Hotel view**, **Notices**, **Reward tracks**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Online rewards**, **Content** | their own |
+|  | **Import** | none: any file for the hotel, or a whole pack ([Import](#import)) |
+| Community | **Players**, **Moderation**, **Rooms**, **Groups** | Moderation: Reports, Word filter; Rooms: Rooms, Room models, Room polls; Groups: Groups, Badge parts |
+| Shop | **Catalog** | Editor, Images, Audit (furni not sold, furni sold twice), Backups, Vouchers, Songs, Recycler, Discounts |
+| World | **Hotel view**, **Notices**, **Reward tracks**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Online rewards**, **Content**, **Packs** | their own |
 | Appearance | **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
 | Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md) |
 | Staff | **Access** | Groups, Players, Who has a node, Nodes, Staff passkeys |
@@ -609,15 +614,17 @@ rooms isn't in the panel yet.
 
 ### Importing and exporting rooms
 
-A room can be saved as a JSON file and built again from it, on this hotel or another. Hotels share
-rooms by passing that file on.
+A room moves between hotels in a [content pack](packs.md#rooms), whose `content/rooms/` folder holds
+the room as a JSON file. One hotel makes the pack and another installs it on its [Import](#import) page.
 
-**Export.** Staff with `admin.rooms.view` and `admin.rooms.export` get an **Export** button on a
-room's page (`GET /api/admin/rooms/<id>/copy`). It saves `turbo-room-<id>-<name>.json`, with the
-whole room in it: plan, look and settings, every furni with its state and wired, bots and pets. It
-is read from the database once the room's waiting writes are made, so an empty room is not loaded
-for it; in a room somebody is in, a change of the last seconds may be missing. Each export is in
-the [command log](#command-log) as `room export <room id> <name>`.
+**Export.** Staff with `admin.rooms.export` and `admin.content.view` get an **Export** button on a
+room's page. It opens **Make a pack** with the room ticked, to add other rooms or other content
+before the zip is downloaded. The hotel's own furni and clothing in the room go into the pack too, so
+a room that has any needs their node as well ([Who may install what](packs.md#who-may-install-what)). The room's file has the whole room in it: plan, look
+and settings, every furni with its state and wired, bots and pets. It is read from the database once
+the room's waiting writes are made, so an empty room is not loaded for it; in a room somebody is in, a
+change of the last seconds may be missing. Each pack made is in the [command log](#command-log) as
+`make <key> <version>`.
 
 The wired comes along whoever may read it in the room, so the node is worth as much as reading any
 room's wired. These are never in the file:
@@ -625,31 +632,38 @@ room's wired. These are never in the file:
 - the room's password, the owner's name when the room hides it, and the rights, bans and word filter;
 - what reward boxes give, Web API add-on keys, what is in chests and presents, highscore entries,
   and what variables hold for players. The furni themselves are in it;
-- the playlist of a video display, and furni this hotel has no definition of. The file says so,
-  and the page that imports it shows it.
+- the playlist of a video display, and furni this hotel has no definition of. The file says so.
 
-**Import.** Staff with `admin.rooms.view` and `admin.rooms.import` get **Rooms → Import**: it takes
-such a file and builds it here as a new room. The furni, bots and pets in it are made out of
-nothing, so the node is worth as much as giving furni out.
+**Import.** Staff with `admin.rooms.view` and `admin.rooms.import` drop such a file on the
+[Import](#import) page, and it is built here as a new room. The furni, bots and pets in it are made
+out of nothing, so the node is worth as much as giving furni out.
 
-1. Get a file: export a room on a Turbo hotel, or stand in a room on Habbo and run the QX script
-   **Room Copy**. The script saves `habbo-room-<id>-<name>-<time>.json` in
+1. Get a file: stand in a room on Habbo and run the QX script **Room Copy**, or take one out of the
+   `content/rooms/` folder of a pack a Turbo hotel exported. The script saves `habbo-room-<id>-<name>-<time>.json` in
    `Documents/QX Scripter/Rooms`. Each wired box's settings are asked for in turn, about a third of
    a second each. What Habbo tells depends on who you are in the room: anyone gets the plan, the
    look, the furni, the labels they see, post-its, bots and pets; someone with wired rights the
    boxes' settings, contracts and variable values too; the owner also the settings page, the
    moodlight presets and their own bots' chat lines. Without the right to read wired the script
    stops at the first box Habbo does not open, and every box still comes along where it stands,
-   unset. The file says what it could not read, and the page shows it.
-2. Pick the file on the page. It shows what would be built (`POST /api/admin/rooms/copies/preview`,
+   unset. The file says what it could not read, and its card shows it.
+2. Drop it on the page. Its card shows what would be built (`POST /api/admin/rooms/copies/preview`,
    up to 32 MB) and makes nothing: how many furni, wired boxes, bots and pets, each furni this hotel
    has no definition for, and everything that is left out or comes out different.
-3. Name the owner, the room and its navigator category, and build it (`POST /api/admin/rooms/copies`).
+3. Name the owner (you, unless you say otherwise), the room and its navigator category, and press
+   **Install** (`POST /api/admin/rooms/copies`).
    The category may be a Public tab category (`publicCategoryId`, with `categoryId` 0) for staff
    who may change that tab: the room is built in no room category and listed there first.
    The owner's room limit and the name rules are the ones they would meet making the room
    themselves. Each build makes another room, and each is in the [command log](#command-log) as
    `room copy <owner id> <name> as <room id>`, a refused one without the `as`.
+
+A **pack** brings rooms too ([Content packs](packs.md#rooms)). Installing one needs
+`admin.rooms.import` and `admin.content.view`. Its plan makes nothing and says,
+for each room, whether it would be built, waits (with each furni this hotel has no definition for), or is
+refused and why. On it, name the player the rooms are built for, or leave the hotel's owner, and say
+whether a room that waits is built without what the hotel lacks. A pack's room is built once:
+installing the pack again builds no second one.
 
 **Backgrounds and billboards.** A room background (`ads_background`, Arcturus' `ads_bg`) and the
 `ads_mpu_*` billboards name their picture by its full address, most often on Habbo's host. The build
@@ -680,6 +694,7 @@ again.
 | --- | --- |
 | Floor plan, door, wall height and thickness, floor, wall and landscape paint | The same. A plan this hotel has as a model uses that model; any other becomes the room's own |
 | Tags, trading, maximum players, pets, who can mute, kick and ban, chat flood, idle players, wired permissions and time zone | The same, held to this hotel's limits |
+| The navigator category, by name (`room.categoryName`) | This hotel's category of that name, when the owner may use it; otherwise none. The number a file from Habbo has as `room.category` is Habbo's and is not read |
 | A door with a password | A doorbell: the password is not sent to anyone |
 | Floor and wall furni, with their place and state; post-its, moodlight presets, rotating labels | The same, owned by the room's owner |
 | `model.wallScale`: what the wall furni's `l=` offsets count in, 32 or 64 (the scale the room's floor plan came with: FloorHeightMap's first boolean is 32). Habbo sends some rooms at 32 and others at 64; a file without it counts in 64, and an export writes this hotel's `Turbo:Rooms:DefaultRoomScale` | Each wall furni's offset and height recounted at this hotel's scale, so it hangs where it did: at 32 they are doubled for 64. A match box's remembered wall furni the same. Any other scale is refused |
@@ -762,8 +777,8 @@ Use the console for them.
 
 Staff with `admin.catalog.view` get a **Catalog** page. Its header's tabs are **Editor**,
 **Images**, **Audit** (switching between **Not sold**, the missing furni, and **Sold twice**, the
-duplicates), **Import** and **Backups**, then **Vouchers**, **Songs** and **Discounts**, which are
-pages of their own. The editor is in three columns:
+duplicates) and **Backups**, then **Vouchers**, **Songs**, **Recycler** and
+**Discounts**, which are pages of their own. The editor is in three columns:
 
 - **The page tree** on the left, as the client's navigator shows it: tabs as section rows, a guide
   line per level, the front page, hidden pages and pages in the Builders Club catalog marked, and
@@ -816,7 +831,7 @@ your own for links:
 | `credits` | Buying credits: the me menu and credit links. |
 | `ducket_info`, `loyalty_info` | The purse's duckets and loyalty points. |
 | `avatar_effects` | The me menu's effects. |
-| `new_additions` | Opened when the catalogue first opens, while that is on. |
+| `new_additions` | Opened when the catalogue opens, for a player who hasn't seen everything on it: an offer on the page, or on a page under it, that wasn't there when they last opened it, moved or added. Not while the page is hidden. The client's variable `catalog.new.additions.page.open.disabled` turns it off. |
 | `limited_sold` | Shows the sold limited items (any page whose name contains it). |
 | `pet_accessories` | A pet's infostand. |
 | `trax_songs` | The jukebox playlist editor. |
@@ -899,9 +914,9 @@ kept in the database (`catalog_backups`) until deleted. **Download** saves a bac
 a copy off the server: `catalog-backup-<id>-<taken>.json`. Anyone who can see the catalog can
 download one.
 
-The file is JSON laid out as a capture of Habbo's catalogue is (*Importing Habbo's catalogue*
-below), but with nothing left out: every column of every row, ids included, under its column's
-name in camel case (`sort_order` is `sortOrder`), and an enum by its name.
+The file is JSON with the pages as a tree and nothing left out: every column of every row, ids
+included, under its column's name in camel case (`sort_order` is `sortOrder`), and an enum by
+its name.
 
 ```json
 {
@@ -1128,7 +1143,7 @@ that is recolorable (by its logic or its `*_recolorable` class) with its colours
 
 ### Importing Habbo's catalogue
 
-The Catalog page's **Import** tab takes Habbo's catalogues in from what its client was sent: a
+The [Import](#import) page takes Habbo's catalogues in from what its client was sent: a
 JSON capture of either catalogue or both (`normalIndex` and `normalPages`, `bcIndex` and
 `bcPages`), as QX's *Catalog Capture* script writes it. A capture may be up to 256 MB
 (`AdminCatalogImport.CAPTURE_MAX_BYTES`); the route lifts the web host's usual request limit for
@@ -1222,29 +1237,40 @@ featured items) replaces this hotel's featured items, up to four, in Habbo's ord
 When none of Habbo's featured items can be taken in, this hotel's stay as they are. An import
 from the Builders Club alone leaves them as they are too.
 
+### A catalogue from a pack
+
+Pages, their pictures and the front page's featured items also move between hotels in a
+[content pack](packs.md#catalog-pages). It is installed on the [Packs](#packs) page, behind a plan
+that lists what each page becomes, and **Make a pack** there writes one from the hotel's pages.
+
+What a pack saves are edits like any other: a step of the editor's history for each page, live
+once the catalog is published. Installing a newer version of the pack puts its version over a page
+staff changed since, unless they untick it on the plan, which shows both. A page no pack gave is never
+touched without a tick.
+
 ### Catalog pictures
 
-The **Images** tab has two sections, **Pictures** and **Icons**; the **Upload** button in the page's
-header uploads to the one shown. Pictures are the headers and teasers the pages show, as the files
+The **Images** tab has two sections, **Pictures** and **Icons**; the **Import** button in the page's
+header leads to the [Import](#import) page, which keeps what is dropped on it as one or the other. Pictures are the headers and teasers the pages show, as the files
 in `c_images/catalogue` (`docs/asset-bundles.md`), however they got there, each with the pages that
 show it. The folder is the client's image library's, so the front page's promos and the pictures of
 wallpapers for sale are there too, each with what it is used for; **Not used** narrows it to those
-nothing shows. Staff with `catalog.manage` upload a GIF or
-PNG (at most 4 MB), named as typed or as its file, written into the folder as `<name>.gif`, the file
-the client asks for; replace one; or delete one. An upload is also recorded in `asset_bundles`, so a
+nothing shows. Staff with `catalog.manage` bring in a GIF or
+PNG (at most 4 MB), kept in the folder as `<name>.gif`, the file
+the client asks for; replace one (**Replace** opens the Import page with its name); or delete one. What
+they bring in is also recorded in `asset_bundles`, so a
 publish sends it, and players see it once the assets are published. In a page's settings each
 picture is picked by typing, among the same list, drawn beside their names, or uploaded from there.
 `GET /api/admin/catalog/images?q=&show=all|unused&page=&size=`
-and `GET /api/admin/catalog/images/{name}/file` need `admin.catalog.view`; `POST /api/admin/catalog/images`
-(a form with `file` and `name`) and `DELETE /api/admin/catalog/images/{name}` need `catalog.manage`.
+and `GET /api/admin/catalog/images/{name}/file` need `admin.catalog.view`; `DELETE /api/admin/catalog/images/{name}` needs `catalog.manage`.
 
 Icons are the pictures beside the pages' names, the files `icon_<n>.png` in the same folder, each by the
-number a page stores for it (`icon_<n>.png`) and with the pages that show it; staff with
-`catalog.manage` upload a PNG under a number, replace one, or delete one no page shows.
+number a page stores for it and with the pages that show it; staff with
+`catalog.manage` bring in a PNG of that name, replace one, or delete one no page shows.
 `GET /api/admin/catalog/icons?q=&show=all|unused&page=&size=` (the media library's images,
 [media-library.md](media-library.md)) and `GET /api/admin/catalog/icons/{number}/file` need
-`admin.catalog.view`; `POST /api/admin/catalog/icons` (a form with `file` and `number`) and
-`DELETE /api/admin/catalog/icons/{number}` (409 with the pages while one shows it) need `catalog.manage`.
+`admin.catalog.view`; `DELETE /api/admin/catalog/icons/{number}` (409 with the pages while one shows it)
+needs `catalog.manage`. Both kinds are kept by `POST /api/admin/import/files` ([Import](#import)).
 
 An import's plan names the headers and teasers its pages show that the hotel has no file of: the
 client shows nothing there until they are taken in. **Fetch from Habbo** takes just those in, as
@@ -1280,8 +1306,8 @@ the price, club level, gift and shown flags sent, and is bought in bulk where it
 - **Pet customisation** (`petcustomization`): shampoos, parts and saddles, by the pet type their
   custom parameters start with, optionally one type.
 - **Effects** (`pixeleffects`): every effect with a name in the product data (`avatar_effect<n>`)
-  or the texts (`fx_<n>`) that a player may own; the inventory's reserved ids and ids past
-  `MaxEffectId` are left out.
+  or the texts (`fx_<n>`) that a player may own; the inventory's reserved ids and effects the
+  hotel has no library of are left out.
 - **Sold out limited** (`sold_ltd_items`): limited offers on other pages with nothing left of
   their series, moved onto the page.
 - **Spaces** (`spaces_new`): every room paper pattern the product data names
@@ -1651,8 +1677,8 @@ passkey; they add more while signed in instead.
 | `admin.passkeys.reset` | Making setup and reset links for other players (Access → Staff passkeys, `:adminsetup <name>`), within the rule above. |
 | `admin.rooms.view` | The Rooms page: finding any room and seeing its settings, who is inside, rights and bans. |
 | `admin.rooms.transfer` | With `admin.rooms.view`: giving any room to another player. |
-| `admin.rooms.import` | With `admin.rooms.view`: [importing a room](#importing-and-exporting-rooms) from a file, furni, bots and pets included, for any player. |
-| `admin.rooms.export` | With `admin.rooms.view`: [exporting any room](#importing-and-exporting-rooms) as a file to share, its wired included. |
+| `admin.rooms.import` | With `admin.rooms.view`: [importing a room](#importing-and-exporting-rooms) from a file, furni, bots and pets included, for any player. Also installing a [pack](#packs) that brings rooms. |
+| `admin.rooms.export` | [Putting any room into a new pack](#importing-and-exporting-rooms) to share, its wired included. |
 | `admin.players.view` | The Players page: finding any player and seeing their profile, wallet, rooms and sanctions; and the Room visits and Sanctions logs. |
 | `admin.approvals.view` | The Approvals page: what plugins, AI agents and MCP tools asked to do and wait for a yes, and what became of each. Deciding one needs its own node as well (`approvals.decide` unless it names another). |
 | `admin.commandlog.view` | The Command log page: every logged command, who ran it, where from, and how it went. |
@@ -1742,7 +1768,10 @@ The **Content** page is the game's content, each change made at once and on reco
   Staff who may see the gamedata also edit its name and description (`badge_name_<code>`,
   `badge_desc_<code>`), saved to the external texts.
 - **Navigator**: the room categories (name, order, shown, staff only, lowest rank, a permission
-  node they need), the event categories and the tabs along the navigator's top. A change reloads
+  node they need), the event categories and the tabs along the navigator's top. The client titles
+  an event category by its number, never its name (the text
+  `navigator.searchcode.title.eventcategory__<number>`), so a new one may ask for the number its
+  text has (`number` in the request) and keeps it; left out, it takes the next free one. A change reloads
   the navigator's categories and drops the listings kept under a renamed or removed category, so
   players see it the next time they open the navigator. A category rooms are in, or an event
   category events are in, can't be removed. Staff picks are set in each room's settings.
@@ -1785,14 +1814,9 @@ The **Content** page is the game's content, each change made at once and on reco
   editor, which moves what stands on it; here it can be deleted once no room is on it. Routes:
   `GET` (`q`, `kind` `stock`, `own` or `all`, `page`, `sort` `name` or `id`), `GET /{id}`, `POST`,
   `PUT /{id}`, `DELETE /{id}`. Every change, refused ones too, is in the command log as
-  `room model add|save|delete <id> <name>`. **Export** downloads the hotel's models as one JSON
-  file (`GET /export`: `models`, each a `name`, `model`, `doorX`, `doorY`, `doorRotation` and
-  `enabled`; the rooms' own are not in it), and **Import** takes such a file in (`POST /import`:
-  `models`, `overwrite`), matched by name: a new name is added, and a model the hotel has is left
-  as it is unless the panel's "replace the ones this hotel has" is ticked. Each model is checked
-  as a save is; the ones refused are listed with why and the rest are saved. A file holds
-  `RoomModelsImportMax` models at most. An import is in the command log as `room model import`
-  with how many it added, changed, kept and refused.
+  `room model add|save|delete <id> <name>`. Models move between hotels as a pack's `room-models`
+  section (`docs/packs.md`): the Packs page's **Make a pack** writes the ones chosen, and
+  installing it adds the names a hotel lacks; **Packs** on this tab leads there.
 - **Groups** (`/api/admin/content/groups`; in the panel a place of its own under Community, not a
   tab of Content): found by name, owner, group or room id. Staff rename a group (as typed, not
   word-filtered), put its badge back to the default, take any member, admin, request or block out,
@@ -1866,8 +1890,8 @@ the picker reads the flags from the chat bundle, so it follows once that is publ
 Under the stage the game draws it too: the client's preview host in a frame (`Turbo:Admin:ClientPreviewUrl`,
 its `preview.allowed_origins` naming the panel) is sent the draft on every change - each bitmap as saving
 would send it, the reg points, the flags, the speaker and the bubble width - and the line says the size it
-drew, or why it could not; nothing is saved. A theme plugin brings bubbles of its own as data, in its
-`chatstyles/` folder (`docs/plugin-data.md`, "Chat bubbles").
+drew, or why it could not; nothing is saved. Another hotel's bubbles, or a theme's, come in a content
+pack (`docs/packs.md`, *Chat styles*).
 
 The stage draws the style picked as a room does: the client's own text renderer and fonts (vendored
 from nitro-theme into the panel), the room's bubble widths and chat font sizes, the speaker's head
@@ -1886,12 +1910,13 @@ the hotel's order with the library's own bitmaps, as a **template** bundle in
 loads from `asset.bundles.templates`. The looks come in from Habbo's client - the chat library
 (`generated/habbo-free-flow-chat-com.hab`) of the release of Habbo's HTML client the hotel builds
 from: `chatstyles_xml`, each style's `style_<assetId>_regpoints` and bitmaps, and the library's own
-bitmaps (its tray and scrollbar) - or from a bundle file, and both are taken in on **Sync &
+bitmaps (its tray and scrollbar) - and are taken in on **Sync &
 publish**, under **From Habbo** > **Chat styles**, not on Chat bubbles. That category counts what
 taking in the client's styles would do (`GET /api/admin/content/chat-styles/import-client`, which writes
 nothing): the styles the hotel lacks, those whose look differs, and those changed here that Habbo
-has drawn anew since, each listed with what of its look differs; **Take in** takes them, and **Take
-in a bundle file** takes another hotel's (or one built elsewhere), and **Reset to Habbo's**
+has drawn anew since, each listed with what of its look differs; **Take in** takes them, **Import**
+leads to the [Import](#import) page, where another hotel's styles come in, as a pack
+(`docs/packs.md`, *Chat styles*) or as the `habbo-free-flow-chat-com` bundle itself, and **Reset to Habbo's**
 (`POST /api/admin/content/chat-styles/reset-client`) puts every style the client has back to the
 client's own - its look, the hotel's changes replaced, and who may speak with it - leaving the
 styles the hotel added itself. Each style taken in is given its
@@ -1910,8 +1935,8 @@ for other previews to draw with too.
 ## Media library
 
 Gamedata > Media library finds the images the hotel can show (the image library, the client's own
-images, plugins' images), shows what a field stores for it and where it is shown, and takes uploads
-into the image library for the next publish. See [media-library.md](media-library.md). Badges'
+images, plugins' images), and shows what a field stores for it and where it is shown. New ones are
+brought in on the [Import](#import) page. See [media-library.md](media-library.md). Badges'
 pictures are the Library's **Badges** tab instead: a page of them at a time, found by code, each
 opened to download or delete it. The catalog's pictures and icons are the Catalog's **Images** tab.
 
@@ -1935,6 +1960,116 @@ switch kept as one, and is saved with **Save** like any other change. On a hotel
 library of its own, the view's pictures it lacks are copied from Habbo as an asset job at once;
 players see them once the assets are published. Ticking the hotel's variables that are not among
 Habbo's removes those too: promos that are over, and any staff made themselves.
+
+## Import
+
+The **Import** page takes any file for the hotel, or several at once, dropped anywhere on it: a content pack, a
+furni, clothing, effect or pet bundle, the chat bubbles, a picture or a sound, a room, a capture of Habbo's
+catalogue, a capture of its reward tracks. Each is read for what is in it, never for a kind chosen for it, and
+nothing is kept until **Install** is pressed. Anyone who may see the gamedata, the catalog or the packs, import
+rooms or manage the reward tracks has the page; what you may not install is refused with why.
+
+It is the one place these are brought in. Where a file is missing or can be replaced (the Library, a furni's bundle,
+the broken assets, the catalog's images, the media library, Rooms, Reward tracks, Chat styles, Packs), the page
+has an **Import** or **Replace** button that leads here. One that knows what the file is to be called says so in the
+address (`/import?to=throne`, `/import?to=c_images/album1584/ABC.gif`, or a folder, `/import?to=c_images/web_promo/`):
+the page shows it, and keeps the first file that fits under that name, or every picture in that folder.
+
+Some uploads stay where they are, as they belong to what is open: a picture uploaded from a field that
+shows pictures, which would lose the editor's unsaved changes; a chat bubble's own pieces; a theme's images and
+fonts; and a plugin.
+
+Every file gets a card with what it is and what would become of it:
+
+| What is dropped in | What the card shows | What Install does |
+| --- | --- | --- |
+| A content pack | Its plan, as on the [Packs](#packs) page: staff edits it would replace first, each with the hotel's value beside the pack's | Installs it as ticked |
+| A furni bundle | Whether it is new, replaces the hotel's, or is the file the hotel has; the furni it would make, read from the file | Keeps it, and makes the furni and its offer unless unticked |
+| A clothing bundle | The same, and the [clothing form](#clothing-dropped-in-by-itself) | Keeps it, and makes the piece unless unticked |
+| An effect or pet bundle | The same | Keeps it |
+| The chat bubbles (`habbo-free-flow-chat-com`) | The bubbles it adds, and those it draws otherwise with what differs | Takes their looks in. Who may speak with a bubble the hotel has stays as it is |
+| A picture or a sound | Where it goes in the asset folder, to change when the file can't say: a picture as small as a badge is one, `icon_<number>.png` is a catalog icon | Keeps it at that path |
+| A room's file | What would be built, and what is left out; whose it becomes, its name and its category ([Importing and exporting rooms](#importing-and-exporting-rooms)) | Builds it as a new room |
+| A catalogue capture | The plan of [Importing Habbo's catalogue](#importing-habbos-catalogue) | Takes it in, one step to undo |
+| A reward track capture | Its tracks, each with a tick | Takes in those ticked ([Reward tracks](reward-tracks.md)) |
+
+A file of Habbo's name is not taken until staff tick that Habbo's goes. One the hotel can't tell is listed with why.
+A gamedata file (furniture data, texts, a client config) is pointed to the page it is changed on.
+
+One **Install** does them all, in the order they need each other: bundles, then files, then chat bubbles, then
+clothing, then packs, then rooms, then reward tracks, then the catalogue. A file that fails says why and keeps back only what depends on it; **Install**
+again does what is left, and makes nothing twice. As with every upload, players see it once the assets are
+[published](asset-bundles.md#publishing).
+
+### Clothing dropped in by itself
+
+A clothing bundle only holds pictures: nobody can wear it until a piece names its parts. The card has the form for
+one, filled in from the file:
+
+- **Kind**, from its name, else its parts; **Gender**, from the `_M_`, `_F_` or `_U_` in its name.
+- **Layers**, the one furthest back first, each with its picture and its colour: the wearer's first, their second, or
+  none of theirs. The file does not say which layer takes which, so the first two are a guess to look at.
+- **Hides other clothing**: what it covers, such as hair under a helmet. Nothing unless ticked.
+- **Who can wear it**: everyone, club members, or only who owns it. Clothing only its owner wears comes from a
+  furni that gives it: one the hotel has, or one dropped in with it. Without one the form says that nobody can get
+  it yet.
+
+`jacket_M_x` and `jacket_F_x` dropped in together share a form: two pieces, filled in once, given by the same furni.
+A file of several pieces has **Add another piece**, each with its own layers.
+
+Clothing the hotel already has gets no form. Its pictures are replaced and its pieces stay; parts the new file adds
+can be added to one of them, and parts it no longer has are a warning.
+
+**Make it wearable** unticked keeps the file without a piece. **Library → Clothing → Not wearable yet** lists those, each with the same form.
+The bundles the routes below name are kept first, by `POST /assets/upload`, which gives their parts the hotel's numbers.
+
+| Call | Answer |
+| --- | --- |
+| `POST /import/read` | Multipart `file` and `name` (default: the file's). What the file is, with nothing kept: `{ bundle }` (`kind`, `name`, `inHotel`, `isUnchanged`, `isHabbo`, `furniture`: the draft of a furni, `clothing`: what it draws, `problem`), `{ file }` (`path`, null when staff must say; `isPicture`, `width`, `height`, `inHotel`, `isUnchanged`, `isHabbo`, `problem`), `{ chatStyles }` (`styles`, `added`, `updated`, `isUnchanged`, `items`; needs `admin.content.view`) or `{ gamedata }`. 422 for a file it can't tell. |
+| `POST /import/files` | Multipart `file`, `path` and `replaceHabbo`. Keeps a picture or a sound at a path of the asset folder. 204; 400 with why not. Catalog pictures need `catalog.manage`, every other file `gamedata.manage`. |
+| `GET /gamedata/clothing/unworn` | The names of the clothing bundles no piece draws from. |
+| `GET /gamedata/clothing/bundles/{name}` | What a bundle draws: its `kind` and `gender`, its `parts` with the colour guessed for each, the parts its pieces name that it has `lost`, its `pieces`, and a picture of it and of each layer. |
+| `POST /gamedata/clothing` | `{ pieces: [ { bundle, parts: [ { type, number, color } ], kind, gender, club, owned, hides, pieceId } ], furnitureId }`. Makes them as one change of the gamedata history, or adds the parts to `pieceId`; answers `{ ids }`. With `furnitureId`, that furni gives them. |
+
+The other kinds go through routes of their own, which check what each needs: a bundle `POST /assets/upload`
+([asset-bundles.md](asset-bundles.md#admin-api)), the chat bubbles `POST /content/chat-styles/import`, a room
+`POST /rooms/copies`, and packs and captures those of [Packs](packs.md#routes), the
+[catalogue](#importing-habbos-catalogue) and the [reward tracks](reward-tracks.md#panel-api).
+
+## Packs
+
+The **Packs** page (World) lists the hotel's [content packs](packs.md) and makes new ones: a zip of data for the hotel's own
+tables, such as furni, catalog pages, rooms, chat bubbles, achievements and the texts that name them. What a pack
+brings is the hotel's from then on, so a pack is not turned off, rolled back or uninstalled. A zip that is a
+plugin is refused as a pack, and a pack is refused on the Plugins page, each with the page it belongs on.
+
+The page needs `admin.content.view`. Installing a pack, and seeing its plan, needs the node of each section it
+brings, as making one does ([Who may install what](packs.md#who-may-install-what)).
+
+**Import a pack** leads to the [Import](#import) page, which takes the zip and shows its plan, with nothing
+installed. First comes what staff choose over, each
+with the hotel's value beside the pack's and a tick:
+
+- a row staff changed since the pack gave it takes the pack's value, unless unticked;
+- a row of the hotel's own that differs stays, unless ticked;
+- a row staff deleted stays deleted, unless ticked.
+
+Then what would become of every other item, by section: added, updated, adopted (the hotel had it, equal),
+unchanged, waiting for something the hotel lacks, or refused with why. A pack with rooms asks whose they become
+and whether to build without what the hotel lacks. One with catalog pages asks which page the new ones go
+under, whether to publish the catalog, and whether to delete the pages it gave before and no longer has.
+
+The list shows each pack's version and when it was installed. Opening one shows what the hotel holds of it, and
+**Install again** plans it afresh from the files the server kept: for what waits or was refused, and to bring
+back what staff changed or deleted. A newer version is installed by importing its zip.
+
+**Make a pack** writes the hotel's own content into a zip another hotel installs. Tick furni, clothing, catalog
+pages, chat bubbles, rooms or anything else a pack takes. Beside the list is what the pack would hold, with
+what each row brings along: a clothing furni its clothing and bundles, a page its furni and pictures
+([Making a pack from a hotel](packs.md#making-a-pack-from-a-hotel)).
+
+Installs and made packs are in the [command log](#command-log), refused ones included; a plan that goes
+through is not. The routes are in [Content packs](packs.md#routes).
 
 ## Plugins
 
@@ -2161,7 +2296,6 @@ them.
 | `MaxCommandLength` | `1000` | | The longest command line the console accepts. |
 | `RoomSearchPageSize` | `25` | | Rooms per page on the Rooms page. |
 | `RoomModelsPageSize` | `50` | | Room models per page on the panel's Room models page. |
-| `RoomModelsImportMax` | `500` | | The most room models one imported file may hold. |
 | `RoomSearchMaxLength` | `64` | | The longest room search text; longer text is cut. |
 | `PlayerSearchPageSize` | `25` | | Players per page on the Players page. |
 | `CommandLogPageSize` | `50` | | Entries per page on the Command log page. |
@@ -2296,6 +2430,38 @@ need `catalog.manage` as well.
   `GeneratedCodeLength` (10), `MaxFurnitureQuantity` (50), `GenerateMax` (1000), `PageSize` (50)
   and `RedemptionsListed` (200).
 - Deleting the furniture definition or currency a voucher gives leaves the voucher. It then gives the rest.
+
+## Recycler
+
+The **Recycler** tab of the catalog is the recycler's prize table: what a player gets for the
+furni they put in. The table has levels, numbered 1 to 8 as the client draws its stars, each
+with its odds and the furni it gives. A recycle rolls the levels from the rarest down, one in a
+level's odds, and gives a furni of the first that comes up, or of the lowest level when none
+does. A change is used by the next recycle. With no level that has a furni the hotel can give,
+players are told the recycler is closed.
+
+A level's panel shows its furni, takes another by classname or id, and changes its odds.
+Deleting a level deletes its prizes. A pack brings levels and prizes too
+([Content packs](packs.md#the-recycler)): a prize whose furni the hotel lacks is marked **not
+in this hotel** and given by no recycle, and the prizes of a level the table has no odds for
+are listed apart, as **Prizes without a level**, with a button that adds the level.
+
+The API is under `/api/admin/recycler`. Reading needs `admin.catalog.view`; changing needs
+`catalog.manage` as well.
+
+| Request | Answer |
+| --- | --- |
+| `GET /api/admin/recycler` | `{ "levels": [ { "id", "level", "odds", "prizes": [ { "id", "level", "furni", "known", "name" } ] } ], "unlevelled": [ prizes ], "canManage" }`, lowest level first |
+| `POST /api/admin/recycler/levels` | adds a level from `{ "level", "odds" }`; answers `{ "id" }` |
+| `PUT /api/admin/recycler/levels/{id}` | changes a level's odds, with the same body; its number stays |
+| `DELETE /api/admin/recycler/levels/{id}` | 204, and its prizes go with it; 404 when there is none |
+| `POST /api/admin/recycler/prizes` | adds a furni to a level from `{ "level", "furni" }`; answers `{ "id" }` |
+| `DELETE /api/admin/recycler/prizes/{id}` | 204; 404 when there is none |
+
+- `known` is false for a prize whose classname no furni of the hotel has; `name` is the furni's
+  display name.
+- A refusal is `400` with `{ "message" }` saying why: a level outside 1 to 8, odds under 1, a
+  number another level has, a furni that is a prize of the level already.
 
 ## Things to know
 

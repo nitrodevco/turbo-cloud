@@ -4,6 +4,7 @@
 - [Tracks are in the database](#tracks-are-in-the-database)
 - [The Progression menu](#the-progression-menu)
 - [Panel API](#panel-api)
+- [Tracks in a pack](#tracks-in-a-pack)
 - [Rules, from the AS3 RewardTrack classes](#rules-from-the-as3-rewardtrack-classes)
 - [What counts](#what-counts)
 - [Wired](#wired)
@@ -23,10 +24,11 @@ The tracks are kept in `reward_tracks` (id, theme, on/off, start and end dates, 
 boost, instant points, credit and diamond costs), `reward_track_tasks` (id, action type, parameter,
 premium, order), `reward_track_task_levels` (count, points, premium) and `reward_track_prizes`
 (id, points, product type, reward type id, extra params, amount, premium, furni definition, name,
-order). The migration that makes them puts in Habbo's two tracks as its client was sent them at
-login on 2026-10-18 (build WIN63-202610151745): Introduction (blue, 30 tasks, 61 levels, 49
-prizes, premium 100 credits / 100 diamonds, boost 1.2) and Habboween 2026 (red, 17 tasks, 31
-levels, 60 prizes from 100 to 1650 points, premium 75 / 75, boost 1.2). A track listed under the
+order). A new hotel gets Habbo's two with its other starting rows (`setup --data reward-tracks`,
+[A new hotel's rows](database.md#a-new-hotels-rows)), as its client was sent them at login on
+2026-10-18 (build WIN63-202610151745): Introduction (blue, 30 tasks, 61 levels, 49 prizes,
+premium 100 credits / 100 diamonds, boost 1.2) and Habboween 2026 (red, 17 tasks, 31 levels, 60
+prizes from 100 to 1650 points, premium 75 / 75, boost 1.2). A track listed under the
 old `Turbo:RewardTracks:Tracks` that the database lacks is moved in when the server starts (a
 warning says so; remove it from the configuration then). `Turbo:RewardTracks` keeps `Enabled`,
 `PetPrizeName` and `BotPrizeName`. Progress is kept per player and track in
@@ -55,7 +57,8 @@ The order is `sort_order`, set with `POST /api/admin/reward-tracks/order` (the p
 
 Every route needs `admin.rewardtracks.manage` (`/api/admin/me` says whether the player holds it, as `canManageRewardTracks`). Every change is written to the command log as
 `rewardtracks <save|delete|import|order|reload> <track ids>` from `panel`, and sends the tracks again
-to the players online.
+to the players online. A track a pack's install saved is logged from `pack`, with `for <pack key>`
+after the ids, under the staff member who installed it.
 
 | Route | Does |
 | --- | --- |
@@ -63,7 +66,7 @@ to the players online.
 | `GET /api/admin/reward-tracks/{id}` | `{ track, warnings, furni }`: the whole track (below), what this hotel cannot do of it, and the furni each furni prize gives here (`prizeId`, `definitionId`, `name`) |
 | `PUT /api/admin/reward-tracks/{id}` | saves the track in the body (added, or replaced whole) and answers as `GET` does; 400 with the reason when it is invalid |
 | `DELETE /api/admin/reward-tracks/{id}` | removes it (204, or 404) |
-| `POST /api/admin/reward-tracks/import/preview` | the plan of an import, nothing changed |
+| `POST /api/admin/reward-tracks/import/preview` | the plan of taking in a capture of Habbo's, as the panel's [Import](admin-panel.md#import) page does, nothing changed |
 | `POST /api/admin/reward-tracks/import` | makes it: every added or changed track saved in one transaction |
 | `POST /api/admin/reward-tracks/order` | `{ trackIds }`: the tracks in this order, any not named after them in the order they had; answers `{ tracks }` as the list; 400 for an id no track has or named twice |
 | `POST /api/admin/reward-tracks/reload` | reads the tables again (after an edit by hand) |
@@ -97,6 +100,47 @@ player's progress in it is not read. The plan lists per track `action` (added, c
 wired Progress Reward Track box naming it), a prize it cannot give (a furni sprite this hotel has
 no furni for, a product type it cannot give). A changed track keeps the hotel's own choices: on or
 off, its dates, and the furni definition and name of each prize it still has.
+
+## Tracks in a pack
+
+Tracks move between hotels in a [content pack](packs.md): its `content/reward-tracks.json` brings
+them, and **Make a pack** on the Packs page writes the hotel's. Both need `admin.rewardtracks.manage`. Each item is a whole track, by its `id`:
+
+```json
+[
+  {
+    "id": "habboween2026", "theme": "red", "endsAt": "2026-11-02T00:00:00Z",
+    "premium": { "taskPointsBoost": 1.2, "costCredits": 75, "costDiamonds": 75 },
+    "tasks": [
+      { "id": "pet_visit", "actionType": "PET_OTHER_USERS_ROOM", "levels": [ { "requiredCount": 1, "points": 20 } ] }
+    ],
+    "prizes": [
+      { "id": "free30", "requiredPoints": 1650, "type": "Badge", "reward": "DAD18" },
+      { "id": "premium27", "requiredPoints": 1400, "type": "FloorItem", "reward": "petfood4", "amount": 5, "premium": true }
+    ]
+  }
+]
+```
+
+What an item leaves out has its default: `enabled` true, no dates, no `premium` (the track sells
+none), a boost of 1, `instantPoints` and both costs 0, `parameter` and `extraParams` empty,
+`amount` 1 and every `premium` flag false. A prize's `type` is its product type by name
+(`WallItem`, `FloorItem`, `Effect`, `Badge`, `Bot`, `ActivityPoints`, `ChatStyle`, `Pet`,
+`Habbicon`) and `reward` is its reward type id, as above. **A furni prize is the exception: its
+`reward` is the furni's classname**, because a furni's number is each hotel's own, and `gives`
+is the classname of the furni given when that is another than the one drawn (the panel's furni
+definition).
+
+- A track **waits** for the furni its prizes name that the hotel lacks, and is given when the
+  last of them arrives: a prize can be neither drawn nor given without its furni. The plan
+  lists the classnames. A furni prize that names a furni of the other kind (a wall furni for a
+  `FloorItem`) is refused.
+- A track is saved whole through the panel's own save, so the rules below refuse it with the
+  same reason and the players online are sent the tracks again. The other tracks of the pack
+  are still given.
+- A later version of the pack updates a track the pack gave. One staff changed since takes the
+  pack's version too, unless they untick it on the plan. A track the hotel made itself under the
+  same id stays, unless they tick the pack's.
 
 ## Rules, from the AS3 RewardTrack classes
 

@@ -193,6 +193,10 @@ public sealed partial class RoomGrain
         {
             TargetPresent = true,
             Values = await WiredSystem.GetAllVariablesForBindingAsync(binding, ct),
+            ConfiguredInWireds =
+                binding.TargetType == WiredVariableTargetType.Furni
+                    ? await WiredSystem.GetBoxesPickingAsync(binding.TargetId, ct)
+                    : [],
         };
     }
 

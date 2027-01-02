@@ -6,6 +6,8 @@ namespace Turbo.Primitives.Rooms.Copies;
 public sealed record RoomCopyTarget
 {
     public required PlayerId OwnerId { get; init; }
+
+    /// <summary>The room's name; empty for the copy's own.</summary>
     public required string Name { get; init; }
 
     /// <summary>The navigator category; 0 for none.</summary>

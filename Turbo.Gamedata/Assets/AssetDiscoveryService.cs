@@ -292,12 +292,7 @@ internal sealed class AssetDiscoveryService(
         [
             .. numbers
                 .Order()
-                .Select(n => new HabboLibrary(
-                    set.Kind,
-                    set.FileOf(n),
-                    HabboFileLists.STABLE,
-                    null
-                )),
+                .Select(n => new HabboLibrary(set.Kind, set.FileOf(n), HabboFileLists.STABLE)),
         ];
     }
 

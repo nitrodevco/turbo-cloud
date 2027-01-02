@@ -14,9 +14,11 @@ using Turbo.Database.Migrations;
 using Turbo.Plugins.Compilation;
 using Turbo.Plugins.Data;
 using Turbo.Plugins.Exceptions;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins;
+using Turbo.Runtime.Packages;
 
 namespace Turbo.Plugins;
 
@@ -33,6 +35,11 @@ internal sealed partial class PluginAdministration(
 ) : IPluginAdministration
 {
     private const string MANIFEST = "manifest.json";
+
+    /// <summary>The file that makes a zip a content pack, and what staff who upload one here are told.</summary>
+    private const string PACK = PackManifest.FILE;
+    private const string IS_A_PACK =
+        "This is a content pack, not a plugin: install it on the Packs page.";
 
     /// <summary>A plugin's own external texts and variables, given to the hotel as it loads.</summary>
     private const string GAMEDATA = "gamedata";
@@ -618,7 +625,12 @@ internal sealed partial class PluginAdministration(
 
         try
         {
-            if (await UnpackAsync(package, staging, ct).ConfigureAwait(false) is { } refusal)
+            if (
+                await new PackageArchive(MANIFEST, MaxUploadBytes, (PACK, IS_A_PACK))
+                    .UnpackAsync(package, staging, ct)
+                    .ConfigureAwait(false) is
+                { } refusal
+            )
                 return new PluginActionResult(false, refusal, null);
 
             PluginManifest manifest;
@@ -940,92 +952,6 @@ internal sealed partial class PluginAdministration(
     private static string WaitingNote(PluginSnapshot plugin) =>
         $"It requires a restart, so {plugin.WaitingVersion} starts when the server restarts"
         + (plugin.State == PluginStateType.Loaded ? $"; {plugin.Version} runs until then." : ".");
-
-    /// <summary>
-    /// Unpacks the zip into <paramref name="staging"/>; a reason to refuse it, or null. The
-    /// manifest and assembly are at its root, or in its one top folder (a zipped plugin folder).
-    /// </summary>
-    private async Task<string?> UnpackAsync(Stream package, string staging, CancellationToken ct)
-    {
-        var limit = MaxUploadBytes;
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
-
-        while ((read = await package.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
-        {
-            if (buffer.Length + read > limit)
-                return $"The package is larger than {limit / (1024 * 1024)} MB.";
-
-            await buffer.WriteAsync(chunk.AsMemory(0, read), ct).ConfigureAwait(false);
-        }
-
-        buffer.Position = 0;
-
-        ZipArchive zip;
-
-        try
-        {
-            zip = new ZipArchive(buffer, ZipArchiveMode.Read);
-        }
-        catch (InvalidDataException)
-        {
-            return "The package isn't a zip file.";
-        }
-
-        using (zip)
-        {
-            var files = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
-
-            if (files.Sum(e => e.Length) > limit)
-                return $"The package unpacks to more than {limit / (1024 * 1024)} MB.";
-
-            var root = RootOf(files);
-
-            if (root is null)
-                return "The package has no manifest.json at its root.";
-
-            Directory.CreateDirectory(staging);
-
-            var full = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
-
-            foreach (var entry in files)
-            {
-                var relative = entry.FullName.Replace('\\', '/')[root.Length..];
-                var path = Path.GetFullPath(Path.Combine(staging, relative));
-
-                // A name that climbs out of the folder ("../") is refused, whatever else is in it.
-                if (!path.StartsWith(full, StringComparison.OrdinalIgnoreCase))
-                    return $"The package has a file outside its folder: {entry.FullName}.";
-
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                var source = await entry.OpenAsync(ct).ConfigureAwait(false);
-                await using var sourceScope = source.ConfigureAwait(false);
-                var file = File.Create(path);
-                await using var fileScope = file.ConfigureAwait(false);
-                await source.CopyToAsync(file, ct).ConfigureAwait(false);
-            }
-        }
-
-        return null;
-    }
-
-    /// <summary>"" when manifest.json is at the zip's root, "top/" when it is in its one top folder.</summary>
-    private static string? RootOf(List<ZipArchiveEntry> files)
-    {
-        var names = files.Select(e => e.FullName.Replace('\\', '/')).ToList();
-
-        if (names.Contains(MANIFEST, StringComparer.OrdinalIgnoreCase))
-            return string.Empty;
-
-        var tops = names.Select(n => n.Split('/')[0]).Distinct().ToList();
-
-        return
-            tops.Count == 1
-            && names.Contains($"{tops[0]}/{MANIFEST}", StringComparer.OrdinalIgnoreCase)
-            ? tops[0] + "/"
-            : null;
-    }
 
     /// <summary>
     /// Puts the staged files in place of the plugin's folder. Its plugin is loaded from memory,

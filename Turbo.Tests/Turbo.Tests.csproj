@@ -42,10 +42,14 @@
       Include="Assets\Fixtures\*"
       LogicalName="Assets.Fixtures.%(Filename)%(Extension)"
     />
-    <!-- The documented example definitions are run as written, so the docs cannot go stale. -->
+    <!-- The documented example pack is installed as written, so the docs cannot go stale. -->
     <EmbeddedResource
-      Include="..\docs\examples\achievements\*.json"
+      Include="..\docs\examples\achievements\content\achievements.json;..\docs\examples\achievements\content\texts.json"
       LogicalName="Examples.Achievements.%(Filename)%(Extension)"
+    />
+    <EmbeddedResource
+      Include="..\docs\examples\furniture-behaviours\content\furniture-behaviours.json"
+      LogicalName="Examples.FurnitureBehaviours.%(Filename)%(Extension)"
     />
   </ItemGroup>
   <ItemGroup>
@@ -72,6 +76,7 @@
     <ProjectReference Include="..\Turbo.Ai\Turbo.Ai.csproj" />
     <!-- For PermissionGateTests, which reads the handlers' IL; nothing here runs a handler. -->
     <ProjectReference Include="..\Turbo.PacketHandlers\Turbo.PacketHandlers.csproj" />
+    <ProjectReference Include="..\Turbo.Packs\Turbo.Packs.csproj" />
     <!-- For PermissionNodeReaderTests, which reads every server assembly's IL. -->
     <ProjectReference Include="..\Turbo.Guilds\Turbo.Guilds.csproj" />
     <ProjectReference Include="..\Turbo.Import\Turbo.Import.csproj" />

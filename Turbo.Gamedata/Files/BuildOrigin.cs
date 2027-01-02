@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
@@ -38,43 +39,60 @@ internal static class BuildOrigin
     /// </summary>
     /// <param name="stamp">Where the table stands (<see cref="RowsStamp"/>).</param>
     /// <param name="besides">What the file is made from besides the table, in an order of its own.</param>
-    public static async Task<string?> OfAsync<T>(
+    public static Task<string?> OfAsync<T>(
         TurboDbContext dbCtx,
         object? stamp,
         object? besides,
         CancellationToken ct
     )
-        where T : TurboEntity
+        where T : TurboEntity => OfAsync(dbCtx, [typeof(T)], stamp, besides, ct);
+
+    /// <summary>As the other, of a file made from the tables of several entities.</summary>
+    public static async Task<string?> OfAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyCollection<Type> entities,
+        object? stamp,
+        object? besides,
+        CancellationToken ct
+    )
     {
-        if (await ChecksumAsync<T>(dbCtx, ct).ConfigureAwait(false) is not { } checksum)
+        if (await ChecksumsAsync(dbCtx, entities, ct).ConfigureAwait(false) is not { } checksums)
             return null;
 
         return GamedataBytes.Hash(
             Encoding.UTF8.GetBytes(
-                $"{CODE}\n{stamp}\n{checksum}\n{JsonSerializer.Serialize(besides)}"
+                $"{CODE}\n{stamp}\n{checksums}\n{JsonSerializer.Serialize(besides)}"
             )
         );
     }
 
     /// <summary>
-    /// What the table holds, as the database sums it up without sending a row. A stamp alone does
-    /// not see a row changed by hand or by an import while the server was stopped, which a restart
-    /// is expected to pick up.
+    /// What the tables hold, as the database sums each up without sending a row, or null when it
+    /// can't for one of them. A stamp alone does not see a row changed by hand or by an import
+    /// while the server was stopped, which a restart is expected to pick up.
     /// </summary>
-    private static async Task<long?> ChecksumAsync<T>(TurboDbContext dbCtx, CancellationToken ct)
-        where T : TurboEntity
+    private static async Task<string?> ChecksumsAsync(
+        TurboDbContext dbCtx,
+        IReadOnlyCollection<Type> entities,
+        CancellationToken ct
+    )
     {
-        var table = dbCtx.Model.FindEntityType(typeof(T))!.GetTableName()!;
+        var tables = string.Join(
+            ", ",
+            entities.Select(x =>
+                DatabaseDump.Quote(dbCtx.Model.FindEntityType(x)!.GetTableName()!, sqlite: false)
+            )
+        );
         var found = await dbCtx
 #pragma warning disable EF1002 // A table name cannot be a parameter; it is the model's own, quoted.
-            .Database.SqlQueryRaw<TableChecksum>(
-                $"CHECKSUM TABLE {DatabaseDump.Quote(table, sqlite: false)}"
-            )
+            .Database.SqlQueryRaw<TableChecksum>($"CHECKSUM TABLE {tables}")
 #pragma warning restore EF1002
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        return found.Single().Checksum;
+        return found.Count == entities.Count && found.All(x => x.Checksum is not null)
+            ? string.Join(' ', found.Select(x => x.Checksum))
+            : null;
     }
 
     /// <summary>A row of MySQL's <c>CHECKSUM TABLE</c>, by its column names.</summary>

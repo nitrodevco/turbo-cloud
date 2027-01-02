@@ -20,6 +20,7 @@ using Turbo.Database.Entities.Messenger;
 using Turbo.Database.Entities.Moderation;
 using Turbo.Database.Entities.Movements;
 using Turbo.Database.Entities.Navigator;
+using Turbo.Database.Entities.Packs;
 using Turbo.Database.Entities.Permissions;
 using Turbo.Database.Entities.Pets;
 using Turbo.Database.Entities.Players;
@@ -74,6 +75,10 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
 
     public DbSet<CurrencyTypeEntity> CurrencyTypes { get; init; }
 
+    public DbSet<RecyclerLevelEntity> RecyclerLevels { get; init; }
+
+    public DbSet<RecyclerPrizeEntity> RecyclerPrizes { get; init; }
+
     public DbSet<CatalogPageEntity> CatalogPages { get; init; }
 
     public DbSet<CatalogProductEntity> CatalogProducts { get; init; }
@@ -97,9 +102,17 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<GamedataProductEntity> GamedataProducts { get; init; }
     public DbSet<HabboFigureVersionEntity> HabboFigureVersions { get; init; }
     public DbSet<HabboFigureEntity> HabboFigures { get; init; }
-    public DbSet<GamedataFigureEntity> GamedataFigures { get; init; }
+    public DbSet<FigurePaletteEntity> FigurePalettes { get; init; }
+    public DbSet<FigureColorEntity> FigureColors { get; init; }
+    public DbSet<FigureSetTypeEntity> FigureSetTypes { get; init; }
+    public DbSet<FigureSetEntity> FigureSets { get; init; }
+    public DbSet<FigureSetPartEntity> FigureSetParts { get; init; }
+    public DbSet<FigurePartEntity> FigureParts { get; init; }
+    public DbSet<AvatarEffectEntity> AvatarEffects { get; init; }
     public DbSet<GamedataVariableEntity> GamedataVariables { get; init; }
     public DbSet<GamedataPluginValueEntity> GamedataPluginValues { get; init; }
+    public DbSet<ContentPackItemEntity> ContentPackItems { get; init; }
+    public DbSet<ContentPackEntity> ContentPacks { get; init; }
     public DbSet<GamedataThemeEntity> GamedataThemes { get; init; }
     public DbSet<ServerSettingEntity> ServerSettings { get; init; }
     public DbSet<ServerSettingChangeEntity> ServerSettingChanges { get; init; }
@@ -200,6 +213,8 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<RoomPollAnswerEntity> RoomPollAnswers { get; init; }
 
     public DbSet<PlayerTargetedOfferEntity> PlayerTargetedOffers { get; init; }
+
+    public DbSet<PlayerCatalogAdditionsEntity> PlayerCatalogAdditions { get; init; }
 
     public DbSet<QuestCampaignEntity> QuestCampaigns { get; init; }
 
@@ -309,6 +324,7 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
     public DbSet<RoomFilterWordEntity> RoomFilterWords { get; init; }
     public DbSet<PetEntity> Pets { get; init; }
     public DbSet<PetBreedEntity> PetBreeds { get; init; }
+    public DbSet<PetTypeEntity> PetTypes { get; init; }
     public DbSet<PetSpeechEntity> PetSpeech { get; init; }
     public DbSet<BotEntity> Bots { get; init; }
 
@@ -373,9 +389,33 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
         mb.Entity<HabboProductEntity>()
             .Property(x => x.Code)
             .UseCollation(GamedataProductEntity.CODE_COLLATION);
-        mb.Entity<GamedataFigureEntity>()
-            .Property(x => x.Key)
-            .UseCollation(GamedataProductEntity.CODE_COLLATION);
+        // The number the client knows a palette, a colour and a piece of clothing by is the row's
+        // id, chosen when the row is made: Habbo's own, or the next free one.
+        mb.Entity<FigurePaletteEntity>().Property(x => x.Id).ValueGeneratedNever();
+        mb.Entity<FigureColorEntity>().Property(x => x.Id).ValueGeneratedNever();
+        mb.Entity<FigureSetEntity>().Property(x => x.Id).ValueGeneratedNever();
+        mb.Entity<AvatarEffectEntity>().Property(x => x.Id).ValueGeneratedNever();
+        mb.Entity<PetTypeEntity>().Property(x => x.Id).ValueGeneratedNever();
+        mb.Entity<FigureColorEntity>()
+            .HasOne(x => x.Palette)
+            .WithMany()
+            .HasForeignKey(x => x.FigurePaletteEntityId)
+            .OnDelete(DeleteBehavior.Restrict);
+        mb.Entity<FigureSetTypeEntity>()
+            .HasOne(x => x.Palette)
+            .WithMany()
+            .HasForeignKey(x => x.FigurePaletteEntityId)
+            .OnDelete(DeleteBehavior.Restrict);
+        mb.Entity<FigureSetPartEntity>()
+            .HasOne(x => x.Set)
+            .WithMany(x => x.Parts)
+            .HasForeignKey(x => x.FigureSetEntityId)
+            .OnDelete(DeleteBehavior.Cascade);
+        mb.Entity<FigureSetPartEntity>()
+            .HasOne(x => x.Part)
+            .WithMany()
+            .HasForeignKey(x => x.FigurePartEntityId)
+            .OnDelete(DeleteBehavior.Restrict);
         mb.Entity<HabboFigureEntity>()
             .Property(x => x.Key)
             .UseCollation(GamedataProductEntity.CODE_COLLATION);
@@ -391,6 +431,9 @@ public class TurboDbContext(DbContextOptions<TurboDbContext> options)
             .UseCollation(GamedataVariableEntity.KEY_COLLATION);
         mb.Entity<GamedataPluginValueEntity>()
             .Property(x => x.Key)
+            .UseCollation(GamedataVariableEntity.KEY_COLLATION);
+        mb.Entity<ContentPackItemEntity>()
+            .Property(x => x.ItemKey)
             .UseCollation(GamedataVariableEntity.KEY_COLLATION);
     }
 }

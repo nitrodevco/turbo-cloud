@@ -232,6 +232,9 @@ public sealed class RoomHarness
             // No game policies: avatars wear and show what the hotel puts on them.
             else if (t == typeof(Turbo.Primitives.Policies.IGamePolicies))
                 f.SetValue(Room, Turbo.Players.Policies.GamePolicies.None);
+            // The hotel has Habbo's effects, so a box or a furni may name one.
+            else if (t == typeof(Turbo.Primitives.Gamedata.IAvatarEffectProvider))
+                f.SetValue(Room, new HotelEffects());
             else if (t.IsInterface && !t.IsGenericType && !t.Name.StartsWith("IAsyncStream"))
                 f.SetValue(Room, Fakes.Create(t));
             else if (t.IsInterface && t.IsGenericType && t.Name.StartsWith("IDbContextFactory"))

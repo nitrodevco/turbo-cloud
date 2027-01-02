@@ -76,10 +76,11 @@ ingredient in them is a furni of the furni data.
 That list does not say which recipes are secret, so all 767 are listed ones. Mark a recipe
 `secret` in the editor to hide it.
 
-A table gets its stock recipes when the furni library imports it from Habbo, or when its logic is
-fixed (`FurnitureBehaviourApplier`). A definition is known to be a table by its classname
-(`FurnitureBehaviours.CraftingByName`) or by the client logic its asset file names. A table that
-already holds a `crafting` section keeps it: a hotel's changes are never replaced.
+A table gets its recipes when the furni library imports it from Habbo, or when its logic is fixed
+([Gamedata](gamedata.md#what-a-furni-does)). A definition is known to be a table by its classname
+or by the client logic its asset file names. A table that already holds a `crafting` section
+keeps it: a hotel's changes are never replaced. A [pack](packs.md#furniture-behaviours) can bring
+recipes for a table of its own, or others for one of Habbo's.
 
 ### From a Morningstar hotel
 
@@ -101,7 +102,7 @@ A successful craft by a player records facts on `crafting.crafted`
 | `atcgsecret` | a secret recipe crafted | "For getting %roman% secret recipe items using a crafting table." |
 | the recipe's `achievement` | a recipe that names one | "For making %limit% clothing items using the Toolbot crafting table." (`Tokyo`) |
 
-The Habbo pack binds the 12 published records of the `crafting` category to that source by name.
+[Habbo's achievements](achievements.md#habbos-achievements) bind the 12 published records of the `crafting` category to that source by name.
 The ten campaign records are named by the stock recipes of the table their badge text names
 (`Chef` the Combi Stove, `victailor` the Tailor's Sewing Machine, `ffusion` the Fusion Jar,
 `Tokyo` the Toolbot, `wintercity` the Nutcracker, `Festival` the Artisan Sewing Box, `Suncity`

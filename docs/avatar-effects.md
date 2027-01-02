@@ -66,7 +66,8 @@ one or the effect for good; the last copy of a timed effect ending deletes it.
   names are only needed for the effects the hotel sells.
 - **Give**: copies are added to the row. A permanent grant replaces the copies and any running
   one; a timed grant on a permanent effect is refused (`AlreadyPermanent`). Caps: `MaxCopiesPerType`
-  and `MaxDistinctEffects`; an id outside `1..MaxEffectId` is invalid.
+  and `MaxDistinctEffects`; an effect the hotel has not is invalid (no row in `avatar_effects`,
+  or a row whose library has no file; `docs/gamedata.md`, *Effect and pet numbers*).
 - **Activate** uses one waiting copy, starts the timer and wears the effect. The client takes
   activating to mean wearing and sends select straight after, so either order converges. An effect
   already running, or permanent, is only worn: the client activates again on every room it enters.
@@ -90,11 +91,9 @@ Hotel settings, section `Turbo:Effects` (`EffectConfig`):
 
 | Key | Default | |
 |---|---|---|
-| `DefaultDurationSeconds` | `3600` | how long one use lasts |
-| `DurationOverrides` | none | seconds by effect id, for effects that differ |
+| `DefaultDurationSeconds` | `3600` | how long one use lasts, for an effect with no length of its own. An effect's own is set on its bundle's page under **Assets** (`avatar_effects.duration_seconds`) |
 | `CostumeEffectIds` | `115` `119`-`128` `132`-`135`, which Habbo's texts call costumes | effects of sub type 1, costumes: only a player wearing one of theirs gets through the Costume Gate and into the Costume Hopper, and the client opens the avatar editor's effects tab instead of the costumes catalog page for a player who owns one. Entries you list are **added** to these, and count for effects players already own |
 | `ReservedEffectIds` | the ids the client special-cases | ids that cannot be given: water `28 29 30 184 185` (the splash and the swim menu), game teams `33`-`36`, the Freeze teams and their shields `40`-`43` `49`-`52`, the tag games' skaters and taggers `38` `39` `45` `46` `55`-`58` `68`, a rider `77`, snow war `95 96 98`, a snowboard `97`, a freeze `218` and the wired teams `223`-`226`. Entries you list are **added** to these, never instead of them. Add your freeze ids (`Turbo:Wired:FreezeEffectIds`) and any changed team ids (`Turbo:Rooms:GameTeamEffectIds`) |
-| `MaxEffectId` | `10000` | highest id a player can be given or ask for |
 | `MaxCopiesPerType` | `99` | copies of one effect waiting |
 | `MaxDistinctEffects` | `500` | different effects a player owns |
 
@@ -116,8 +115,9 @@ effect" (error 5), a cap is its full-inventory text.
 
 Other things the hotel supplies, which are not this server's:
 
-- an **effect map** and assets for every id it sells (an id with none is harmless but looks like
-  nothing),
+- the **library** of every effect it sells, synced from Habbo or uploaded under **Assets**: an
+  effect the hotel has no library of can't be given or sold, and the effect map is built from the
+  ones it has,
 - the client's own texts (for example `catalog.alert.purchaseerror.description.5`, `fx_<id>` names
   and the `inventory.effects.*` keys),
 - the client config `effects.reactivate.on.room.entry`, `effects.in.avatar.editor` and

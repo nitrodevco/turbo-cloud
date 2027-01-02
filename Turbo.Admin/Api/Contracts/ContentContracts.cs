@@ -85,7 +85,12 @@ public sealed record NavigatorFlatCategoryRequest(
     string? GlobalCategory
 );
 
-public sealed record NavigatorEventCategoryRequest(string? Name, bool? Visible);
+/// <summary>
+/// An event category to add or change. The client titles one by its number, never by its name
+/// (<c>navigator.searchcode.title.eventcategory__&lt;number&gt;</c>), so a new one may ask for
+/// the number its text has in <see cref="Number"/>; left out, it takes the next free one.
+/// </summary>
+public sealed record NavigatorEventCategoryRequest(string? Name, bool? Visible, int? Number = null);
 
 public sealed record NavigatorContextRequest(string? SearchCode, bool? Visible, int? OrderNum);
 
@@ -363,7 +368,7 @@ public sealed record ChatStyleItem(
 /// <summary>Every chat style in the client's order, the id a new one takes, and the bundle built from them.</summary>
 public sealed record ChatStyleListResponse(
     List<ChatStyleItem> Items,
-    int NextId,
+    int? NextId,
     AssetBundleResponse? Bundle,
     int LibraryBitmaps
 );

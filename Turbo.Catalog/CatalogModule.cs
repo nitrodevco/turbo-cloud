@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Turbo.Catalog.Configuration;
+using Turbo.Catalog.Content;
 using Turbo.Catalog.Editing;
 using Turbo.Catalog.Marketplace;
 using Turbo.Catalog.Providers;
@@ -21,6 +22,7 @@ using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Hotel;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Vault;
 using Turbo.Runtime.AssemblyProcessing;
 
@@ -63,6 +65,7 @@ public sealed class CatalogModule : IHostPluginModule
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ICatalogService, CatalogService>();
         services.AddSingleton<ICatalogEditService, CatalogEditService>();
+        services.AddSingleton<IContentSection, CatalogRootContentSection>();
         services.AddSingleton<IBonusRareService, BonusRareService>();
         services.AddSingleton<IExpiringPageService, ExpiringPageService>();
         services.AddSingleton<IVoucherService, VoucherService>();
@@ -75,6 +78,7 @@ public sealed class CatalogModule : IHostPluginModule
         services.AddSingleton<ICommunityGoalService, CommunityGoalService>();
         services.AddSingleton<IConcurrentUsersGoalService, ConcurrentUsersGoalService>();
         services.AddSingleton<IGiftWrappingProvider, GiftWrappingProvider>();
+        services.AddSingleton<IRecyclerPrizeProvider, RecyclerPrizeProvider>();
         services.AddSingleton<ICatalogSnapshotProvider<NormalCatalog>>(
             sp => new CatalogSnapshotProvider<NormalCatalog>(
                 sp.GetRequiredService<IDbContextFactory<TurboDbContext>>(),

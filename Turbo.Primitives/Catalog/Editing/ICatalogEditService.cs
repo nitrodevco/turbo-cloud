@@ -72,15 +72,26 @@ public interface ICatalogEditService
     string? CheckNewOffer(CatalogOfferDraft offer);
 
     /// <summary>
-    /// Why <see cref="SaveFeaturedItemsAsync"/> would refuse this featured item, or null; the
-    /// checks that need no database (its title, picture, what it opens and its end), not whether
-    /// an offer it opens is there.
+    /// Why <see cref="SaveFeaturedItemsAsync"/> would refuse these featured items, or null; the
+    /// checks that need no database (how many there are, and each one's title, picture, what it
+    /// opens and its end), not whether an offer one opens is there.
     /// </summary>
-    string? CheckFeaturedItem(CatalogFeaturedItemDraft item);
+    string? CheckFeaturedItems(IReadOnlyList<CatalogFeaturedItemDraft> items);
 
     Task<CatalogEditResult> CreatePageAsync(
         PlayerId editor,
         int parentId,
+        CatalogPageDraft draft,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Makes the catalog's root, the page every tab is under: a hotel with an empty catalog has
+    /// none, and no page can be added until it has. Refused when the catalog has one, or for a
+    /// root that would not be in the normal catalog.
+    /// </summary>
+    Task<CatalogEditResult> CreateRootAsync(
+        PlayerId editor,
         CatalogPageDraft draft,
         CancellationToken ct
     );

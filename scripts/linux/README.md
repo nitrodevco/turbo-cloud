@@ -117,6 +117,8 @@ It was set up once:
   database goes in there too.
 - `setup/caddy.sh` says the same as the nginx examples in `scripts/ploi` and in the panel's and the site's
   repositories: a path, limit or header that changes in one changes in the other.
+- A `grep` that may find nothing gets `|| true`, or is a `sed -n`: under `set -e` and `pipefail` it ends the setup without
+  a word otherwise. A hotel without an `https` address stopped at "Writing the settings" that way.
 - Each script is one `main` called on its last line, so that it is read whole before any of it runs: a
   deploy replaces the file it is running from, and `install.sh` may come through a pipe.
 - The client and its imager are the server's to build and publish (`docs/client-releases.md`), so that there is one way to

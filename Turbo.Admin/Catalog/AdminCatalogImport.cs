@@ -16,6 +16,7 @@ using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Enums.Wallet;
+using Turbo.Primitives.Players.Wallet;
 
 namespace Turbo.Admin.Catalog;
 
@@ -296,7 +297,7 @@ public sealed class AdminCatalogImport(
                         0,
                         new CurrencyRequest(
                             currency.Name,
-                            AdminCurrencyEditor.NameOf(CurrencyType.ActivityPoints),
+                            CurrencyKeys.NameOf(CurrencyType.ActivityPoints),
                             currency.ActivityPointType,
                             true
                         ),
@@ -1778,7 +1779,7 @@ public sealed class AdminCatalogImport(
                     ends
                 );
 
-                if (editor.CheckFeaturedItem(draft) is { } refused)
+                if (editor.CheckFeaturedItems([draft]) is { } refused)
                 {
                     skipped.Add(new CatalogImportSkip(what, refused, 0));
                     continue;

@@ -66,7 +66,7 @@ no file needs another, and the order doesn't matter. Nothing installs them on it
 | `room-models.sql` | Habbo's 36 floor plans | No room can be created |
 | `navigator.sql` | The four tabs, and Habbo's room and event categories | A navigator with no tabs |
 | `catalog.sql` | The catalog's root page | The catalog can take no page |
-| `client-addresses.sql` | The addresses of the hotel's own gamedata files ([Gamedata](gamedata.md)) | A client that asks the hotel for them isn't told |
+| `client-addresses.sql` | The addresses of the hotel's own gamedata files ([Gamedata](gamedata.md)), and the recycler's slots and cost, which follow their [settings](settings.md#external-variables-that-follow-a-setting) | A client that asks the hotel for them isn't told |
 | `pets.sql` | The breeds of each pet type, and what each says | No breed to sell, and silent pets |
 | `guilds.sql` | The parts and colours of the group badge editor | No group can be made |
 | `help-topics.sql` | The call for help topics | Nothing to pick when reporting |
@@ -74,6 +74,8 @@ no file needs another, and the order doesn't matter. Nothing installs them on it
 | `campaigns.sql` | The bonus rare in the hotel view | Optional: none is shown |
 | `reward-tracks.sql` | Habbo's reward tracks, with their tasks and prizes | Optional: none to follow |
 | `daily-tasks.sql` | Daily tasks | Optional: none are given |
+| `achievements.sql` | [Habbo's achievements](achievements.md#habbos-achievements), with their badges and rewards | Optional: none to earn |
+| `recycler.sql` | The recycler's prize table: five levels of Habbo's Eco furni | Optional: the recycler is closed until the hotel has levels of its own |
 
 With the server stopped:
 
@@ -110,6 +112,9 @@ then everyone talks in the normal one ([Asset bundles](asset-bundles.md)).
 
 It keeps the hotel's setup (the catalog, definitions, permission groups, room models, navigator), so the
 files above have nothing to add afterwards. A new hotel never needs it.
+
+Ids start over, so what it can't empty goes to the next player or room of the same id: a plugin's own
+tables, and the room thumbnails on disk. Its first lines say what to do about both.
 
 ## An old hotel's rows
 
@@ -241,13 +246,35 @@ The migrator's guarantees rest on how migrations are written:
 - **Prefer adding to taking away.** To rename or remove a column, add the new one in one release
   and remove the old one in a later one, once nothing reads it. A migration that drops anything
   makes every hotel with data stop and ask its operator; that should be a deliberate release.
+- **A rewrite in place survives being run twice.** A migration that failed is run again from its
+  first statement, and MySQL keeps what the statements before the failure did: a schema change is
+  never rolled back, and it commits the data changes before it. A value rewritten in place (a
+  number mapped to another, a JSON section reshaped) is then mapped a second time. Do every such
+  rewrite in one transaction ahead of the schema changes, and end it by writing a mark the
+  statements check, so a second run changes nothing (a helper table that ends holding the
+  mark and is dropped last). Check for "already done" by the mark, not by "there
+  is nothing to work from": a hotel with no rows to map still has values to rewrite. Test it on
+  MySQL with the migration made to fail after the rewrite, then run again
+  (`MySqlMigrationTests`).
+- **A copy into new tables is made afresh each run, and its source goes last.** A migration that
+  moves rows to tables of another shape drops the tables it makes if they are there, makes them,
+  copies, and drops the source as its last statement. Its first statement reads the source: a run
+  that finds the source gone - it finished and was not recorded - then stops before it drops the
+  only copy (`MoveFigureDataToRows`). A raw `INSERT` gives every column that has no default:
+  `created_at` has one, `updated_at` has none.
+- **A cast of text sits in the `CASE` that checked the text.** A hotel's column can hold anything,
+  and under strict mode a `CAST` of text that is no number fails an `INSERT ... SELECT` or an
+  `UPDATE` whole. A `WHERE` that filters such rows out does not protect the cast: the server
+  merges a derived table into the query around it and may weigh a condition on the cast value
+  first. Write `CASE WHEN col REGEXP '^[0-9]+$' THEN CAST(col AS SIGNED) END`, and seed the
+  test's database with a value that does not read (`MoveEffectAndPetNumbersToRows`).
 - **A migration writes no rows.** What a new hotel starts with goes in the file of its group in
   `scripts/sql/fresh-start/`, guarded so it fills only an empty table and needing no other file
   (`FreshStartSqlTests` runs each on its own). A one-time change to rows
   hotels already have goes in `scripts/sql/upgrade-old-rows.sql` under its date, finds the old rows
   by what they still hold, and says who needs it. The exception is a change its own migration can't
   do without: moving rows out of a column it then drops, or making them unique for an index.
-  `CoreMigrationsTests` names the three there are and fails on another.
+  `CoreMigrationsTests` names the five there are and fails on another.
 - **One logical change per migration**, named for it, so the log reads well.
 - **Plugins** keep their own history table (`__EFMigrationsHistory_<prefix>`) and table prefix, and
   are migrated by the same migrator as they load, so they get all of the above.

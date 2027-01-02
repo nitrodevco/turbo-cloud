@@ -51,21 +51,12 @@ public sealed record MediaFacets(
     IReadOnlyDictionary<string, int> Sources
 );
 
-/// <summary>A page of the images a search found, of <see cref="Total"/>; <see cref="CanManage"/> says whether the asker may upload, rename and delete.</summary>
+/// <summary>A page of the images a search found, of <see cref="Total"/>; <see cref="CanManage"/> says whether the asker may bring in, rename and delete.</summary>
 public sealed record MediaSearchResponse(
     int Total,
     IReadOnlyList<MediaImage> Items,
     MediaFacets Facets,
     bool CanManage = false
-);
-
-/// <summary>A file an upload did not take, and why.</summary>
-public sealed record MediaRefusal(string File, string Why);
-
-/// <summary>The images an upload kept, and the files it refused.</summary>
-public sealed record MediaUploadResponse(
-    IReadOnlyList<MediaImage> Items,
-    IReadOnlyList<MediaRefusal> Refused
 );
 
 /// <summary>A new name (the file's, its folder kept) and the tags an image is found by; null leaves either as it is.</summary>

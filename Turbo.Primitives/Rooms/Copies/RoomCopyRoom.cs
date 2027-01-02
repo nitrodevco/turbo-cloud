@@ -12,6 +12,14 @@ public sealed record RoomCopyRoom
     public string? Description { get; init; }
     public string? OwnerName { get; init; }
     public string? GroupName { get; init; }
+
+    /// <summary>
+    /// The navigator category the room is in, by name. A room built from the copy goes into this
+    /// hotel's category of that name, when it has one its owner may use. The number a file from
+    /// Habbo has as <c>category</c> is Habbo's, and is not read.
+    /// </summary>
+    public string? CategoryName { get; init; }
+
     public int DoorMode { get; init; }
     public int MaxUsers { get; init; }
     public int TradeMode { get; init; }

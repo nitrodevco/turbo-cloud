@@ -3,14 +3,17 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Turbo.Assets.Nitro;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Figures;
+using Turbo.Gamedata.Habbo;
+using Turbo.Gamedata.Habbo.Client;
 using Turbo.Gamedata.History;
+using Turbo.Habbo.Client;
 using Turbo.Habbo.Files;
 using Turbo.Primitives.Figures;
 using Turbo.Primitives.Furniture.Providers;
@@ -19,6 +22,7 @@ using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Texts;
+using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -87,6 +91,7 @@ public sealed class GamedataFigureTests : IDisposable
 
     private readonly SqliteDb _db = new();
     private readonly Fakes _fakes = new();
+    private readonly AssetFolder _folder;
     private readonly GamedataFigureService _figures;
     private readonly GamedataHistoryService _history;
 
@@ -99,11 +104,15 @@ public sealed class GamedataFigureTests : IDisposable
         var writes = new GamedataWriteLock();
         var figureData = _fakes.Create<IFigureDataProvider>();
 
+        _folder = new AssetFolder(_db, files: files, writes: writes);
         _figures = new GamedataFigureService(
             _db,
             config,
             files,
             figureData,
+            new ClientFigureNumbers(_folder.Store, NullLogger<ClientFigureNumbers>.Instance),
+            _folder.FigureLibraries,
+            new HabboReleaseItems(_db, config),
             writes,
             TimeProvider.System,
             NullLogger<GamedataFigureService>.Instance
@@ -120,7 +129,11 @@ public sealed class GamedataFigureTests : IDisposable
         );
     }
 
-    public void Dispose() => _db.Dispose();
+    public void Dispose()
+    {
+        _folder.Dispose();
+        _db.Dispose();
+    }
 
     [Fact]
     public void the_file_reads_every_record_it_can_and_writes_as_the_client_loads_it()
@@ -260,6 +273,222 @@ public sealed class GamedataFigureTests : IDisposable
     }
 
     [Fact]
+    public async Task habbos_piece_whose_number_the_hotel_took_is_a_row_of_its_own_and_never_merged()
+    {
+        await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
+
+        // The hotel makes a hat of its own, under a number Habbo has not used yet.
+        await _figures.SaveAsync(
+            FigureRecordKind.Set,
+            """{"id":1500,"type":"ha","gender":"M","club":0,"colorable":false,"selectable":true,"preselectable":false,"sellable":true,"parts":[{"id":1500,"type":"ha","colorable":false,"index":0,"colorindex":0}],"hiddenlayers":[]}""",
+            STAFF,
+            Ct
+        );
+
+        var mine = await DataAsync(FigureRecordKind.Set, "1500");
+
+        // Habbo then ships a hat under that number: another piece, for women.
+        var second = Version(2, WithHat(HABBOS_1500));
+        var preview = await _figures.PreviewImportAsync(second, Ct);
+        var item = preview!.Items.Single(x => x.Kind == FigureRecordKind.Set && x.Key == "1500");
+
+        item.Action.Should().Be(FurnitureImportAction.Add);
+        item.HotelKey.Should().Be("20000");
+
+        await _figures.ImportAsync(second, STAFF, Ct);
+
+        (await DataAsync(FigureRecordKind.Set, "1500")).Should().Be(mine);
+        Set(0, await DataAsync(FigureRecordKind.Set, "20000"))[FigureRecords.GENDER]!
+            .GetValue<string>()
+            .Should()
+            .Be("F");
+
+        var hats = (
+            await _figures.SearchAsync(FigureRecordKind.Set, "ha", null, [], 0, Ct)
+        ).Items.ToDictionary(x => x.Key);
+
+        hats["1500"].FromHabbo.Should().BeFalse();
+        hats["20000"].FromHabbo.Should().BeTrue();
+
+        // Habbo changes its hat: its own row follows, and the hotel's hat is not touched. Laid
+        // over the hotel's as its base, the change would have made the hotel's hat club-only.
+        var third = Version(
+            3,
+            WithHat(HABBOS_1500.Replace("club=\"0\"", "club=\"2\"", StringComparison.Ordinal))
+        );
+
+        (await _figures.PreviewImportAsync(third, Ct))!
+            .Items.Single(x => x.Key == "1500")
+            .HotelKey.Should()
+            .Be("20000");
+        await _figures.ImportAsync(third, STAFF, Ct);
+
+        (await DataAsync(FigureRecordKind.Set, "1500")).Should().Be(mine);
+        Set(0, await DataAsync(FigureRecordKind.Set, "20000"))[FigureRecords.CLUB]!
+            .GetValue<int>()
+            .Should()
+            .Be(2);
+        (await CountAsync(FigureRecordKind.Set)).Should().Be(9);
+    }
+
+    [Fact]
+    public async Task the_hotels_copy_of_habbos_piece_under_habbos_number_becomes_habbos()
+    {
+        await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
+
+        // Staff entered the hat by hand, exactly as Habbo ships it afterwards.
+        var theirs = FigureDataFile
+            .Parse(Encoding.UTF8.GetBytes(WithHat(HABBOS_1500)))
+            .Single(x => x.Kind == FigureRecordKind.Set && x.Record["id"]!.GetValue<int>() == 1500)
+            .Record;
+
+        await _figures.SaveAsync(FigureRecordKind.Set, theirs.ToJsonString(), STAFF, Ct);
+        await _figures.ImportAsync(Version(2, WithHat(HABBOS_1500)), STAFF, Ct);
+
+        (await CountAsync(FigureRecordKind.Set)).Should().Be(8);
+        (await _figures.SearchAsync(FigureRecordKind.Set, "ha", null, [], 0, Ct))
+            .Items.Single(x => x.Key == "1500")
+            .FromHabbo.Should()
+            .BeTrue();
+    }
+
+    [Fact]
+    public async Task habbos_colour_whose_number_the_hotel_took_gets_the_next_free_one()
+    {
+        await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
+        await _figures.SaveAsync(
+            FigureRecordKind.Color,
+            """{"palette":1,"id":50,"index":3,"club":0,"selectable":true,"hex":"ABCDEF"}""",
+            STAFF,
+            Ct
+        );
+
+        // A colour's number is one of a kind across every palette, so Habbo's 50 in palette 3
+        // can't have it.
+        var file = FILE.Replace(
+            """<color id="10" index="0" club="0" selectable="1">FFFFFF</color>""",
+            """<color id="10" index="0" club="0" selectable="1">FFFFFF</color><color id="50" index="2" club="0" selectable="1">112233</color>""",
+            StringComparison.Ordinal
+        );
+        var second = Version(2, file);
+
+        (await _figures.PreviewImportAsync(second, Ct))!
+            .Items.Single(x => x.Key == "3/50")
+            .HotelKey.Should()
+            .Be("3/5000");
+        await _figures.ImportAsync(second, STAFF, Ct);
+
+        var palettes = await _figures.GetPalettesAsync(Ct);
+
+        palettes.Palettes[0].Colors.Select(x => x.Key).Should().Contain("1/50");
+        palettes.Palettes[1].Colors.Select(x => x.Key).Should().Equal("3/10", "3/11", "3/5000");
+        palettes.Palettes[1].Colors[2].FromHabbo.Should().BeTrue();
+        palettes.NextColorId.Should().Be(5001);
+
+        // Taken in again, Habbo's 50 is still the hotel's 5000: nothing to add.
+        (await _figures.PreviewImportAsync(Version(3, file + " "), Ct))!.Added.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task the_next_free_numbers_pass_over_the_clients_own_pieces_and_colours()
+    {
+        await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
+
+        (await _figures.GetKindsAsync(Ct)).NextSetId.Should().Be(20_000);
+        (await _figures.GetPalettesAsync(Ct)).NextColorId.Should().Be(5_000);
+        (await _figures.GetPalettesAsync(Ct)).NextPaletteId.Should().Be(4);
+
+        // The client's avatar render library draws its placeholder figure from pieces and
+        // colours of its own, which the hotel's figure data is laid over.
+        await _folder.Store.WriteAsync(
+            AssetBundleKind.Template,
+            ClientLibraries.AVATAR,
+            NitroBundle
+                .Create(
+                    new Dictionary<string, byte[]>
+                    {
+                        ["figure-data.json"] = Encoding.UTF8.GetBytes(
+                            """{"palettes":[{"id":1,"colors":[{"id":5000,"hexCode":"EEEEEE"},{"id":5001,"hexCode":"EEEEEE"}]}],"setTypes":[{"type":"hd","sets":[{"id":20000,"gender":"U"}]}]}"""
+                        ),
+                    }
+                )
+                .Write(),
+            Ct
+        );
+
+        (await _figures.GetKindsAsync(Ct)).NextSetId.Should().Be(20_001);
+        (await _figures.GetPalettesAsync(Ct)).NextColorId.Should().Be(5_002);
+
+        // Habbo's own piece of that number is still Habbo's: only a number being handed out skips it.
+        var second = Version(
+            2,
+            WithHat(HABBOS_1500.Replace("\"1500\"", "\"20000\"", StringComparison.Ordinal))
+        );
+
+        await _figures.ImportAsync(second, STAFF, Ct);
+        (await DataAsync(FigureRecordKind.Set, "20000")).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task a_colours_number_never_passes_the_end_of_the_hotels_own()
+    {
+        await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
+
+        // From 10001 the client has colours of its own.
+        var past = () => SaveColorAsync(10_000);
+
+        (await past.Should().ThrowAsync<ArgumentException>()).WithMessage("*5000 to 9999*");
+
+        // The last one taken, the next is the lowest nothing has.
+        await SaveColorAsync(9_999);
+        (await _figures.GetPalettesAsync(Ct)).NextColorId.Should().Be(5_000);
+
+        // Every one taken, there is no next, and one of Habbo's that would need one is refused.
+        var clients = string.Join(
+            ',',
+            Enumerable.Range(5_000, 4_999).Select(x => $$"""{"id":{{x}},"hexCode":"EEEEEE"}""")
+        );
+
+        await _folder.Store.WriteAsync(
+            AssetBundleKind.Template,
+            ClientLibraries.AVATAR,
+            NitroBundle
+                .Create(
+                    new Dictionary<string, byte[]>
+                    {
+                        ["figure-data.json"] = Encoding.UTF8.GetBytes(
+                            $$"""{"palettes":[{"id":1,"colors":[{{clients}}]}],"setTypes":[]}"""
+                        ),
+                    }
+                )
+                .Write(),
+            Ct
+        );
+        (await _figures.GetPalettesAsync(Ct)).NextColorId.Should().BeNull();
+
+        await SaveColorAsync(50);
+
+        var habbos = FILE.Replace(
+            """<color id="10" index="0" club="0" selectable="1">FFFFFF</color>""",
+            """<color id="10" index="0" club="0" selectable="1">FFFFFF</color><color id="50" index="2" club="0" selectable="1">112233</color>""",
+            StringComparison.Ordinal
+        );
+        var full = () => _figures.ImportAsync(Version(2, habbos), STAFF, Ct);
+
+        (await full.Should().ThrowAsync<ArgumentException>()).WithMessage(
+            "*every one of those is taken*"
+        );
+
+        Task SaveColorAsync(int id) =>
+            _figures.SaveAsync(
+                FigureRecordKind.Color,
+                $$"""{"palette":1,"id":{{id}},"index":3,"club":0,"selectable":true,"hex":"ABCDEF"}""",
+                STAFF,
+                Ct
+            );
+    }
+
+    [Fact]
     public async Task a_review_says_nothing_of_a_record_that_is_as_habbos_or_was_when_the_hotel_removed_it()
     {
         await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
@@ -359,7 +588,7 @@ public sealed class GamedataFigureTests : IDisposable
             .Kinds.Select(x => (x.Entry.Key, x.Pieces))
             .Should()
             .Equal(("hd", 2), ("ch", 4), ("ha", 1));
-        kinds.NextSetId.Should().Be(1002);
+        kinds.NextSetId.Should().Be(20_000);
 
         async Task<string[]> Found(params string[] has) =>
             [
@@ -380,7 +609,7 @@ public sealed class GamedataFigureTests : IDisposable
     {
         await _figures.ImportAsync(Version(1, FILE), STAFF, Ct);
 
-        var palettes = await _figures.GetPalettesAsync(Ct);
+        var palettes = (await _figures.GetPalettesAsync(Ct)).Palettes;
 
         palettes.Select(x => x.Id).Should().Equal(1, 3);
         palettes[0].UsedBy.Should().Equal("hd");
@@ -417,7 +646,8 @@ public sealed class GamedataFigureTests : IDisposable
             .Sets.First()
             .Summary.Should()
             .Be("Reordered palette 1");
-        (await _figures.GetPalettesAsync(Ct))[0]
+        (await _figures.GetPalettesAsync(Ct))
+            .Palettes[0]
             .Colors.Select(x => x.Key)
             .Should()
             .Equal("1/3", "1/50", "1/1");
@@ -448,6 +678,16 @@ public sealed class GamedataFigureTests : IDisposable
         await save.Should().ThrowAsync<ArgumentException>();
     }
 
+    private const string HAT_KIND =
+        """<settype type="ha" paletteid="3" mand_m_0="0" mand_f_0="0" mand_m_1="0" mand_f_1="0">""";
+
+    private const string HABBOS_1500 =
+        """<set id="1500" gender="F" club="0" colorable="0" selectable="1" preselectable="0"><part id="1500" type="ha" colorable="0" index="0" colorindex="0"/></set>""";
+
+    /// <summary>Habbo's file with one more hat in it.</summary>
+    private static string WithHat(string set) =>
+        FILE.Replace(HAT_KIND, HAT_KIND + set, StringComparison.Ordinal);
+
     private static JsonObject Set(int id, string? data = null) =>
         data is not null
             ? FigureRecords.Parse(data)
@@ -462,18 +702,14 @@ public sealed class GamedataFigureTests : IDisposable
     {
         await using var dbCtx = await _db.CreateDbContextAsync(Ct);
 
-        return await dbCtx.GamedataFigures.CountAsync(x => x.Kind == kind, Ct);
+        return (await FigureRows.ReadAsync(dbCtx, kind, null, tracked: false, Ct)).Count;
     }
 
     private async Task<string?> DataAsync(FigureRecordKind kind, string key)
     {
         await using var dbCtx = await _db.CreateDbContextAsync(Ct);
 
-        return (
-            await dbCtx
-                .GamedataFigures.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Kind == kind && x.Key == key, Ct)
-        )?.Data;
+        return (await FigureRows.FindAsync(dbCtx, kind, [key], Ct)).GetValueOrDefault(key)?.Data;
     }
 
     private int Version(int id, string xml)

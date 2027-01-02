@@ -24,7 +24,6 @@ using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Files;
 using Turbo.Gamedata.Furniture;
-using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Gamedata.Plugins;
 using Turbo.Habbo;
@@ -227,10 +226,12 @@ public sealed class AssetSyncTests : IAsyncDisposable
             .Match<AssetBundleEntity>(x => x.Revision == "4" && x.Hash != null);
         rows.Should().NotContainKey((AssetBundleKind.Furniture, "bad name"));
 
-        // Effects by library with the effects using it; pets by name with their type.
+        // Effects by library, each the one effect it is listed under first; pets by name, each
+        // with the places Habbo's list has it at.
         rows[(AssetBundleKind.Effect, "Dance1")]
             .Should()
-            .Match<AssetBundleEntity>(x => x.Revision == "3" && x.Ids == "1,5" && x.Hash != null);
+            .Match<AssetBundleEntity>(x => x.Revision == "3" && x.Hash != null);
+        (await EffectsAsync()).Should().Equal((1, "Dance1", 1), (9, "fx_9", 9));
         File.Exists(Path.Combine(_folder.Store.Root, "bundled", "effects", "Dance1.nitro"))
             .Should()
             .BeTrue();
@@ -239,7 +240,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         // Clothing by the figure map's libraries, but those drawn from elsewhere.
         rows[(AssetBundleKind.Figure, "hh_human_body")]
             .Should()
-            .Match<AssetBundleEntity>(x => x.Revision == "4" && x.Hash != null && x.Ids == null);
+            .Match<AssetBundleEntity>(x => x.Revision == "4" && x.Hash != null);
         File.Exists(Path.Combine(_folder.Store.Root, "bundled", "figures", "hh_human_body.nitro"))
             .Should()
             .BeTrue();
@@ -249,10 +250,8 @@ public sealed class AssetSyncTests : IAsyncDisposable
         _habbo.Requests.Should().NotContain($"{GORDON}/hh_pets.swf");
         rows[(AssetBundleKind.Pet, "dog")]
             .Should()
-            .Match<AssetBundleEntity>(x =>
-                x.Revision == "PRODUCTION-1" && x.Ids == "0,2" && x.Hash != null
-            );
-        rows[(AssetBundleKind.Pet, "cat")].Ids.Should().Be("1");
+            .Match<AssetBundleEntity>(x => x.Revision == "PRODUCTION-1" && x.Hash != null);
+        (await PetTypesAsync()).Should().Equal((0, "dog", 0), (1, "cat", 1), (2, "dog", 2));
         File.Exists(Path.Combine(_folder.Store.Root, "bundled", "pet", "cat.nitro"))
             .Should()
             .BeTrue();
@@ -683,10 +682,11 @@ public sealed class AssetSyncTests : IAsyncDisposable
             ($"generated/{ClientLibraries.AVATAR}.hab", avatar),
             ($"generated/{ClientLibraries.VISUALIZATION}.hab", visualization)
         );
-        _habbo.Serve(
-            $"{GORDON}/HabboAvatarActions.xml",
-            """<?xml version="1.0"?><actions><!-- Main --><action id="Lay" state="lay" precedence="100" main="1" prevents="fx.1,fx.2"><type id="1" animated="true"/></action><action id="Wave" state="wave" animation="1"><param id="default" value="1"/></action></actions>"""
-        );
+        // Habbo's actions: one that effects 1 and 2 are not worn in, and the effects themselves.
+        const string ACTIONS =
+            """<?xml version="1.0"?><actions><!-- Main --><action id="Lay" state="lay" precedence="100" main="1" prevents="fx.1,fx.2"><type id="1" animated="true"/></action><action id="Wave" state="wave" animation="1"><param id="default" value="1"/></action><action id="AvatarEffect" state="fx" precedence="1000"><type id="2" animated="true" prevents="wav"/><type id="20" preventheadturn="true"/></action><action id="CarryItem" state="cri" assetpartdefinition="crr"><param id="default" value="0"/><param id="2" value="2"/><param id="3" value="3"/></action></actions>""";
+
+        _habbo.Serve($"{GORDON}/HabboAvatarActions.xml", ACTIONS);
         await Client().CheckAsync(wait: true, Ct);
 
         var job = await RunAsync();
@@ -784,6 +784,49 @@ public sealed class AssetSyncTests : IAsyncDisposable
             .UpdatedAt.Should()
             .Be(built);
         Files(ClientLibraries.AVATAR).Should().ContainKey("actions.json");
+
+        // The hotel gave Habbo's number 2 to an effect of its own, so Habbo's 2 is its 40, and it
+        // drew a hand item of its own as part 2, so Habbo's is its 50: the library is built
+        // again, with the table in the hotel's numbers.
+        _db.Insert(
+            new FigurePartEntity
+            {
+                Type = "ri",
+                Number = 50,
+                HabboId = 2,
+                Library = "hh_human_item",
+            }
+        );
+        _db.Insert(new AvatarEffectEntity { Id = 2, Library = "Mine" });
+        _db.Insert(
+            new AvatarEffectEntity
+            {
+                Id = 40,
+                Library = "Theirs",
+                HabboId = 2,
+            }
+        );
+        _habbo.Serve($"{GORDON}/HabboAvatarActions.xml", ACTIONS);
+        (await RunAsync()).Status.Should().Be(AssetJobStatus.Done);
+
+        actions = Json(ClientLibraries.AVATAR, "actions.json")["actions"]!;
+        actions[0]!["prevents"]!.ToJsonString().Should().Be("""["fx.1","fx.40"]""");
+        // An action's own type 2 is no effect; the effect action's is.
+        actions[0]!["types"]![0]!["id"]!.GetValue<int>().Should().Be(1);
+        actions[2]!["types"]!
+            .ToJsonString()
+            .Should()
+            .Be(
+                """[{"id":40,"animated":true,"prevents":["wav"]},{"id":20,"preventHeadTurn":true}]"""
+            );
+        // Hand item 2 is drawn from the part the hotel knows as 50; a wave's param is no part.
+        actions[3]!["params"]!
+            .ToJsonString()
+            .Should()
+            .Be(
+                """[{"id":"default","value":"0"},{"id":"2","value":"50"},{"id":"3","value":"3"}]"""
+            );
+        actions[1]!["params"]![0]!["value"]!.GetValue<string>().Should().Be("1");
     }
 
     [Fact]
@@ -1618,7 +1661,6 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 _fakes.Create<ICatalogSnapshotProvider<BuildersClubCatalog>>()
             ),
             _fakes.Create<IServerSettings>(),
-            _folder.Store,
             TimeProvider.System,
             new LoadedPluginGamedata(),
             NullLogger<GamedataFileService>.Instance
@@ -1629,7 +1671,8 @@ public sealed class AssetSyncTests : IAsyncDisposable
                 GamedataBytes.Decompress((await files.GetCurrentAsync(file, Ct)).Gzipped)
             );
 
-        // Only the bundles the hotel has, with their entries as Habbo's maps list them.
+        // Only the bundles the hotel has: a clothing library's parts and a numbered effect from
+        // their rows, a dance as Habbo's map lists it.
         (await MapAsync(GamedataFiles.FIGURE_MAP))
             .Should()
             .Be(
@@ -1638,15 +1681,19 @@ public sealed class AssetSyncTests : IAsyncDisposable
         (await MapAsync(GamedataFiles.EFFECT_MAP))
             .Should()
             .Be(
-                """{"effects":[{"id":"dance.1","lib":"Dance1","type":"dance","revision":3},{"id":"5","lib":"Dance1","type":"fx","revision":3}]}"""
+                """{"effects":[{"id":"5","lib":"Dance1","type":"fx","revision":3},{"id":"dance.1","lib":"Dance1","type":"dance","revision":3}]}"""
             );
 
-        // A clothing library of the hotel's own, which no map lists: the parts its file holds.
+        // A clothing library of the hotel's own, which no map lists: the parts its file holds, in
+        // numbers of the hotel's own.
         var assets = new AssetBundleService(
             _db,
             Options.Create(_folder.Config),
             _folder.Store,
             new AssetBundleChecks(_db, Options.Create(_folder.Config), _folder.Store),
+            _folder.FigureLibraries,
+            _folder.EffectLibraries,
+            _folder.PetLibraries,
             TimeProvider.System,
             NullLogger<IAssetBundleService>.Instance
         );
@@ -1661,10 +1708,9 @@ public sealed class AssetSyncTests : IAsyncDisposable
             )
             .Write();
 
-        await assets.UploadAsync(
+        await assets.KeepAsync(
             AssetBundleKind.Figure,
-            null,
-            "shirt_U_mine.nitro",
+            "shirt_U_mine",
             shirt,
             PlayerId.Parse(1),
             Ct
@@ -1673,7 +1719,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
         (await MapAsync(GamedataFiles.FIGURE_MAP))
             .Should()
             .Contain(
-                """{"id":"shirt_U_mine","parts":[{"id":77,"type":"ch"},{"id":77,"type":"ls"}]}"""
+                """{"id":"shirt_U_mine","parts":[{"id":20000,"type":"ch"},{"id":20000,"type":"ls"}]}"""
             );
 
         // A bundle taken away leaves the map.
@@ -1706,7 +1752,7 @@ public sealed class AssetSyncTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_newer_revision_is_taken_again_and_the_ids_follow_the_effect_map()
+    public async Task A_newer_revision_is_taken_again_and_a_library_stays_the_effect_it_was()
     {
         await RunAsync();
 
@@ -1730,15 +1776,15 @@ public sealed class AssetSyncTests : IAsyncDisposable
         var rows = await RowsAsync();
 
         rows[(AssetBundleKind.Furniture, "chair")].Revision.Should().Be("8");
-        rows[(AssetBundleKind.Effect, "Dance1")].Ids.Should().Be("1,6");
+        // Habbo lists the library under a second number: it is the one effect it was, and an
+        // effect Habbo no longer lists keeps its number too.
+        (await EffectsAsync()).Should().Equal((1, "Dance1", 1), (9, "fx_9", 9));
     }
 
     [Fact]
-    public async Task A_pet_that_draws_another_type_in_the_same_release_has_its_row_touched()
+    public async Task A_library_Habbo_lists_for_another_type_in_the_same_release_is_that_type_too()
     {
         await RunAsync();
-
-        var before = await RowsAsync();
 
         _habbo.Serve(
             VARIABLES,
@@ -1750,16 +1796,9 @@ public sealed class AssetSyncTests : IAsyncDisposable
 
         job.Status.Should().Be(AssetJobStatus.Done, job.Error);
         _habbo.Requests.Should().NotContain($"{GORDON}/cat.swf");
-
-        var rows = await RowsAsync();
-        var cat = (AssetBundleKind.Pet, "cat");
-        var dog = (AssetBundleKind.Pet, "dog");
-
-        // When a row changed is how what is kept of the bundles, the checks among it, knows to be
-        // made again.
-        rows[cat].Ids.Should().Be("1,3");
-        rows[cat].UpdatedAt.Should().BeAfter(before[cat].UpdatedAt);
-        rows[dog].UpdatedAt.Should().Be(before[dog].UpdatedAt);
+        (await PetTypesAsync())
+            .Should()
+            .Equal((0, "dog", 0), (1, "cat", 1), (2, "dog", 2), (3, "cat", 3));
     }
 
     [Fact]
@@ -2269,6 +2308,9 @@ public sealed class AssetSyncTests : IAsyncDisposable
             catalog,
             Builder(),
             _folder.Store,
+            _folder.FigureLibraries,
+            _folder.EffectLibraries,
+            _folder.PetLibraries,
             _jobs,
             TimeProvider.System,
             NullLogger<IAssetSyncService>.Instance
@@ -2313,6 +2355,32 @@ public sealed class AssetSyncTests : IAsyncDisposable
         }
 
         return _jobs.Current!;
+    }
+
+    /// <summary>The hotel's effects: each one's number, its library and Habbo's number for it.</summary>
+    private async Task<List<(int Id, string Library, int? HabboId)>> EffectsAsync()
+    {
+        await using var db = await _db.CreateDbContextAsync(Ct);
+
+        return
+        [
+            .. (await db.AvatarEffects.AsNoTracking().OrderBy(x => x.Id).ToListAsync(Ct)).Select(
+                x => (x.Id, x.Library, x.HabboId)
+            ),
+        ];
+    }
+
+    /// <summary>The hotel's pet types: each one's place, its library and Habbo's place for it.</summary>
+    private async Task<List<(int Id, string Library, int? HabboId)>> PetTypesAsync()
+    {
+        await using var db = await _db.CreateDbContextAsync(Ct);
+
+        return
+        [
+            .. (await db.PetTypes.AsNoTracking().OrderBy(x => x.Id).ToListAsync(Ct)).Select(x =>
+                (x.Id, x.Library, x.HabboId)
+            ),
+        ];
     }
 
     private async Task<Dictionary<(AssetBundleKind, string), AssetBundleEntity>> RowsAsync()

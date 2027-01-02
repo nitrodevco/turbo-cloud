@@ -13,11 +13,11 @@ for its area, and comes here only when every change needs it.
 
 ## Foundational context
 This repository targets the following core stack. When coding, prefer patterns compatible with these versions:
-- .NET SDK `11.0.100` (from `global.json`)
+- .NET SDK `11.0.101` (from `global.json`)
 - C# 15 / BCL `net11.0`
 - Orleans `10.4.2`
-- EF Core `11.0.0` (on the major the target framework and the MySQL provider share)
-- MySQL provider `Microting.EntityFrameworkCore.MySql` `11.0.0` (Pomelo's successor; Pomelo stopped at EF Core 9)
+- EF Core `11.0.1` (on the major the target framework and the MySQL provider share)
+- MySQL provider `Microting.EntityFrameworkCore.MySql` `11.0.1` (Pomelo's successor; Pomelo stopped at EF Core 9)
 - SuperSocket `2.1.0`
 
 ## Rules by area
@@ -31,7 +31,7 @@ Before editing, read the page for what you touch:
 | Inventory sections, unseen items, badges, trading | `docs/rules/inventory.md` |
 | A new snapshot, enum, DTO, extra data section, entity mapping or constant | `docs/rules/types-and-constants.md` |
 | Logic two or more packet handlers share | `docs/rules/handlers.md` |
-| Hand items, vending, the furniture library (`Turbo.Gamedata/Furniture/**`), asset discovery or jobs, themes, AI continuations, a panel job, sealed secret or GitHub download, a web route set (`Turbo.WebApi/**`, a project's `Api/*Routes.cs`), a public API route, or updating the hotel (`Turbo.Operations/Updates/**`, `scripts/linux/deploy.sh`, `scripts/ploi/**`) | `docs/rules/host-features.md` |
+| Hand items, vending, the furniture library (`Turbo.Gamedata/Furniture/**`), asset discovery or jobs, themes, content packs (a section), AI continuations, a panel job, sealed secret or GitHub download, a web route set (`Turbo.WebApi/**`, a project's `Api/*Routes.cs`), a public API route, or updating the hotel (`Turbo.Operations/Updates/**`, `scripts/linux/deploy.sh`, `scripts/ploi/**`) | `docs/rules/host-features.md` |
 | A test (`Turbo.Tests/**`) | `docs/rules/testing.md` |
 | Packet parsers and serializers (`Turbo.Protocol/**`) | the packet addition checklist in `Turbo.Protocol/README.md` |
 | A feature with a page of its own (groups, permissions, Builders Club, settings...) | that page, listed in `docs/documentation.md` |

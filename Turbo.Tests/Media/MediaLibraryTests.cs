@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Turbo.Admin.Api.Contracts;
+using Turbo.Admin.Assets;
 using Turbo.Admin.Media;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Hotel;
@@ -228,26 +229,19 @@ public sealed class MediaLibraryTests : IDisposable
     public async Task CatalogIcons_AreKeptByNumber_AndChangedOnlyThroughTheCatalogsOwnMethods()
     {
         var player = PlayerId.Parse(1);
-        var first = await Library.UploadCatalogIconAsync(900, Png(1, 1), player, Ct);
-        var second = await Library.UploadCatalogIconAsync(20, Png(1, 1), player, Ct);
-        var notPng = await Library.UploadCatalogIconAsync(
-            7,
-            [.. "GIF89a"u8, 1, 0, 1, 0, 0, 0, 0, 0x3B],
-            player,
-            Ct
-        );
 
-        (first.Icon!.Id, first.Icon.Values.CatalogIcon)
-            .Should()
-            .Be(("catalog-icon:icon_900.png", 900));
-        second.Icon!.Id.Should().Be(MediaLibrary.CatalogIconId(20));
-        notPng.Icon.Should().BeNull();
-        notPng.Error.Should().Contain("name it .gif");
+        await PutIconAsync(900, Png(1, 1));
+        await PutIconAsync(20, Png(1, 1));
+
+        var notPng = () => PutIconAsync(7, [.. "GIF89a"u8, 1, 0, 1, 0, 0, 0, 0, 0x3B]);
+
+        await notPng.Should().ThrowAsync<ArgumentException>().WithMessage("*name it .gif*");
+
         // Listed by number, not letter by letter.
         (await Library.SearchAsync(new MediaQuery(Kind: MediaLibrary.KIND_CATALOG_ICON), Ct))
-            .Items.Select(x => x.Name)
+            .Items.Select(x => (x.Id, x.Values.CatalogIcon))
             .Should()
-            .Equal("icon_20.png", "icon_900.png");
+            .Equal((MediaLibrary.CatalogIconId(20), 20), (MediaLibrary.CatalogIconId(900), 900));
 
         // The media library's own delete leaves the catalog's files to the catalog.
         var refused = await Library.DeleteAsync(MediaLibrary.CatalogIconId(900), player, Ct);
@@ -261,76 +255,15 @@ public sealed class MediaLibraryTests : IDisposable
         File.Exists(_folder.Store.FullPathOf(AssetBundleKind.CatalogIcon, "icon_900.png"))
             .Should()
             .BeFalse();
-    }
 
-    [Fact]
-    public async Task Upload_KeepsEachImageRecordedForAPublish_AndRefusesTheRestWithWhy()
-    {
-        var result = await Library.UploadAsync(
-            [
-                ("a.png", Png(2, 2)),
-                ("b.png", Png(3, 3)),
-                ("c.png", Png(4, 4)),
-                ("notes.png", "hello"u8.ToArray()),
-                ("gif.png", [.. "GIF89a"u8, 1, 0, 1, 0, 0, 0, 0, 0x3B]),
-            ],
-            "web_promo",
-            PlayerId.Parse(1),
-            Ct
-        );
-        var escape = await Library.UploadAsync(
-            [("x.png", Png(1, 1))],
-            "../../outside",
-            PlayerId.Parse(1),
-            Ct
-        );
-
-        result
-            .Items.Select(x => x.Id)
-            .Should()
-            .Equal("library:web_promo/a.png", "library:web_promo/b.png", "library:web_promo/c.png");
-        result.Refused.Select(x => x.File).Should().Equal("notes.png", "gif.png");
-        result.Refused[1].Why.Should().Contain("name it .gif");
-        escape.Items.Should().BeEmpty();
-        escape.Refused.Should().ContainSingle().Which.Why.Should().Contain("can't be a path");
-        (await Library.SearchAsync(new MediaQuery("web_promo", Source: "upload"), Ct))
-            .Total.Should()
-            .Be(3);
-        (await _folder.Store.ListFilesAsync(Ct))
-            .Select(x => x.Path)
-            .Should()
-            .Equal(
-                "c_images/web_promo/a.png",
-                "c_images/web_promo/b.png",
-                "c_images/web_promo/c.png"
-            );
-    }
-
-    [Theory]
-    [InlineData("catalogue", "promo.png", "Catalog > Images")]
-    [InlineData("catalogue", "icon_7.png", "Catalog > Images")]
-    [InlineData("album1584", "ADM.gif", "badge")]
-    public async Task Upload_LeavesTheFoldersOfTheCatalogAndTheBadgesToTheirOwnPages(
-        string folder,
-        string file,
-        string why
-    )
-    {
-        byte[] gif = [.. "GIF89a"u8, 1, 0, 1, 0, 0, 0, 0, 0x3B];
-
-        var result = await Library.UploadAsync(
-            [(file, file.EndsWith(".gif", StringComparison.Ordinal) ? gif : Png(1, 1))],
-            folder,
-            PlayerId.Parse(1),
-            Ct
-        );
-
-        result.Items.Should().BeEmpty();
-        result.Refused.Should().ContainSingle().Which.Why.Should().Contain(why);
-        // A PNG beside the badges is a notice's picture, and the library's.
-        (await Library.UploadAsync([("NO2.png", Png(1, 1))], "album1584", PlayerId.Parse(1), Ct))
-            .Items.Should()
-            .ContainSingle();
+        // Brought in as the Import page does, by the file's name.
+        Task PutIconAsync(int number, byte[] data) =>
+            new AssetFiles(
+                _db,
+                _folder.Store,
+                TimeProvider.System,
+                NullLogger<AssetFiles>.Instance
+            ).KeepAtAsync($"c_images/catalogue/icon_{number}.png", data, false, player, Ct);
     }
 
     [Fact]

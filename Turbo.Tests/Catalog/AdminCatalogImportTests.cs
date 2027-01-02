@@ -7,6 +7,7 @@ using Turbo.Admin.Catalog;
 using Turbo.Admin.Content;
 using Turbo.Catalog.Editing;
 using Turbo.Database.Entities.Catalog;
+using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
@@ -78,6 +79,7 @@ public sealed class AdminCatalogImportTests : IDisposable
             new AdminCurrencyEditor(
                 _catalog.Db,
                 _catalog.Fakes.Create<ICurrencyTypeProvider>(),
+                _catalog.Fakes.Create<IAchievementCatalog>(),
                 new CapturingLogger<AdminCurrencyEditor>()
             ),
             new AdminCurrencyNames(

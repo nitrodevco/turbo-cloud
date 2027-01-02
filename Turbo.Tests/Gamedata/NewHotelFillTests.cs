@@ -8,7 +8,6 @@ using Turbo.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Texts;
-using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -31,7 +30,6 @@ public sealed class NewHotelFillTests : IDisposable
     private const string FIGURES = "StartFiguresAsync";
     private const string FURNITURE = "StartAsync";
     private const string PUBLISH = "PublishAsync";
-    private const string ACHIEVEMENTS = "ReloadAsync";
     private const int VERSION = 4;
     private const int TARGET = 2;
 
@@ -69,7 +67,6 @@ public sealed class NewHotelFillTests : IDisposable
             _fakes.Create<IGamedataImportJobs>(),
             _fakes.Create<IAssetJobs>(),
             _fakes.Create<IAssetPublishService>(),
-            _fakes.Create<IAchievementCatalog>(),
             Options.Create(new GamedataConfig { FillNewHotel = true, ReleaseCheckMinutes = 30 }),
             _time,
             NullLogger<NewHotelFill>.Instance
@@ -100,8 +97,7 @@ public sealed class NewHotelFillTests : IDisposable
 
         _assets = Job(AssetJobKind.Sync, AssetJobStatus.Running);
         (await StepAsync()).Should().BeFalse();
-        // Their badge names are in the texts.
-        Started().Should().Equal(TEXTS, ACHIEVEMENTS, PRODUCTS, FIGURES, FURNITURE);
+        Started().Should().Equal(TEXTS, PRODUCTS, FIGURES, FURNITURE);
 
         _assets = Job(AssetJobKind.Sync, AssetJobStatus.Done);
         (await StepAsync()).Should().BeFalse();
@@ -115,7 +111,7 @@ public sealed class NewHotelFillTests : IDisposable
         _assets = Job(AssetJobKind.Publish, AssetJobStatus.Done);
         _published.Add(Publish(error: null));
         (await StepAsync()).Should().BeTrue("the hotel has everything");
-        Started().Should().Equal(TEXTS, ACHIEVEMENTS, PRODUCTS, FIGURES, FURNITURE, PUBLISH);
+        Started().Should().Equal(TEXTS, PRODUCTS, FIGURES, FURNITURE, PUBLISH);
     }
 
     [Fact]
@@ -219,7 +215,7 @@ public sealed class NewHotelFillTests : IDisposable
     private IEnumerable<string> Started() =>
         _fakes
             .Log.Calls.Select(x => x.Method)
-            .Where(x => x is TEXTS or PRODUCTS or FIGURES or FURNITURE or PUBLISH or ACHIEVEMENTS);
+            .Where(x => x is TEXTS or PRODUCTS or FIGURES or FURNITURE or PUBLISH);
 
     private void HabboIsChecked()
     {

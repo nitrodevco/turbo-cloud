@@ -316,14 +316,14 @@ public sealed class MySqlHostHotelReadsTests(MySqlHostHotelReadsTests.Database d
             int id,
             string name,
             CurrencyType type,
-            int? points
+            int? activityPointType
         ) =>
             new()
             {
                 Id = id,
                 Name = name,
                 CurrencyType = type,
-                ActivityPointType = points,
+                ActivityPointType = activityPointType,
                 Enabled = true,
             };
 

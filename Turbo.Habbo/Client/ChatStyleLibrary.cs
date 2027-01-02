@@ -517,6 +517,21 @@ public static partial class ChatStyleLibrary
         ["fontFace"] = RegPointKind.Text,
     };
 
+    /// <summary>Whether a file is the library as a built bundle: one with the catalogue of its styles.</summary>
+    public static bool IsBundle(byte[] data)
+    {
+        try
+        {
+            return NitroBundle.IsNitro(data)
+                && NitroBundle.Read(data).Files.ContainsKey(DEFINITIONS_FILE);
+        }
+        catch (AssetFormatException)
+        {
+            // Not a bundle at all: whoever reads it as one says what is wrong with it.
+            return false;
+        }
+    }
+
     /// <summary>
     /// A habbo-free-flow-chat-com bundle read back: each style its definitions name, with its reg
     /// points and its bitmaps cut from the sheet (put back to their own size where the packer

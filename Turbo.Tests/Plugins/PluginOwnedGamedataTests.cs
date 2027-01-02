@@ -76,7 +76,6 @@ public sealed class PluginOwnedGamedataTests : IDisposable
             config,
             new FurnitureOfferCatalog(_catalog.NormalProvider(), _catalog.BuildersClubProvider()),
             _settings.Settings,
-            new Fakes().Create<IAssetBundleStore>(),
             TimeProvider.System,
             loaded,
             _filesLog

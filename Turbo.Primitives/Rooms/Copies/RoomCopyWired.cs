@@ -14,6 +14,13 @@ public sealed record RoomCopyWired
     public WiredType Kind { get; init; }
 
     public IReadOnlyList<int> Ints { get; init; } = [];
+
+    /// <summary>
+    /// The effect of a box whose first number is one, where it is the hotel's own it was copied
+    /// from: its name in braces (<c>{neon-glow}</c>), in place of that number.
+    /// </summary>
+    public string? Effect { get; init; }
+
     public string? Text { get; init; }
     public IReadOnlyList<long> Furni { get; init; } = [];
     public IReadOnlyList<long> Furni2 { get; init; } = [];

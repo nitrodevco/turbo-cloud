@@ -26,6 +26,7 @@ using Turbo.Primitives.Action;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Networking;
@@ -85,6 +86,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
     internal readonly IRoomAvatarProvider _avatarProvider;
     internal readonly IRoomWiredVariablesProvider _wiredVariablesProvider;
     internal readonly IPetBreedProvider _petBreedProvider;
+    internal readonly IAvatarEffectProvider _avatarEffects;
     internal readonly IPetSpeechProvider _petSpeechProvider;
     internal readonly IFurnitureDefinitionProvider _definitionProvider;
     internal readonly IHotelTextProvider _hotelTextProvider;
@@ -204,6 +206,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         IRoomAvatarProvider avatarProvider,
         IRoomWiredVariablesProvider wiredVariablesProvider,
         IPetBreedProvider petBreedProvider,
+        IAvatarEffectProvider avatarEffects,
         IPetSpeechProvider petSpeechProvider,
         IFurnitureDefinitionProvider definitionProvider,
         IHotelTextProvider hotelTextProvider,
@@ -243,6 +246,7 @@ public sealed partial class RoomGrain : Grain, IRoomGrain, IIncomingGrainCallFil
         _avatarProvider = avatarProvider;
         _wiredVariablesProvider = wiredVariablesProvider;
         _petBreedProvider = petBreedProvider;
+        _avatarEffects = avatarEffects;
         _petSpeechProvider = petSpeechProvider;
         _definitionProvider = definitionProvider;
         _hotelTextProvider = hotelTextProvider;

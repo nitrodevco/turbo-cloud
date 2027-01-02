@@ -43,6 +43,18 @@ public interface IAssetBundleService
     /// </summary>
     Task<ImmutableDictionary<int, byte[]>> GetEffectIconsAsync(CancellationToken ct);
 
+    /// <summary>
+    /// Sets how long one use of an effect lasts: <paramref name="seconds"/>, or - null - the
+    /// hotel's usual length. False when the hotel has no effect of that number. Throws
+    /// <see cref="System.ArgumentException"/>, with why, for a length under a second.
+    /// </summary>
+    Task<bool> SetEffectDurationAsync(
+        int effectId,
+        int? seconds,
+        PlayerId player,
+        CancellationToken ct
+    );
+
     /// <summary>Deletes a bundle's row and file; false when there was none.</summary>
     Task<bool> DeleteAsync(
         AssetBundleKind kind,
@@ -52,26 +64,12 @@ public interface IAssetBundleService
     );
 
     /// <summary>
-    /// Keeps <paramref name="data"/> as an uploaded bundle: an SWF or a <c>.hab</c> converted, a
-    /// <c>.nitro</c> as it is once it reads. <paramref name="name"/> defaults to the file's name
-    /// without its extension. Throws <see cref="System.ArgumentException"/>, with why, for a name,
-    /// file or size it can't take.
-    /// </summary>
-    Task<AssetBundleSnapshot> UploadAsync(
-        AssetBundleKind kind,
-        string? name,
-        string fileName,
-        byte[] data,
-        PlayerId player,
-        CancellationToken ct
-    );
-
-    /// <summary>
     /// Takes a file whatever it is, found by its content: a library (an SWF, a <c>.hab</c> or a
     /// <c>.nitro</c>) is kept as an uploaded bundle of the kind its asset data says - furniture,
     /// a pet, an effect or clothing, or, when the data says none, the kind a bundle of its name
     /// already is; a gamedata file is recognised and named, not taken. <paramref name="name"/>
-    /// defaults to the file's name without its extension. Throws
+    /// defaults to the file's name without its extension. One under a name of Habbo's is refused
+    /// unless <paramref name="replaceHabbo"/> says that Habbo's is to go. Throws
     /// <see cref="AssetKindUnknownException"/> when the content says what it is no way, and
     /// <see cref="System.ArgumentException"/>, with why, for a name, file or size it can't take.
     /// </summary>
@@ -79,7 +77,19 @@ public interface IAssetBundleService
         string? name,
         string fileName,
         byte[] data,
+        bool replaceHabbo,
         PlayerId player,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// What <see cref="UploadFileAsync"/> would take a file for, with nothing kept: refused as an
+    /// upload of it is, but for a name of Habbo's, which the answer tells.
+    /// </summary>
+    Task<AssetFileReading> ReadFileAsync(
+        string? name,
+        string fileName,
+        byte[] data,
         CancellationToken ct
     );
 

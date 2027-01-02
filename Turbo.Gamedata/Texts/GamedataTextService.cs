@@ -12,6 +12,7 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Effects;
 using Turbo.Habbo.Files;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -33,7 +34,7 @@ namespace Turbo.Gamedata.Texts;
 /// </list>
 /// A key Habbo drops stays. A change records <c>{ key, value }</c> before and after.
 /// </summary>
-internal sealed class GamedataTextService(
+internal sealed partial class GamedataTextService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<GamedataConfig> config,
     IGamedataFileService files,
@@ -359,6 +360,90 @@ internal sealed class GamedataTextService(
         return changeSet.ToSnapshot(changeSet.Changes!.Count);
     }
 
+    public Task<GamedataChangeSetSnapshot?> SetAsync(
+        IReadOnlyDictionary<string, string?> values,
+        string summary,
+        PlayerId? player,
+        CancellationToken ct
+    ) => Writes.RunAsync(() => SetLockedAsync(values, summary, player, ct), ct);
+
+    private async Task<GamedataChangeSetSnapshot?> SetLockedAsync(
+        IReadOnlyDictionary<string, string?> values,
+        string summary,
+        PlayerId? player,
+        CancellationToken ct
+    )
+    {
+        var wanted = values.ToDictionary(
+            x => CheckKey(x.Key),
+            x => x.Value is { } value ? CheckValue(value) : null,
+            StringComparer.Ordinal
+        );
+        var keys = wanted.Keys.ToList();
+        var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var rows = await dbCtx
+            .GamedataTexts.Where(x => keys.Contains(x.Key))
+            .ToDictionaryAsync(x => x.Key, StringComparer.Ordinal, ct)
+            .ConfigureAwait(false);
+        var changed = new List<(GamedataTextEntity Row, string? Before, string? After)>();
+
+        foreach (var (key, value) in wanted.OrderBy(x => x.Key, StringComparer.Ordinal))
+        {
+            var row = rows.GetValueOrDefault(key);
+
+            if (row?.Value == value)
+                continue;
+
+            if (value is null)
+            {
+                changed.Add((row!, row!.Value, null));
+                dbCtx.GamedataTexts.Remove(row);
+            }
+            else if (row is null)
+            {
+                row = new GamedataTextEntity { Key = key, Value = value };
+                changed.Add((row, null, value));
+                dbCtx.GamedataTexts.Add(row);
+            }
+            else
+            {
+                changed.Add((row, row.Value, value));
+                row.Value = value;
+            }
+        }
+
+        if (changed.Count == 0)
+            return null;
+
+        var tx = await dbCtx.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var txScope = tx.ConfigureAwait(false);
+
+        // The rows first, so the changes can name their ids.
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        var changeSet = GamedataChangeSets.Create(
+            GamedataChangeKind.Edit,
+            summary,
+            player,
+            [
+                .. changed.Select(x =>
+                    Change(GamedataRecordType.Text, x.Row.Key, x.Before, x.After, x.Row.Id)
+                ),
+            ]
+        );
+
+        dbCtx.GamedataChangeSets.Add(changeSet);
+
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+
+        Changed();
+
+        return changeSet.ToSnapshot(changeSet.Changes!.Count);
+    }
+
     public Task<GamedataChangeSetSnapshot?> RemoveUnchangedAsync(
         IReadOnlyDictionary<string, string> values,
         string summary,
@@ -489,22 +574,18 @@ internal sealed class GamedataTextService(
         key = key.Trim();
 
         if (key.Length == 0)
-            throw new ArgumentException("A text needs a key.", nameof(key));
+            throw new ArgumentException("A text needs a key.");
 
         if (key.Length > GamedataTextEntity.KEY_MAX_LENGTH)
             throw new ArgumentException(
-                $"A key can be at most {GamedataTextEntity.KEY_MAX_LENGTH} characters.",
-                nameof(key)
+                $"A key can be at most {GamedataTextEntity.KEY_MAX_LENGTH} characters."
             );
 
         if (key.Contains('=', StringComparison.Ordinal) || key.AsSpan().IndexOfAny('\r', '\n') >= 0)
-            throw new ArgumentException("A key can't hold = or a line break.", nameof(key));
+            throw new ArgumentException("A key can't hold = or a line break.");
 
         if (key.StartsWith('#'))
-            throw new ArgumentException(
-                "A key can't start with #: the line would be a comment.",
-                nameof(key)
-            );
+            throw new ArgumentException("A key can't start with #: the line would be a comment.");
 
         return key;
     }
@@ -513,10 +594,7 @@ internal sealed class GamedataTextService(
     internal static string CheckValue(string value)
     {
         if (value.AsSpan().IndexOfAny('\r', '\n') >= 0)
-            throw new ArgumentException(
-                "A text is one line: write a line break as \\n.",
-                nameof(value)
-            );
+            throw new ArgumentException("A text is one line: write a line break as \\n.");
 
         return value.Trim();
     }
@@ -543,8 +621,13 @@ internal sealed class GamedataTextService(
         var bases = await basesQuery
             .ToDictionaryAsync(x => x.Key, StringComparer.Ordinal, ct)
             .ConfigureAwait(false);
-        var habbo = ExternalTextsFile.Parse(
-            Encoding.UTF8.GetString(GamedataBytes.Decompress(version.Content))
+        // An effect's texts under the number the hotel knows the effect by.
+        var habbo = HabboEffectNumbers.InHotelNumbers(
+            ExternalTextsFile.Parse(
+                Encoding.UTF8.GetString(GamedataBytes.Decompress(version.Content))
+            ),
+            await HabboEffectNumbers.MovedAsync(dbCtx, ct).ConfigureAwait(false),
+            HabboEffectNumbers.TextKey
         );
         var plan = new List<TextPlanItem>();
 

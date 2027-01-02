@@ -397,11 +397,11 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(
             PermissionNodes.Admin.ROOMS_IMPORT,
-            "Import rooms from a file in the admin panel, for any player, with all their furni, bots and pets."
+            "Import rooms in the admin panel, from a file or with a plugin that brings them, for any player, with all their furni, bots and pets."
         ),
         new(
             PermissionNodes.Admin.ROOMS_EXPORT,
-            "Export any room as a file in the admin panel, its wired included, to share it or build it on another hotel."
+            "Put any room into a new plugin in the admin panel, its wired included, to share it or build it on another hotel."
         ),
         new(
             PermissionNodes.Admin.PLAYERS_VIEW,
@@ -417,7 +417,7 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         ),
         new(
             PermissionNodes.Admin.CATALOG_IMPORT,
-            "Import Habbo's Builders Club catalogue from a capture in the admin panel."
+            "Import Habbo's catalogues from a capture in the admin panel."
         ),
         new(
             PermissionNodes.Admin.REWARD_TRACKS_MANAGE,

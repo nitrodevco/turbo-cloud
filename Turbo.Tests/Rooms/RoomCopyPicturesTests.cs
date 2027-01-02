@@ -53,6 +53,9 @@ public sealed class RoomCopyPicturesTests : IDisposable
                 Options.Create(_folder.Config),
                 _folder.Store,
                 new AssetBundleChecks(db, Options.Create(_folder.Config), _folder.Store),
+                _folder.FigureLibraries,
+                _folder.EffectLibraries,
+                _folder.PetLibraries,
                 TimeProvider.System,
                 NullLogger<IAssetBundleService>.Instance
             ),

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Entities.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
@@ -51,6 +52,24 @@ public sealed partial class GamedataImportTests
         preview.Items.Single(x => x.Id == 110).After.Should().BeNull();
         preview.Items.Single(x => x.Id == 106).After.Should().NotBeNull();
         preview.Items.Single(x => x.Id == 106).Animates.Should().BeFalse();
+    }
+
+    // The pack the hotel has says what its fridge hands out, over what the server knows.
+    [Fact]
+    public async Task vending_preview_offers_what_a_pack_says_over_what_the_server_knows()
+    {
+        _packs.Install(
+            FurnitureBehaviourContentSection.NAME,
+            """[{"furni":"ads_711","vending":{"handItems":[99]}}]""",
+            "furni"
+        );
+        AddVending(100, "ads_711");
+        AddVending(101, "ads_calip_cola");
+
+        var preview = await _furniture.PreviewVendingRepairAsync(null, 0, Ct);
+
+        preview.Items.Single(x => x.Id == 100).HandItems.Should().Equal(99);
+        preview.Items.Single(x => x.Id == 101).HandItems.Should().Equal(26);
     }
 
     [Fact]

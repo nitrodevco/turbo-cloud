@@ -288,6 +288,13 @@ internal sealed partial class ChatStyleService
     }
 
     /// <summary>
+    /// The client ids of the styles whose look was taken from Habbo's client: Habbo's own, which
+    /// a pack is never written over.
+    /// </summary>
+    internal async Task<IReadOnlySet<int>> HabboStyleIdsAsync(CancellationToken ct) =>
+        (await ReadClientLooksAsync(ct).ConfigureAwait(false)).Looks.Keys.ToHashSet();
+
+    /// <summary>
     /// Whether each style's look is the one last taken from the client (<c>FromClient</c>), or was
     /// taken from it and changed here since (<c>Changed</c>).
     /// </summary>

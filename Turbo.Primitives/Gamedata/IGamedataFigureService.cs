@@ -60,8 +60,11 @@ public interface IGamedataFigureService
         CancellationToken ct
     );
 
-    /// <summary>Every palette with its colours by order, and the kinds of clothing coloured from each.</summary>
-    public Task<ImmutableArray<FigurePaletteSnapshot>> GetPalettesAsync(CancellationToken ct);
+    /// <summary>
+    /// Every palette with its colours by order and the kinds of clothing coloured from each, and
+    /// the numbers a new colour and a new palette take.
+    /// </summary>
+    public Task<FigurePalettesSnapshot> GetPalettesAsync(CancellationToken ct);
 
     /// <summary>
     /// Sets these records and removes those keys, all of one kind, as one change set described by
@@ -75,6 +78,19 @@ public interface IGamedataFigureService
         IReadOnlyList<string> delete,
         string summary,
         PlayerId player,
+        CancellationToken ct
+    );
+
+    /// <summary>
+    /// Sets these pieces from their fields as JSON, as one change set described by the summary; their
+    /// ids, in the order given. One that names no <c>id</c> is new, and takes the next of the hotel's
+    /// own. Nobody is named for what the hotel gives by itself (<paramref name="player"/>). Throws <see cref="System.ArgumentException"/> before anything is written when any doesn't
+    /// make one.
+    /// </summary>
+    public Task<ImmutableArray<int>> SavePiecesAsync(
+        IReadOnlyList<FigurePieceDraft> pieces,
+        string summary,
+        PlayerId? player,
         CancellationToken ct
     );
 

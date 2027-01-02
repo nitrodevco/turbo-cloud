@@ -45,6 +45,13 @@ public interface IChatStyleService
     );
 
     /// <summary>
+    /// What <see cref="ImportBundleAsync"/> would do with the file now, without writing anything;
+    /// null for a file that is no habbo-free-flow-chat-com bundle. Throws
+    /// <see cref="System.ArgumentException"/> for one that can't be read.
+    /// </summary>
+    Task<ChatStyleBundlePreview?> PreviewBundleAsync(byte[] bundle, CancellationToken ct);
+
+    /// <summary>
     /// As <see cref="ImportBundleAsync"/>, from Habbo's HTML client (the release the hotel builds
     /// from, <see cref="IHabboClientService"/>): its chat library's styles and other bitmaps. A
     /// style the hotel changed since it took it from the client keeps the hotel's look unless

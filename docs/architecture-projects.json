@@ -113,6 +113,7 @@
     "Turbo.Networking",
     "Turbo.Operations",
     "Turbo.PacketHandlers",
+    "Turbo.Packs",
     "Turbo.Pipeline",
     "Turbo.Players",
     "Turbo.Plugins",
@@ -161,6 +162,12 @@
     "Turbo.Players",
     "Turbo.Primitives",
     "Turbo.Rooms"
+  ],
+  "Turbo.Packs": [
+    "Turbo.Contracts",
+    "Turbo.Database",
+    "Turbo.Primitives",
+    "Turbo.Runtime"
   ],
   "Turbo.Pipeline": [
     "Turbo.Primitives",
@@ -230,6 +237,7 @@
     "Turbo.Navigator",
     "Turbo.Operations",
     "Turbo.PacketHandlers",
+    "Turbo.Packs",
     "Turbo.Primitives",
     "Turbo.Testing",
     "Turbo.WebApi"

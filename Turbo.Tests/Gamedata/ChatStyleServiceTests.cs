@@ -97,6 +97,32 @@ public sealed class ChatStyleServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task a_new_style_is_offered_a_number_of_the_hotels_own_until_none_is_left()
+    {
+        // From 1000 the client reads a bubble as an NFT one.
+        (await _styles.ListAsync(Ct)).NextId.Should().Be(500);
+
+        Add(500);
+        Add(999);
+        (await _styles.ListAsync(Ct)).NextId.Should().Be(501);
+
+        foreach (var number in Enumerable.Range(501, 498))
+            Add(number);
+
+        (await _styles.ListAsync(Ct)).NextId.Should().BeNull();
+
+        void Add(int number) =>
+            _db.Insert(
+                new PlayerChatStyleEntity
+                {
+                    Id = number,
+                    ClientStyleId = number,
+                    Name = $"own_{number}",
+                }
+            );
+    }
+
+    [Fact]
     public async Task a_bundle_taken_in_gives_each_style_its_look_and_the_hotel_keeps_who_may_use_it()
     {
         var result = await _styles.ImportBundleAsync(Bundle(), STAFF, Ct);
@@ -176,6 +202,47 @@ public sealed class ChatStyleServiceTests : IDisposable
         row.Source.Should().Be(AssetBundleSource.Built);
         row.Hash.Should().NotBeNull();
         (await _styles.ListAsync(Ct)).Bundle!.Hash.Should().Be(row.Hash);
+    }
+
+    [Fact]
+    public async Task a_bundle_says_what_it_would_change_before_it_is_taken_in()
+    {
+        var preview = await _styles.PreviewBundleAsync(Bundle(), Ct);
+
+        (preview!.Styles, preview.Added, preview.Updated, preview.IsUnchanged)
+            .Should()
+            .Be((3, 1, 2, false));
+        preview
+            .Items.Select(x => (x.ClientStyleId, x.AssetId, x.Action))
+            .Should()
+            .Equal(
+                (24, "bats", FurnitureImportAction.Update),
+                (0, "normal", FurnitureImportAction.Update),
+                (37, "ambassador", FurnitureImportAction.Add)
+            );
+        preview.Items[0].Changes.Should().Contain(["assetId", "regPoints", "chat_bubble_base"]);
+
+        // Said, and nothing of it done.
+        (await _styles.ListAsync(Ct)).Styles.Should().HaveCount(2).And.NotContain(x => x.Drawable);
+
+        await _styles.ImportBundleAsync(Bundle(), STAFF, Ct);
+
+        // The same file again changes nothing, until the hotel changes a bubble's look.
+        (await _styles.PreviewBundleAsync(Bundle(), Ct))!.IsUnchanged.Should().BeTrue();
+
+        await using (var ctx = await _db.CreateDbContextAsync(Ct))
+            await ctx
+                .PlayerChatStyles.Where(x => x.ClientStyleId == 24)
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.AllowHtml, true), Ct);
+
+        var again = await _styles.PreviewBundleAsync(Bundle(), Ct);
+
+        again!.IsUnchanged.Should().BeFalse();
+        again.Items.Should().ContainSingle().Which.Changes.Should().Equal("allowHTML");
+
+        // Any other file is none of the chat bubbles' library.
+        (await _styles.PreviewBundleAsync("just words"u8.ToArray(), Ct)).Should().BeNull();
+        (await _styles.PreviewBundleAsync(NitroConverterTests.Swf(), Ct)).Should().BeNull();
     }
 
     [Fact]
@@ -689,7 +756,7 @@ public sealed class ChatStyleServiceTests : IDisposable
     }
 
     /// <summary>The chat library of a release: normal and bats, and with `newer` a pointer drawn otherwise and a new style.</summary>
-    private static byte[] ChatLibrary(bool newer)
+    internal static byte[] ChatLibrary(bool newer)
     {
         var regPoints = Encoding.UTF8.GetBytes(
             "9sliceXY = 29,17\r\n9sliceWH = 1,1\r\ntextFieldMargins = 28,4,12,7\r\nfontSize = 12"
@@ -801,7 +868,7 @@ public sealed class ChatStyleServiceTests : IDisposable
     /// (24, the club's, with a colour layer), normal (0) and ambassador (37), and one bitmap of
     /// the library's own.
     /// </summary>
-    private static byte[] Bundle()
+    internal static byte[] Bundle()
     {
         var images = new ImageBundle();
 
@@ -854,7 +921,7 @@ public sealed class ChatStyleServiceTests : IDisposable
     }
 
     /// <summary>An opaque image <paramref name="border"/> pixels in from a transparent edge.</summary>
-    private static byte[] Png(int width, int height, int border)
+    internal static byte[] Png(int width, int height, int border)
     {
         var pixels = new byte[width * height * 4];
 
@@ -872,7 +939,7 @@ public sealed class ChatStyleServiceTests : IDisposable
     }
 
     /// <summary>Habbo's hosts: what they serve by address, 404 for the rest.</summary>
-    private sealed class Host : HttpMessageHandler, IHttpClientFactory
+    internal sealed class Host : HttpMessageHandler, IHttpClientFactory
     {
         public System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> Files { get; } =
             new();

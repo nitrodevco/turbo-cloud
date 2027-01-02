@@ -1,9 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Data;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -19,8 +19,8 @@ using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
 using Turbo.Database.Furniture;
-using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Furniture;
@@ -29,6 +29,7 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Providers;
 
@@ -39,9 +40,11 @@ namespace Turbo.Gamedata.Furniture;
 /// Definitions are matched to Habbo's items by kind and classname. Habbo's items the hotel no
 /// longer has a match for are added; the hotel's definitions Habbo dropped are left alone. Every
 /// write reloads the definition provider and has the files built again. A definition made for a
-/// new item gets the logic the server registers under its classname, if there is one.
+/// new item gets the logic the server registers under its classname, if there is one, and what
+/// an installed pack or the server says that furni does (<see cref="FurnitureBehaviourLibrary"/>). Plugin
+/// content that waited for a furni is given once a write has made it (<paramref name="retry"/>).
 /// </summary>
-internal sealed class GamedataFurnitureService(
+internal sealed partial class GamedataFurnitureService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<GamedataConfig> config,
     IFurnitureDefinitionProvider definitions,
@@ -52,20 +55,20 @@ internal sealed class GamedataFurnitureService(
     FurnitureStatusIndex statuses,
     GamedataWriteLock writes,
     IRoomObjectLogicProvider logics,
-    IAssetBundleStore bundles,
+    FurnitureBehaviourLibrary behaviours,
     TimeProvider time,
-    ILogger<GamedataFurnitureService> logger
+    ILogger<GamedataFurnitureService> logger,
+    IPackRetry? retry = null
 ) : IGamedataFurnitureService
 {
     // specialtype, which with the sprite id tells the client's furniture apart.
-    private const string SPECIAL_TYPE_KEY = "specialtype";
 
     // Colour variants are named name*N (chair*2).
     private const string COLOUR_VARIANT_MARK = "*";
 
     /// <summary>
     /// The fields a logic change may write: the logic, and what <see cref="FurnitureBehaviourApplier"/>
-    /// gives the new one (a crackable's states, usage and walking, a section of extra data).
+    /// gives the new one (a crackable's states and usage, a section of extra data).
     /// </summary>
     private static readonly string[] LOGIC_CHANGE_KEYS =
     [
@@ -79,8 +82,11 @@ internal sealed class GamedataFurnitureService(
     private static readonly JsonSerializerOptions DRAFT_JSON = new(JsonSerializerDefaults.Web);
 
     private readonly GamedataConfig _config = config.Value;
+
+    /// <summary>The classnames of the definitions writes have made that no retry was told of yet.</summary>
+    private readonly ConcurrentQueue<string> _made = new();
     private readonly KeptUntilChanged<
-        (FurnitureDataVersion, int?),
+        (FurnitureDataVersion, long, int?),
         FurnitureImportPreview?
     > _previews = new();
 
@@ -97,7 +103,11 @@ internal sealed class GamedataFurnitureService(
             .ConfigureAwait(false);
 
         return await _previews
-            .GetAsync((version, releaseId), () => WorkOutPreviewAsync(dbCtx, releaseId, ct), ct)
+            .GetAsync(
+                (version, behaviours.Revision, releaseId),
+                () => WorkOutPreviewAsync(dbCtx, releaseId, ct),
+                ct
+            )
             .ConfigureAwait(false);
     }
 
@@ -115,7 +125,16 @@ internal sealed class GamedataFurnitureService(
             return null;
 
         var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
-        var (_, planned) = await PlanAsync(dbCtx, release, files, tracked: false, ct)
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var (_, planned) = await PlanAsync(
+                dbCtx,
+                release,
+                files,
+                [],
+                behaviourSet,
+                tracked: false,
+                ct
+            )
             .ConfigureAwait(false);
 
         // Of each item only what the preview says is kept: the parsed release would be 100 MB.
@@ -127,7 +146,13 @@ internal sealed class GamedataFurnitureService(
                 )
             )
             .ToList();
-        var touched = items.Select(x => x.Change).OfType<FurnitureImportItem>().ToList();
+
+        // The clashes first: they are what staff have something to decide about.
+        var touched = items
+            .Select(x => x.Change)
+            .OfType<FurnitureImportItem>()
+            .OrderBy(x => x.Action != FurnitureImportAction.Clash)
+            .ToList();
 
         return new FurnitureImportPreview
         {
@@ -135,6 +160,7 @@ internal sealed class GamedataFurnitureService(
             Added = touched.Count(x => x.Action == FurnitureImportAction.Add),
             Updated = touched.Count(x => x.Action == FurnitureImportAction.Update),
             Kept = touched.Count(x => x.Action == FurnitureImportAction.Keep),
+            Clashes = touched.Count(x => x.Action == FurnitureImportAction.Clash),
             Unchanged = items.Count - touched.Count,
             FilesToRead = HabboFurnitureFiles.Missing(items.Select(x => x.File), files).Count,
             Items = [.. touched.Take(_config.PreviewItemLimit)],
@@ -144,17 +170,18 @@ internal sealed class GamedataFurnitureService(
 
     public async Task<GamedataChangeSetSnapshot?> ImportAsync(
         int releaseId,
+        IReadOnlyCollection<int> takeAsHabbo,
         PlayerId? player,
         CancellationToken ct
     )
     {
-        return await writes
-            .RunAsync(() => ImportLockedAsync(releaseId, player, ct), ct)
+        return await InTurnAsync(() => ImportLockedAsync(releaseId, takeAsHabbo, player, ct), ct)
             .ConfigureAwait(false);
     }
 
     private async Task<GamedataChangeSetSnapshot?> ImportLockedAsync(
         int releaseId,
+        IReadOnlyCollection<int> takeAsHabbo,
         PlayerId? player,
         CancellationToken ct
     )
@@ -170,7 +197,16 @@ internal sealed class GamedataFurnitureService(
             return null;
 
         var files = await furnitureFiles.LoadAsync(ct).ConfigureAwait(false);
-        var (hotels, planned) = await PlanAsync(dbCtx, release, files, tracked: true, ct)
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var (hotels, planned) = await PlanAsync(
+                dbCtx,
+                release,
+                files,
+                takeAsHabbo,
+                behaviourSet,
+                tracked: true,
+                ct
+            )
             .ConfigureAwait(false);
         var plan = new ImportPlan(hotels, [.. planned]);
         var now = time.GetUtcNow().UtcDateTime;
@@ -184,20 +220,25 @@ internal sealed class GamedataFurnitureService(
 
         foreach (var item in plan.Items)
         {
+            // Nothing of a clash is written, not even Habbo's record of it: with that record the
+            // next release would merge into a furni nobody said was Habbo's.
+            if (item.Action == FurnitureImportAction.Clash)
+                continue;
+
             if (item.Action == FurnitureImportAction.Add)
             {
                 var definition = FurnitureRecords.Create(
                     item.ProductType,
-                    plan.AllocateSpriteId(item.ProductType, item.SpriteId),
+                    plan.Numbers.TakeHabbos(item.ProductType, item.SpriteId),
                     item.ClassName,
                     item.Logic!,
                     item.Habbo
                 );
 
-                // What its logic needs from Sulake's data: a fridge's drinks, a crackable's
-                // contents. Habbo's fields were written first, so a state count or usage the
-                // behaviour knows better replaces them.
-                FurnitureBehaviourApplier.Apply(definition);
+                // What its logic needs that Habbo's furni data does not say: a fridge's drinks,
+                // a crackable's contents. Habbo's fields were written first, so a state count
+                // or usage the behaviour knows better replaces them.
+                FurnitureBehaviourApplier.Apply(definition, behaviourSet);
 
                 dbCtx.FurnitureDefinitions.Add(definition);
                 changes.Add(
@@ -264,13 +305,14 @@ internal sealed class GamedataFurnitureService(
 
         await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
+        var clashes = plan.Count(FurnitureImportAction.Clash);
         GamedataChangeSetEntity? changeSet = null;
 
         if (changes.Count > 0)
         {
             changeSet = GamedataChangeSets.Create(
                 GamedataChangeKind.Import,
-                $"Habbo {release.Revision}: {added} added, {updated} updated, {plan.Count(FurnitureImportAction.Keep)} kept as the hotel has them",
+                $"Habbo {release.Revision}: {added} added, {updated} updated, {plan.Count(FurnitureImportAction.Keep)} kept as the hotel has them{(clashes > 0 ? $", {clashes} left out as clashes" : string.Empty)}",
                 player,
                 []
             );
@@ -299,13 +341,17 @@ internal sealed class GamedataFurnitureService(
         await tx.CommitAsync(ct).ConfigureAwait(false);
 
         logger.LogInformation(
-            "Imported Habbo release {ReleaseId} ({Revision}): {Added} furniture added, {Updated} updated, {Kept} kept as the hotel has them",
+            "Imported Habbo release {ReleaseId} ({Revision}): {Added} furniture added, {Updated} updated, {Kept} kept as the hotel has them, {Clashes} left out because the hotel has a furni of its own under the classname",
             release.Id,
             release.Revision,
             added,
             updated,
-            plan.Count(FurnitureImportAction.Keep)
+            plan.Count(FurnitureImportAction.Keep),
+            clashes
         );
+
+        foreach (var item in plan.Items.Where(x => x.Action == FurnitureImportAction.Add))
+            _made.Enqueue(item.ClassName);
 
         await AfterWriteAsync(ct).ConfigureAwait(false);
 
@@ -401,8 +447,7 @@ internal sealed class GamedataFurnitureService(
         CancellationToken ct
     )
     {
-        return await writes
-            .RunAsync(() => UpdateDefinitionLockedAsync(id, fields, player, ct), ct)
+        return await InTurnAsync(() => UpdateDefinitionLockedAsync(id, fields, player, ct), ct)
             .ConfigureAwait(false);
     }
 
@@ -467,6 +512,10 @@ internal sealed class GamedataFurnitureService(
                 string.Join(", ", incoming.Keys)
             );
 
+            // Renamed, it is the furni content may have waited for under its new name.
+            if (incoming.ContainsKey(FurnitureRecords.CLASS_NAME_KEY))
+                _made.Enqueue(definition.Name);
+
             await AfterWriteAsync(ct).ConfigureAwait(false);
         }
 
@@ -477,7 +526,7 @@ internal sealed class GamedataFurnitureService(
     /// The fields' values as a definition of the kind holds them. Throws
     /// <see cref="ArgumentException"/> for a key it can't hold or a value of the wrong kind.
     /// </summary>
-    private static Dictionary<string, JsonNode?> Checked(JsonObject fields, ProductType type)
+    internal static Dictionary<string, JsonNode?> Checked(JsonObject fields, ProductType type)
     {
         var isWall = type == ProductType.Wall;
         var values = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
@@ -516,33 +565,29 @@ internal sealed class GamedataFurnitureService(
     {
         if (
             values.GetValueOrDefault(FurnitureRecords.LOGIC_KEY)?.GetValue<string>() is { } logic
-            && logics.LogicTypes.Contains(logic, StringComparer.Ordinal)
-            && !logics.LogicTypesFor(type).Contains(logic, StringComparer.Ordinal)
+            && LogicKindProblem(logic, type) is { } problem
         )
-            throw new ArgumentException(
-                $"{logic} is not a logic a {(type == ProductType.Wall ? "wall" : "floor")} item can run.",
-                FurnitureRecords.LOGIC_KEY
-            );
+            throw new ArgumentException(problem, FurnitureRecords.LOGIC_KEY);
     }
 
-    public async Task<FurnitureDraft?> DraftFromBundleAsync(string bundle, CancellationToken ct)
+    /// <summary>Why a definition of the kind can't run the logic; null when it can.</summary>
+    private string? LogicKindProblem(string logic, ProductType type) =>
+        logics.LogicTypes.Contains(logic, StringComparer.Ordinal)
+        && !logics.LogicTypesFor(type).Contains(logic, StringComparer.Ordinal)
+            ? $"{logic} is not a logic a {(type == ProductType.Wall ? "wall" : "floor")} item can run."
+            : null;
+
+    public async Task<FurnitureDraft> DraftFromFileAsync(
+        string bundle,
+        byte[] data,
+        CancellationToken ct
+    )
     {
-        if (!bundles.IsValidName(bundle))
-            return null;
-
-        var path = bundles.FullPathOf(AssetBundleKind.Furniture, bundle);
-
-        if (!File.Exists(path))
-            return null;
-
         FurnitureAssetInfo info;
 
         try
         {
-            info = FurnitureAssetReader.Read(
-                await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false),
-                bundle
-            );
+            info = FurnitureAssetReader.Read(data, bundle);
         }
         catch (AssetFormatException ex)
         {
@@ -554,7 +599,8 @@ internal sealed class GamedataFurnitureService(
             type,
             bundle,
             info,
-            logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal)
+            logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal),
+            await behaviours.GetAsync(ct).ConfigureAwait(false)
         );
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
@@ -590,7 +636,7 @@ internal sealed class GamedataFurnitureService(
         IReadOnlyCollection<int> colors,
         PlayerId player,
         CancellationToken ct
-    ) => writes.RunAsync(() => CreateDefinitionsLockedAsync(type, fields, colors, player, ct), ct);
+    ) => InTurnAsync(() => CreateDefinitionsLockedAsync(type, fields, colors, player, ct), ct);
 
     private async Task<ImmutableArray<int>> CreateDefinitionsLockedAsync(
         ProductType type,
@@ -629,29 +675,20 @@ internal sealed class GamedataFurnitureService(
         values.Remove(FurnitureRecords.LOGIC_KEY, out var givenLogic);
 
         var registered = logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal);
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        // Above every sprite id the hotel's definitions and Habbo's items of the kind use, so a
-        // later Habbo item finds its own free.
-        var highest = Math.Max(
-            await dbCtx
-                .FurnitureDefinitions.Where(x => x.ProductType == type)
-                .MaxAsync(x => (int?)x.SpriteId, ct)
-                .ConfigureAwait(false)
-                ?? 0,
-            await dbCtx
-                .HabboFurniture.Where(x => x.ProductType == type)
-                .MaxAsync(x => (int?)x.SpriteId, ct)
-                .ConfigureAwait(false)
-                ?? 0
-        );
+        var numbers = await FurnitureNumbers.LoadAsync(dbCtx, ct).ConfigureAwait(false);
         var made = new List<FurnitureDefinitionEntity>();
 
         foreach (var color in colors.Distinct().Order().Prepend(0))
         {
             var variant = color == 0 ? className : $"{className}{COLOUR_VARIANT_MARK}{color}";
-            var spriteId = color == 0 && givenId is not null ? givenId.GetValue<int>() : ++highest;
+            var spriteId =
+                color == 0 && givenId is not null
+                    ? givenId.GetValue<int>()
+                    : numbers.TakeNext(type);
             var definition = FurnitureRecords.Blank(
                 type,
                 spriteId,
@@ -664,9 +701,14 @@ internal sealed class GamedataFurnitureService(
 
             // No logic given: the one the server knows it by, over the fields it was given.
             if (givenLogic is null)
-                definition.Logic = FurnitureDrafts.LogicOf(definition, null, registered);
+                definition.Logic = FurnitureDrafts.LogicOf(
+                    definition,
+                    null,
+                    registered,
+                    behaviourSet
+                );
 
-            FurnitureBehaviourApplier.Apply(definition);
+            FurnitureBehaviourApplier.Apply(definition, behaviourSet);
 
             await CheckIdentityAsync(
                     dbCtx,
@@ -680,7 +722,7 @@ internal sealed class GamedataFurnitureService(
                 )
                 .ConfigureAwait(false);
 
-            highest = Math.Max(highest, spriteId);
+            numbers.Take(type, spriteId);
             made.Add(definition);
         }
 
@@ -716,6 +758,9 @@ internal sealed class GamedataFurnitureService(
             string.Join(", ", made.Select(x => $"{x.Name} ({x.Id})"))
         );
 
+        foreach (var definition in made)
+            _made.Enqueue(definition.Name);
+
         await AfterWriteAsync(ct).ConfigureAwait(false);
 
         return [.. made.Select(x => x.Id)];
@@ -750,13 +795,13 @@ internal sealed class GamedataFurnitureService(
 
         if (
             incoming.ContainsKey(FurnitureRecords.SPRITE_ID_KEY)
-            || incoming.ContainsKey(SPECIAL_TYPE_KEY)
+            || incoming.ContainsKey(FurnitureRecords.SPECIAL_TYPE_KEY)
         )
         {
             var spriteId = incoming.TryGetValue(FurnitureRecords.SPRITE_ID_KEY, out var id)
                 ? id!.GetValue<int>()
                 : definition.SpriteId;
-            var category = incoming.TryGetValue(SPECIAL_TYPE_KEY, out var special)
+            var category = incoming.TryGetValue(FurnitureRecords.SPECIAL_TYPE_KEY, out var special)
                 ? (FurnitureCategory)special!.GetValue<int>()
                 : definition.FurniCategory;
             var taken = await others
@@ -815,7 +860,7 @@ internal sealed class GamedataFurnitureService(
         IReadOnlyCollection<int>? ids,
         PlayerId player,
         CancellationToken ct
-    ) => writes.RunAsync(() => TakeHabboValuesLockedAsync(fields, ids, player, ct), ct);
+    ) => InTurnAsync(() => TakeHabboValuesLockedAsync(fields, ids, player, ct), ct);
 
     private async Task<GamedataChangeSetSnapshot?> TakeHabboValuesLockedAsync(
         IReadOnlyCollection<string> fields,
@@ -894,7 +939,8 @@ internal sealed class GamedataFurnitureService(
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-        var names = FurnitureBehaviours.VendingByName.Keys.ToArray();
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
+        var names = behaviourSet.On(FurnitureBehaviours.VENDING_MACHINE).ToArray();
         var candidates = await Among(dbCtx.FurnitureDefinitions.AsNoTracking(), ids)
             .Where(x =>
                 x.ProductType == ProductType.Floor
@@ -912,7 +958,7 @@ internal sealed class GamedataFurnitureService(
             .ConfigureAwait(false);
         var registered = logics.LogicTypesFor(ProductType.Floor).ToHashSet(StringComparer.Ordinal);
         var items = candidates
-            .Select(x => FurnitureVendingRepairPlanner.Plan(x, registered))
+            .Select(x => FurnitureVendingRepairPlanner.Plan(x, registered, behaviourSet))
             .OfType<VendingRepairItemSnapshot>()
             .ToList();
         var pageSize = Math.Clamp(_config.FurniturePageSize, 1, 100);
@@ -930,7 +976,7 @@ internal sealed class GamedataFurnitureService(
         IReadOnlyCollection<VendingRepairSelectionSnapshot> items,
         PlayerId player,
         CancellationToken ct
-    ) => writes.RunAsync(() => RepairVendingLockedAsync(items, player, ct), ct);
+    ) => InTurnAsync(() => RepairVendingLockedAsync(items, player, ct), ct);
 
     private async Task<GamedataChangeSetSnapshot?> RepairVendingLockedAsync(
         IReadOnlyCollection<VendingRepairSelectionSnapshot> items,
@@ -948,6 +994,7 @@ internal sealed class GamedataFurnitureService(
                 nameof(items)
             );
 
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
         // InnoDB serializable reads retain locks until commit, so another process cannot edit
@@ -967,7 +1014,7 @@ internal sealed class GamedataFurnitureService(
         foreach (var item in items.OrderBy(x => x.Id))
         {
             var plan = selected.TryGetValue(item.Id, out var definition)
-                ? FurnitureVendingRepairPlanner.Plan(definition, registered)
+                ? FurnitureVendingRepairPlanner.Plan(definition, registered, behaviourSet)
                 : null;
             if (
                 plan?.After is null
@@ -1024,7 +1071,7 @@ internal sealed class GamedataFurnitureService(
         string? logic,
         PlayerId player,
         CancellationToken ct
-    ) => writes.RunAsync(() => SetLogicLockedAsync(ids, logic, player, ct), ct);
+    ) => InTurnAsync(() => SetLogicLockedAsync(ids, logic, player, ct), ct);
 
     private async Task<GamedataChangeSetSnapshot?> SetLogicLockedAsync(
         IReadOnlyCollection<int>? ids,
@@ -1057,6 +1104,7 @@ internal sealed class GamedataFurnitureService(
             .Select(x => (x.Id, Logic: logic ?? x.MatchingLogic))
             .Where(x => x.Logic is not null && x.Logic.Length > 0)
             .ToDictionary(x => x.Id, x => x.Logic!);
+        var behaviourSet = await behaviours.GetAsync(ct).ConfigureAwait(false);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
@@ -1090,31 +1138,12 @@ internal sealed class GamedataFurnitureService(
 
             field.Write(definition, field.Normalize(JsonValue.Create(wanted[definition.Id])));
 
-            // What the new logic needs from Sulake's data: a crackable's contents, a vending
-            // machine's hand items. Each field it changed goes in the history with the logic.
-            FurnitureBehaviourApplier.Apply(definition);
+            // What the new logic needs that a pack or the server says: a crackable's contents, a
+            // vending furni's hand items. Each field it changed goes in the history with the logic.
+            FurnitureBehaviourApplier.Apply(definition, behaviourSet);
 
-            var after = FurnitureRecords.Fields(definition, LOGIC_CHANGE_KEYS);
-
-            foreach (
-                var key in LOGIC_CHANGE_KEYS.Where(key =>
-                    FurnitureField.Same(before[key], after[key])
-                )
-            )
-            {
-                before.Remove(key);
-                after.Remove(key);
-            }
-
-            changes.Add(
-                GamedataChangeSets.Change(
-                    GamedataRecordType.FurnitureDefinition,
-                    definition.Name,
-                    before.ToJsonString(),
-                    after.ToJsonString(),
-                    definition.Id
-                )
-            );
+            if (LogicChange(definition, before) is { } change)
+                changes.Add(change);
         }
 
         dbCtx.GamedataChangeSets.Add(changeSet);
@@ -1265,6 +1294,58 @@ internal sealed class GamedataFurnitureService(
         };
     }
 
+    /// <summary>
+    /// What became of the fields a logic change may write, for the history: only those that
+    /// differ from <paramref name="before"/>; null when none does.
+    /// </summary>
+    private static GamedataChangeEntity? LogicChange(
+        FurnitureDefinitionEntity definition,
+        JsonObject before
+    )
+    {
+        var after = FurnitureRecords.Fields(definition, LOGIC_CHANGE_KEYS);
+
+        foreach (
+            var key in LOGIC_CHANGE_KEYS.Where(key => FurnitureField.Same(before[key], after[key]))
+        )
+        {
+            before.Remove(key);
+            after.Remove(key);
+        }
+
+        return after.Count == 0
+            ? null
+            : GamedataChangeSets.Change(
+                GamedataRecordType.FurnitureDefinition,
+                definition.Name,
+                before.ToJsonString(),
+                after.ToJsonString(),
+                definition.Id
+            );
+    }
+
+    /// <summary>
+    /// A write in its turn among the gamedata's writes. Once it is done and the turn given up,
+    /// pack content that waited for a furni it made is given: that is a furniture write of its
+    /// own, so it could not run inside this one.
+    /// </summary>
+    private async Task<T> InTurnAsync<T>(Func<Task<T>> write, CancellationToken ct)
+    {
+        var result = await writes.RunAsync(write, ct).ConfigureAwait(false);
+
+        if (retry is null || _made.IsEmpty)
+            return result;
+
+        var arrived = new List<string>();
+
+        while (_made.TryDequeue(out var className))
+            arrived.Add(ContentNames.Furni(className));
+
+        await retry.ArrivedAsync(arrived, ct).ConfigureAwait(false);
+
+        return result;
+    }
+
     /// <summary>Rooms and the files see the definitions as they now are.</summary>
     private async Task AfterWriteAsync(CancellationToken ct)
     {
@@ -1283,7 +1364,15 @@ internal sealed class GamedataFurnitureService(
 
     /// <summary>
     /// The hotel's definitions, and every item of the release matched to the definition of it and
-    /// to Habbo's last version of it. An item is parsed and matched as it is reached, each time.
+    /// to Habbo's last version of it. An item is parsed and matched as it is reached, each time, in
+    /// the hotel's numbers (<see cref="HabboItemNumbers"/>): compared, written and kept in them.
+    /// <para>
+    /// A definition Habbo's records do not know, on a hotel that has taken a release in before, is
+    /// a furni of the hotel's own that Habbo now has a classname in common with: a clash, of which
+    /// nothing is written, unless it is the same as Habbo's in every field or staff say it is
+    /// Habbo's (<paramref name="takeAsHabbo"/>, by definition id). Then it is merged as on a first
+    /// import, and from then on it is Habbo's.
+    /// </para>
     /// </summary>
     private async Task<(
         List<FurnitureDefinitionEntity> Definitions,
@@ -1292,6 +1381,8 @@ internal sealed class GamedataFurnitureService(
         TurboDbContext dbCtx,
         HabboReleaseEntity release,
         IReadOnlyDictionary<(string Asset, int Revision), HabboFurnitureAssetEntity> files,
+        IReadOnlyCollection<int> takeAsHabbo,
+        FurnitureBehaviourSet behaviourSet,
         bool tracked,
         CancellationToken ct
     )
@@ -1316,6 +1407,10 @@ internal sealed class GamedataFurnitureService(
         var byName = allDefinitions
             .GroupBy(x => (x.ProductType, x.Name))
             .ToDictionary(g => g.Key, g => g.MinBy(x => x.Id)!);
+
+        // Before the first release every definition came from somewhere else (another emulator's
+        // tables), and all of Habbo's classnames among them are Habbo's furni.
+        var hasHabboRecords = bases.Count > 0;
         var registered = new[] { ProductType.Floor, ProductType.Wall }.ToDictionary(
             type => type,
             type => logics.LogicTypesFor(type).ToHashSet(StringComparer.Ordinal)
@@ -1344,8 +1439,15 @@ internal sealed class GamedataFurnitureService(
                         LazyThreadSafetyMode.None
                     )
                 );
+            var clash =
+                definition is not null
+                && known is null
+                && hasHabboRecords
+                && fields.Length > 0
+                && !takeAsHabbo.Contains(definition.Id);
             FurnitureImportAction? action =
                 definition is null ? FurnitureImportAction.Add
+                : clash ? FurnitureImportAction.Clash
                 : fields.Any(x => !x.Kept) ? FurnitureImportAction.Update
                 : fields.Length > 0 ? FurnitureImportAction.Keep
                 : null;
@@ -1371,7 +1473,8 @@ internal sealed class GamedataFurnitureService(
                             habbo
                         ),
                         HabboFurnitureFiles.ClientLogicOf(habbo, files),
-                        registered[type]
+                        registered[type],
+                        behaviourSet
                     )
                     : null
             );
@@ -1414,35 +1517,30 @@ internal sealed class GamedataFurnitureService(
         IReadOnlyList<PlannedItem> items
     )
     {
-        private readonly Dictionary<ProductType, HashSet<int>> _taken = [];
+        /// <summary>
+        /// The sprite ids in use: a new item gets Habbo's, unless a definition of the hotel's
+        /// own holds it.
+        /// </summary>
+        public FurnitureNumbers Numbers { get; } = NumbersOf(definitions, items);
 
         public IReadOnlyList<PlannedItem> Items => items;
 
         public int Count(FurnitureImportAction action) => items.Count(x => x.Action == action);
 
-        /// <summary>
-        /// Habbo's sprite id for a new item, unless a definition of the hotel's own holds it; then
-        /// one above every id the hotel and Habbo use, so no later Habbo item finds its id taken.
-        /// </summary>
-        public int AllocateSpriteId(ProductType type, int habboId)
+        private static FurnitureNumbers NumbersOf(
+            IReadOnlyCollection<FurnitureDefinitionEntity> definitions,
+            IReadOnlyList<PlannedItem> items
+        )
         {
-            if (!_taken.TryGetValue(type, out var taken))
-                _taken[type] = taken = [
-                    .. definitions.Where(x => x.ProductType == type).Select(x => x.SpriteId),
-                ];
+            var numbers = new FurnitureNumbers();
 
-            var id = habboId;
+            foreach (var definition in definitions)
+                numbers.Take(definition.ProductType, definition.SpriteId);
 
-            if (taken.Contains(id))
-                id =
-                    Math.Max(
-                        taken.Max(),
-                        items.Where(x => x.ProductType == type).Max(x => x.SpriteId)
-                    ) + 1;
+            foreach (var item in items)
+                numbers.PassOver(item.ProductType, item.SpriteId);
 
-            taken.Add(id);
-
-            return id;
+            return numbers;
         }
     }
 }

@@ -4,10 +4,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Turbo.Achievements.Campaigns;
 using Turbo.Achievements.Configuration;
+using Turbo.Achievements.Content;
 using Turbo.Contracts.Plugins;
 using Turbo.Database.Achievements;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Campaigns;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Quests.RewardTracks;
 using Turbo.Runtime.AssemblyProcessing;
 
@@ -66,25 +68,15 @@ public sealed class AchievementModule : IHostPluginModule
         services.AddSingleton<IRewardTrackStore>(x => x.GetRequiredService<RewardTrackStore>());
         services.AddReplaceable<ICampaignCalendarService, CampaignCalendarService>();
         services.TryAddSingleton(TimeProvider.System);
-        // Installing the Habbo pack is on unless the hotel turns it off.
-        if (
-            !bool.TryParse(
-                builder.Configuration.GetSection(AchievementConfig.SECTION_NAME)[
-                    nameof(AchievementConfig.InstallDefaults)
-                ],
-                out var installDefaults
-            ) || installDefaults
-        )
-            services.AddSingleton<IAchievementPack, HabboAchievementPack>();
-        services.AddSingleton<IAchievementPackRegistry, AchievementPackRegistry>();
         services.AddSingleton<AchievementBadgeAssets>();
-        services.AddSingleton<IAchievementCatalog, AchievementCatalog>();
+        services.AddSingleton<AchievementCatalog>();
+        services.AddSingleton<IAchievementCatalog>(x => x.GetRequiredService<AchievementCatalog>());
+        services.AddSingleton<IContentSection, AchievementContentSection>();
         // The listeners themselves (quests, reward tracks, a plugin's) are found by the scan.
         services.AddSingleton<IAchievementFactListenerRegistry, AchievementFactListenerRegistry>();
         services.AddSingleton<IAssemblyFeatureProcessor, AchievementFactListenerFeatureProcessor>();
         services.AddSingleton<IAchievementFactRecorder, AchievementFactRecorder>();
         services.AddSingleton<IAchievementFacts, AchievementFacts>();
-        services.AddSingleton<AchievementSync>();
         services.AddSingleton<IAchievementRewardRegistry, AchievementRewardRegistry>();
         services.AddSingleton<IAchievementObserverRegistry, AchievementObserverRegistry>();
         services.AddSingleton<AchievementStateEvaluator>();

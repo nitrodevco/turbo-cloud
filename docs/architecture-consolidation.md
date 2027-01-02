@@ -13,8 +13,8 @@ settles findings 1, 2, 4, 5 and 6. Finding 3 is open, and with it steps 7 and 8.
 
 ## Current dependency map
 
-[architecture-projects.json](architecture-projects.json) inventories the 36 root-level
-.NET projects and their 174 declared direct project references (regenerated 2026-12-26 with
+[architecture-projects.json](architecture-projects.json) inventories the 37 root-level
+.NET projects and their 184 declared direct project references (regenerated 2027-01-01 with
 `python scripts/architecture.py map`). Conditional references are included
 regardless of build condition. This is a source inventory, not an evaluated MSBuild graph;
 it excludes package dependencies, runtime DI edges and the separate admin frontend.

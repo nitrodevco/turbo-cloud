@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Catalog;
+using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Entities.Pets;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Assets;
@@ -49,6 +50,9 @@ public sealed class AssetBundleServiceTests : IDisposable
             Options.Create(_folder.Config),
             _folder.Store,
             new AssetBundleChecks(_catalog.Db, Options.Create(_folder.Config), _folder.Store),
+            _folder.FigureLibraries,
+            _folder.EffectLibraries,
+            _folder.PetLibraries,
             TimeProvider.System,
             NullLogger<IAssetBundleService>.Instance
         );
@@ -62,9 +66,9 @@ public sealed class AssetBundleServiceTests : IDisposable
             hash: false,
             error: "Habbo has no file at its address."
         );
-        Bundle(AssetBundleKind.Effect, "Dance1", ids: "1,5");
-        Bundle(AssetBundleKind.Pet, "dog", ids: "0");
-        Bundle(AssetBundleKind.Pet, "cat", ids: "1");
+        Bundle(AssetBundleKind.Effect, "Dance1", number: 5);
+        Bundle(AssetBundleKind.Pet, "dog", number: 0);
+        Bundle(AssetBundleKind.Pet, "cat", number: 1);
         Bundle(AssetBundleKind.Figure, "hh_human_body");
 
         // The catalog sells effects 5 and 7; breeds exist of pet types 0 and 3.
@@ -236,7 +240,7 @@ public sealed class AssetBundleServiceTests : IDisposable
             .Items.Single()
             .Should()
             .Match<AssetBundleSnapshot>(x =>
-                x.Name == "Dance1" && x.Ids.SequenceEqual(new[] { 1, 5 })
+                x.Name == "Dance1" && x.Ids.SequenceEqual(new[] { 5 })
             );
         (await _service.ListAsync(null, "hh_", AssetBundleStatusFilter.All, 0, Ct))
             .Items.Single()
@@ -274,14 +278,16 @@ public sealed class AssetBundleServiceTests : IDisposable
     [Fact]
     public async Task An_upload_is_converted_kept_opened_and_deleted()
     {
-        var uploaded = await _service.UploadAsync(
-            AssetBundleKind.Furniture,
-            null,
-            "lamp.swf",
-            NitroConverterTests.Swf(),
-            PlayerId.Parse(1),
-            Ct
-        );
+        var uploaded = (
+            await _service.UploadFileAsync(
+                null,
+                "lamp.swf",
+                NitroConverterTests.Swf(),
+                false,
+                PlayerId.Parse(1),
+                Ct
+            )
+        ).Bundle!;
 
         uploaded
             .Should()
@@ -320,64 +326,48 @@ public sealed class AssetBundleServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task An_upload_over_a_Habbo_library_keeps_its_ids_and_a_nitro_is_kept_as_it_is()
+    public async Task An_upload_over_a_Habbo_library_keeps_its_number_and_a_nitro_is_kept_as_it_is()
     {
         var nitro = Turbo
             .Assets.Conversion.NitroConverter.Convert(NitroConverterTests.Swf())
             .Write();
 
-        var uploaded = await _service.UploadAsync(
+        var uploaded = await _service.KeepAsync(
             AssetBundleKind.Effect,
             "Dance1",
-            "my_dance.nitro",
             nitro,
             PlayerId.Parse(1),
             Ct
         );
 
-        uploaded.Ids.Should().Equal(1, 5);
+        uploaded.Ids.Should().Equal(5);
         uploaded.Source.Should().Be(AssetBundleSource.Upload);
         uploaded.Hash.Should().Be(GamedataBytes.Hash(nitro));
     }
 
-    [Theory]
-    [InlineData("chair.txt", null, "a .swf, .hab or .nitro")]
-    [InlineData("chair.swf", "bad name", "can't be a bundle's name")]
-    [InlineData("chair.nitro", null, "can't be taken")]
-    [InlineData("chair.swf", null, "can't be taken")]
-    public async Task An_upload_it_can_not_take_is_refused_with_why(
-        string fileName,
-        string? name,
-        string why
-    )
-    {
-        var act = () =>
-            _service.UploadAsync(
-                AssetBundleKind.Furniture,
-                name,
-                fileName,
-                "not a library"u8.ToArray(),
-                PlayerId.Parse(1),
-                Ct
-            );
-
-        (await act.Should().ThrowAsync<ArgumentException>()).Which.Message.Should().Contain(why);
-    }
-
     [Fact]
-    public async Task An_upload_larger_than_the_limit_is_refused()
+    public async Task An_upload_it_can_not_take_is_refused_with_why()
     {
-        var act = () =>
-            _service.UploadAsync(
-                AssetBundleKind.Furniture,
-                null,
-                "big.swf",
-                new byte[(1024 * 1024) + 1],
-                PlayerId.Parse(1),
-                Ct
-            );
+        await RefusesAsync("chair.txt", null, "not a library"u8.ToArray(), "neither a library");
+        await RefusesAsync(
+            "chair.swf",
+            "bad name",
+            NitroConverterTests.Swf(),
+            "can't be a bundle's name"
+        );
+        // It starts as a library does, and ends there.
+        await RefusesAsync("chair.swf", null, NitroConverterTests.Swf()[..40], "can't be taken");
+        await RefusesAsync("big.swf", null, new byte[(1024 * 1024) + 1], "larger than 1 MB");
 
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*larger than 1 MB*");
+        async Task RefusesAsync(string fileName, string? name, byte[] data, string why)
+        {
+            var act = () =>
+                _service.UploadFileAsync(name, fileName, data, true, PlayerId.Parse(1), Ct);
+
+            (await act.Should().ThrowAsync<ArgumentException>(fileName))
+                .Which.Message.Should()
+                .Contain(why);
+        }
     }
 
     private void Bundle(
@@ -385,7 +375,7 @@ public sealed class AssetBundleServiceTests : IDisposable
         string name,
         bool hash = true,
         bool file = true,
-        string? ids = null,
+        int? number = null,
         string? error = null,
         AssetBundleSource source = AssetBundleSource.Habbo,
         DateTime? updatedAt = null
@@ -416,11 +406,33 @@ public sealed class AssetBundleServiceTests : IDisposable
                 Source = source,
                 Hash = hash ? written ?? "0000" : null,
                 Size = 10,
-                Ids = ids,
                 Error = error,
                 UpdatedAt = updatedAt ?? DateTime.UtcNow,
             }
         );
+
+        // The effect or the pet type the library is, as a sync gives Habbo's.
+        if (number is not { } id)
+            return;
+
+        if (kind == AssetBundleKind.Effect)
+            _catalog.Db.Insert(
+                new AvatarEffectEntity
+                {
+                    Id = id,
+                    Library = name,
+                    HabboId = id,
+                }
+            );
+        else
+            _catalog.Db.Insert(
+                new PetTypeEntity
+                {
+                    Id = id,
+                    Library = name,
+                    HabboId = id,
+                }
+            );
     }
 
     private void Product(int id, string extraParam) =>

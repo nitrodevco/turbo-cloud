@@ -48,13 +48,25 @@ public static partial class ClientLibraries
     /// <summary>
     /// The avatar render library's bundle: its avatar additions and the tables, with the
     /// <paramref name="actions"/> of Habbo's <c>HabboAvatarActions.xml</c> when they are given.
+    /// <paramref name="movedEffects"/> is the hotel's number for each of Habbo's effects that has
+    /// another than Habbo's, and <paramref name="movedCarried"/> the same for the parts hand items
+    /// are drawn from: the actions table is written in the hotel's numbers.
     /// </summary>
-    public static Dictionary<string, byte[]> AvatarRender(HabLibrary hab, string? actions)
+    public static Dictionary<string, byte[]> AvatarRender(
+        HabLibrary hab,
+        string? actions,
+        IReadOnlyDictionary<int, int>? movedEffects = null,
+        IReadOnlyDictionary<int, int>? movedCarried = null
+    )
     {
         var tables = AvatarTables(hab);
 
         if (actions is not null)
-            tables["actions.json"] = AvatarTablesMapper.Actions(actions);
+            tables["actions.json"] = AvatarTablesMapper.Actions(
+                actions,
+                movedEffects,
+                movedCarried
+            );
 
         if (hab.GetXml("HabboAvatarAnimation") is { } animations)
             tables["animations.json"] = AvatarTablesMapper.Animations(animations);

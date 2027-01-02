@@ -24,6 +24,17 @@ public interface IRoomCopyService
     public Task<RoomCopyOutcome<RoomCopyPlan>> PlanAsync(RoomCopy copy, CancellationToken ct);
 
     /// <summary>
+    /// What building the copy as <paramref name="target"/> would make, or why
+    /// <see cref="BuildAsync"/> would refuse to before it makes anything: the room's name, how
+    /// many rooms the owner may have, a model to make it on. Nothing is changed.
+    /// </summary>
+    public Task<RoomCopyOutcome<RoomCopyPlan>> PlanAsync(
+        RoomCopy copy,
+        RoomCopyTarget target,
+        CancellationToken ct
+    );
+
+    /// <summary>
     /// Makes the room. Its furni, bots and pets are made for the owner and written with the room's
     /// look and settings in one save; a room whose save fails is taken away again. The pictures its
     /// background and billboards show are taken into the hotel's own image library first.

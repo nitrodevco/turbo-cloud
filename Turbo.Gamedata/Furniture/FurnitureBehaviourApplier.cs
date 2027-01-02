@@ -2,20 +2,21 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Rooms.Enums;
 
 namespace Turbo.Gamedata.Furniture;
 
 /// <summary>
-/// Gives a definition what its logic needs from Sulake's furni data
-/// (<see cref="FurnitureBehaviours"/>) and the stock table (<see cref="StockFurnitureLogics"/>),
-/// by its classname: a crackable its states, usage and contents, a vending machine its hand
-/// items, a crafting table its recipes, an effect provider everyone's use, a rare seed or rebreed product the rarities it
-/// reaches. The furni library applies it to each definition it imports from Habbo and each whose
-/// logic it sets, so a fridge arrives handing drinks out and a crackable knowing what it holds.
-/// The logic itself is decided before (<see cref="FurnitureDrafts"/>).
+/// Gives a definition what its logic needs, by its classname: from the behaviour an installed
+/// pack or else the server has for it (<see cref="FurnitureBehaviourSet"/>: a crackable its
+/// states, usage and contents, a vending furni its hand items, a crafting table its recipes),
+/// else from the stock table (<see cref="StockFurnitureLogics"/>: an effect provider everyone's
+/// use, a rare seed or rebreed product the rarities it reaches). The furni library applies it to
+/// each definition it imports from Habbo and each whose logic it sets, so a fridge arrives handing drinks out and a
+/// crackable knowing what it holds. The logic itself is decided before
+/// (<see cref="FurnitureDrafts"/>).
 /// </summary>
 internal static class FurnitureBehaviourApplier
 {
@@ -23,12 +24,11 @@ internal static class FurnitureBehaviourApplier
     /// Gives the definition what its logic needs, as far as its class is known for that logic. A
     /// section it already holds is kept: staff may have changed it. Whether anything changed.
     /// </summary>
-    public static bool Apply(FurnitureDefinitionEntity definition)
+    public static bool Apply(FurnitureDefinitionEntity definition, FurnitureBehaviourSet behaviours)
     {
         if (definition.ProductType != ProductType.Floor)
             return false;
 
-        var name = FurnitureBehaviours.BaseName(definition.Name);
         var before = (
             definition.TotalStates,
             definition.UsagePolicy,
@@ -37,42 +37,10 @@ internal static class FurnitureBehaviourApplier
         );
 
         if (
-            definition.Logic == FurnitureBehaviours.CRACKABLE
-            && FurnitureBehaviours.CrackablesByName.TryGetValue(name, out var crackable)
+            behaviours.Find(definition.Name) is { } behaviour
+            && behaviour.Logic == definition.Logic
         )
-        {
-            definition.TotalStates = crackable.States;
-            definition.UsagePolicy = (FurnitureUsageType)crackable.Usage;
-            definition.CanWalk = definition.CanWalk || crackable.Walkable;
-            definition.ExtraData = WithSection(
-                definition.ExtraData,
-                CrackableData.SECTION,
-                crackable.Crackable
-            );
-        }
-        else if (
-            definition.Logic == FurnitureBehaviours.VENDING_MACHINE
-            && FurnitureBehaviours.VendingByName.TryGetValue(name, out var vending)
-        )
-        {
-            definition.UsagePolicy = (FurnitureUsageType)vending.Usage;
-            definition.ExtraData = WithSection(
-                definition.ExtraData,
-                VendingMachineData.SECTION,
-                vending.Vending
-            );
-        }
-        else if (
-            definition.Logic == FurnitureBehaviours.CRAFTING
-            && FurnitureBehaviours.CraftingByName.TryGetValue(name, out var crafting)
-        )
-        {
-            definition.ExtraData = WithSection(
-                definition.ExtraData,
-                CraftingData.SECTION,
-                crafting
-            );
-        }
+            Give(definition, behaviour, replace: false);
         else if (StockFurnitureLogics.LogicOf(definition.Name) == definition.Logic)
         {
             if (definition.Logic == FurnitureBehaviours.EFFECT_PROVIDER)
@@ -97,27 +65,46 @@ internal static class FurnitureBehaviourApplier
     }
 
     /// <summary>
-    /// The extra data with the section set, kept beside whatever else it holds; as it is when it
-    /// holds the section already.
+    /// Gives the definition the behaviour whole: its logic, its usage and states where the
+    /// behaviour says them, and its section beside whatever else the extra data holds. A section
+    /// the definition already holds stays unless <paramref name="replace"/>.
     /// </summary>
-    private static string? WithSection(string? extraData, string section, string json)
+    public static void Give(
+        FurnitureDefinitionEntity definition,
+        FurnitureBehaviour behaviour,
+        bool replace
+    )
     {
-        JsonObject data;
+        definition.Logic = behaviour.Logic;
 
+        if (behaviour.States is { } states)
+            definition.TotalStates = states;
+
+        if (behaviour.Usage is { } usage)
+            definition.UsagePolicy = usage;
+
+        if (behaviour.Walkable)
+            definition.CanWalk = true;
+
+        var data = Sections(definition.ExtraData);
+
+        if (!replace && data.ContainsKey(behaviour.Section))
+            return;
+
+        data[behaviour.Section] = behaviour.Data.DeepClone();
+        definition.ExtraData = data.ToJsonString();
+    }
+
+    /// <summary>The extra data's sections; none for extra data that is no JSON object.</summary>
+    private static JsonObject Sections(string? extraData)
+    {
         try
         {
-            data = JsonNode.Parse(extraData ?? string.Empty) as JsonObject ?? new JsonObject();
+            return JsonNode.Parse(extraData ?? string.Empty) as JsonObject ?? [];
         }
         catch (JsonException)
         {
-            data = new JsonObject();
+            return [];
         }
-
-        if (data.ContainsKey(section))
-            return extraData;
-
-        data[section] = JsonNode.Parse(json);
-
-        return data.ToJsonString();
     }
 }

@@ -52,14 +52,14 @@ public sealed class GamedataFilesAfterRestartTests : IDisposable
                 Value = "Hello",
             }
         );
+        _catalog.Db.Insert(new FigurePaletteEntity { Id = 1 });
         _catalog.Db.Insert(
-            new GamedataFigureEntity
+            new FigureColorEntity
             {
                 Id = 1,
-                Kind = FigureRecordKind.Color,
-                Key = "1/1",
-                Group = "1",
-                Data = Color("AABBCC"),
+                FigurePaletteEntityId = 1,
+                Selectable = true,
+                Hex = "AABBCC",
             }
         );
     }
@@ -93,9 +93,9 @@ public sealed class GamedataFilesAfterRestartTests : IDisposable
             },
             {
                 GamedataFiles.FIGURE_DATA,
-                "gamedata_figure_records",
-                "data",
-                "UPDATE gamedata_figure_records SET data = replace(data, 'AABBCC', 'DDEEFF')",
+                "figure_colors",
+                "hex",
+                "UPDATE figure_colors SET hex = 'DDEEFF'",
                 "DDEEFF"
             },
         };
@@ -201,7 +201,6 @@ public sealed class GamedataFilesAfterRestartTests : IDisposable
             Options.Create(new GamedataConfig()),
             new FurnitureOfferCatalog(_catalog.NormalProvider(), _catalog.BuildersClubProvider()),
             _catalog.Fakes.Create<IServerSettings>(),
-            _catalog.Fakes.Create<IAssetBundleStore>(),
             new ManualTimeProvider(),
             _plugins,
             NullLogger<GamedataFileService>.Instance
@@ -216,7 +215,4 @@ public sealed class GamedataFilesAfterRestartTests : IDisposable
 
     private static string Text(GamedataFileContent content) =>
         System.Text.Encoding.UTF8.GetString(GamedataBytes.Decompress(content.Gzipped));
-
-    private static string Color(string hex) =>
-        $$"""{"palette":1,"id":1,"index":0,"club":0,"selectable":true,"hex":"{{hex}}"}""";
 }

@@ -5,15 +5,16 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
-using Turbo.Assets.Nitro;
 
 namespace Turbo.Habbo.Libraries;
 
 /// <summary>
 /// The client's figure and effect maps (FigureMap.json, EffectMap.json), built from the hotel's
-/// clothing and effect bundles: each bundle's entries (<c>asset_bundles.map_entries</c>) as Habbo's
-/// <c>figuremap.xml</c> and <c>effectmap.xml</c> list them, or - for a bundle of the hotel's own,
-/// which no map lists - as its file holds them.
+/// clothing and effect bundles. A clothing bundle is listed with the parts it draws
+/// (<c>figure_parts</c>), which Habbo's <c>figuremap.xml</c> and the libraries' own files give
+/// rows. An effect bundle is listed as the effect it is (<c>avatar_effects</c>), under that
+/// effect's number, and - a dance library, which is no numbered effect - with its entries as
+/// Habbo's <c>effectmap.xml</c> lists them (<c>asset_bundles.map_entries</c>).
 /// </summary>
 public static class ClientMaps
 {
@@ -25,24 +26,36 @@ public static class ClientMaps
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    /// <summary>A clothing library's parts as <c>figuremap.xml</c> lists them (its <c>&lt;lib&gt;</c>s), each once, in its order.</summary>
-    public static string FigureEntries(IEnumerable<XElement> libs) =>
-        Write([
+    /// <summary>
+    /// A clothing library's parts as <c>figuremap.xml</c> lists them (its <c>&lt;lib&gt;</c>s), each
+    /// once, in its order. A part whose id is not a number is left out: a piece names its parts by
+    /// number, so none can name it.
+    /// </summary>
+    public static List<(string Type, int Number)> FigureParts(IEnumerable<XElement> libs) =>
+        [
             .. libs.Elements("part")
                 .Select(x =>
                     (
-                        Id: ((string?)x.Attribute("id"))?.Trim() ?? string.Empty,
-                        Type: ((string?)x.Attribute("type"))?.Trim() ?? string.Empty
+                        Type: ((string?)x.Attribute("type"))?.Trim() ?? string.Empty,
+                        Id: ((string?)x.Attribute("id"))?.Trim() ?? string.Empty
                     )
                 )
-                .Where(x => x.Id.Length > 0 && x.Type.Length > 0)
-                .DistinctBy(x => (x.Type, x.Id))
-                .Select(x => Part(x.Id, x.Type)),
-        ]);
+                .Where(x =>
+                    x.Type.Length > 0
+                    && int.TryParse(x.Id, NumberStyles.None, CultureInfo.InvariantCulture, out _)
+                )
+                .Select(x => (x.Type, int.Parse(x.Id, CultureInfo.InvariantCulture)))
+                .Distinct(),
+        ];
 
-    /// <summary>An effect library's effects as <c>effectmap.xml</c> lists them, each once, in its order.</summary>
-    public static string EffectEntries(IEnumerable<XElement> effects) =>
-        Write([
+    /// <summary>
+    /// An effect library's entries as <c>effectmap.xml</c> lists them, each once, in its order;
+    /// null when there are none.
+    /// </summary>
+    public static string? EffectEntries(IEnumerable<XElement> effects)
+    {
+        List<JsonNode> entries =
+        [
             .. effects
                 .Select(x =>
                     (
@@ -53,84 +66,68 @@ public static class ClientMaps
                 .Where(x => x.Id.Length > 0)
                 .DistinctBy(x => x.Id)
                 .Select(x => Effect(x.Id, x.Type.Length > 0 ? x.Type : EFFECT_TYPE)),
-        ]);
+        ];
 
-    /// <summary>
-    /// A clothing bundle's parts read from its file: every <c>&lt;size&gt;_&lt;action&gt;_&lt;type&gt;_&lt;id&gt;_&lt;direction&gt;_&lt;frame&gt;</c>
-    /// asset. For a library no map lists; Habbo's own lists fewer than their files hold.
-    /// </summary>
-    public static string FigureEntriesOf(NitroBundle bundle, string name)
-    {
-        if (!bundle.Files.TryGetValue($"{name}.json", out var data))
-            return "[]";
-
-        var assets = JsonNode.Parse(data)?["assets"] switch
-        {
-            JsonObject byName => byName.Select(x => x.Key),
-            JsonArray list => list.Select(x => x?["name"]?.GetValue<string>() ?? string.Empty),
-            _ => [],
-        };
-        var parts = new List<JsonNode>();
-        var seen = new HashSet<(string, int)>();
-
-        foreach (var asset in assets)
-        {
-            var pieces = asset.Split('_');
-
-            if (
-                pieces.Length >= 6
-                && pieces[0] is "h" or "sh"
-                && pieces[2].Length > 0
-                && int.TryParse(
-                    pieces[3],
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out var id
-                )
-                && seen.Add((pieces[2], id))
-            )
-                parts.Add(new JsonObject { ["id"] = id, ["type"] = pieces[2] });
-        }
-
-        return Write(parts);
+        return entries.Count == 0 ? null : Write(entries);
     }
 
-    /// <summary>An effect bundle's effects from the ids that load it, each a worn effect.</summary>
-    public static string EffectEntriesOf(IEnumerable<int> ids) =>
-        Write([
-            .. ids.Distinct()
-                .Select(x => Effect(x.ToString(CultureInfo.InvariantCulture), EFFECT_TYPE)),
-        ]);
-
-    /// <summary>FigureMap.json: <c>libraries</c>, each with its revision and parts.</summary>
+    /// <summary>FigureMap.json: <c>libraries</c>, each with its revision and the parts it is loaded for.</summary>
     public static byte[] WriteFigureMap(
-        IEnumerable<(string Name, string? Revision, string Entries)> libraries
+        IEnumerable<(
+            string Name,
+            string? Revision,
+            IEnumerable<(string Type, int Number)> Parts
+        )> libraries
     )
     {
         var list = new JsonArray();
 
-        foreach (var (name, revision, entries) in libraries)
+        foreach (var (name, revision, parts) in libraries)
         {
             var library = new JsonObject { ["id"] = name };
 
             if (Revision(revision) is { } number)
                 library["revision"] = number;
 
-            library["parts"] = Read(entries);
+            library["parts"] = new JsonArray([
+                .. parts.Select(x =>
+                    (JsonNode)new JsonObject { ["id"] = x.Number, ["type"] = x.Type }
+                ),
+            ]);
             list.Add(library);
         }
 
         return JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["libraries"] = list }, JSON);
     }
 
-    /// <summary>EffectMap.json: <c>effects</c>, each with the library it is drawn from, its type and revision.</summary>
+    /// <summary>
+    /// EffectMap.json: <c>effects</c>, each with the library it is drawn from, its type and
+    /// revision. The numbered effects first, each under its number, then what the other
+    /// libraries are listed with.
+    /// </summary>
     public static byte[] WriteEffectMap(
-        IEnumerable<(string Name, string? Revision, string Entries)> libraries
+        IEnumerable<(int Number, string Library, string? Revision)> effects,
+        IEnumerable<(string Name, string? Revision, string Entries)> others
     )
     {
         var list = new JsonArray();
 
-        foreach (var (name, revision, entries) in libraries)
+        foreach (var (number, library, revision) in effects)
+        {
+            var effect = new JsonObject
+            {
+                ["id"] = number.ToString(CultureInfo.InvariantCulture),
+                ["lib"] = library,
+                ["type"] = EFFECT_TYPE,
+            };
+
+            if (Revision(revision) is { } known)
+                effect["revision"] = known;
+
+            list.Add(effect);
+        }
+
+        foreach (var (name, revision, entries) in others)
         {
             foreach (var entry in Read(entries).OfType<JsonObject>())
             {
@@ -153,21 +150,6 @@ public static class ClientMaps
 
     /// <summary>How many entries a library's map entries hold.</summary>
     public static int Count(string? entries) => entries is null ? 0 : Read(entries).Count;
-
-    /// <summary>A part's id is a number, as the client's map has it, when it reads as one.</summary>
-    private static JsonObject Part(string id, string type) =>
-        new()
-        {
-            ["id"] = int.TryParse(
-                id,
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var number
-            )
-                ? number
-                : id,
-            ["type"] = type,
-        };
 
     private static JsonObject Effect(string id, string type) =>
         new() { ["id"] = id, ["type"] = type };

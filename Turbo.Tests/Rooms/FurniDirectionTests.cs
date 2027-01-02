@@ -119,7 +119,6 @@ public sealed class FurniDirectionTests
         WiredRoom.NewFloorItem(0, 0, 0).Definition with
         {
             Id = 30,
-            SpriteId = 30,
             Directions = [Rotation.East, Rotation.South],
             DefaultDirection = Rotation.South,
         };

@@ -294,12 +294,12 @@ public sealed class SqliteDb : IDbContextFactory<TurboDbContext>, IDisposable
     }
 
     /// <summary>
-    /// SQLite has no <c>CHECKSUM TABLE</c>: it is answered with a sum over the table's rows, which
+    /// SQLite has no <c>CHECKSUM TABLE</c>: it is answered with a sum over each table's rows, which
     /// changes as MySQL's does with any value of any row and with nothing else.
     /// </summary>
     private sealed class ChecksumsOfTables : DbCommandInterceptor
     {
-        private const string STATEMENT = "CHECKSUM TABLE `";
+        private const string STATEMENT = "CHECKSUM TABLE ";
 
         public override ValueTask<
             InterceptionResult<System.Data.Common.DbDataReader>
@@ -312,10 +312,17 @@ public sealed class SqliteDb : IDbContextFactory<TurboDbContext>, IDisposable
         {
             if (command.CommandText.StartsWith(STATEMENT, StringComparison.Ordinal))
             {
-                var table = command.CommandText[STATEMENT.Length..].Trim().TrimEnd('`');
+                var tables = command
+                    .CommandText[STATEMENT.Length..]
+                    .Split(',')
+                    .Select(x => x.Trim().Trim('`'));
 
-                command.CommandText =
-                    $"SELECT '{table}' AS \"Table\", {ChecksumOf(command, table)} AS \"Checksum\"";
+                command.CommandText = string.Join(
+                    " UNION ALL ",
+                    tables.Select(x =>
+                        $"SELECT '{x}' AS \"Table\", {ChecksumOf(command, x)} AS \"Checksum\""
+                    )
+                );
             }
 
             return ValueTask.FromResult(result);

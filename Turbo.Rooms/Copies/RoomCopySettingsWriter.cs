@@ -117,6 +117,7 @@ internal static class RoomCopySettingsWriter
             Description = room.Description,
             OwnerName = room.HideOwner ? null : room.PlayerEntity.Name,
             GroupName = groupName,
+            CategoryName = room.NavigatorFlatCategoryEntity?.Name,
             DoorMode = (int)room.DoorMode,
             MaxUsers = room.PlayersMax,
             TradeMode = (int)room.TradeType,

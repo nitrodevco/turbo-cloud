@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -107,72 +108,115 @@ public sealed class AdminNavigatorEditor(
         int id,
         NavigatorFlatCategoryRequest request,
         CancellationToken ct
+    ) =>
+        (
+            await SaveFlatCategoriesAsync([new(id, request)], dryRun: false, ct)
+                .ConfigureAwait(false)
+        )[0]
+            .Require();
+
+    /// <summary>
+    /// Adds or changes several room categories at once, each checked as one is: a refused one is
+    /// left out with why and the rest are saved together. On a dry run nothing is saved.
+    /// </summary>
+    public async Task<ImmutableArray<BatchSaved>> SaveFlatCategoriesAsync(
+        IReadOnlyList<BatchSave<NavigatorFlatCategoryRequest>> items,
+        bool dryRun,
+        CancellationToken ct
     )
     {
-        var name = Name(request.Name);
-        var node = string.IsNullOrWhiteSpace(request.RequiredNode)
-            ? null
-            : request.RequiredNode.Trim();
-
-        if (node is not null && !PermissionNodeFormat.IsValidNode(node))
-            throw new ArgumentException($"{node} is not a permission node.");
-
-        if (request.MinRank is < 1)
-            throw new ArgumentException("The lowest rank is 1, a player's.");
-
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        NavigatorFlatCategoryEntity? row = null;
+        var (rows, holders) = await LoadAsync(
+                dbCtx.NavigatorFlatCategories,
+                items,
+                x => x.Name,
+                x => x.Id,
+                x => x.Name,
+                ct
+            )
+            .ConfigureAwait(false);
 
-        if (id != 0)
-            row = await dbCtx
-                .NavigatorFlatCategories.FirstOrDefaultAsync(x => x.Id == id, ct)
-                .ConfigureAwait(false)
-                ?? throw new ArgumentException($"There is no category {id}.");
+        var saved = await BatchSaves
+            .SaveAsync(
+                dbCtx,
+                items,
+                item =>
+                {
+                    var request = item.Request;
+                    var name = Name(request.Name);
+                    var node = Optional(request.RequiredNode);
 
-        // Asked only of a new name: Habbo's own categories hold two pairs of one name (Trading and a
-        // hidden TRADING), and each can still be changed otherwise.
-        if (
-            row?.Name != name
-            && await dbCtx
-                .NavigatorFlatCategories.AnyAsync(x => x.Name == name && x.Id != id, ct)
-                .ConfigureAwait(false)
-        )
-            throw new ArgumentException(
-                $"There is a category {name}: its name is its search code, so it must be its own."
-            );
+                    if (node is not null && !PermissionNodeFormat.IsValidNode(node))
+                        throw new ArgumentException($"{node} is not a permission node.");
 
-        if (row is null)
+                    if (request.MinRank is < 1)
+                        throw new ArgumentException("The lowest rank is 1, a player's.");
+
+                    var row = Row(rows, item.Id, "category");
+
+                    // Asked only of a new name: Habbo's own categories hold two pairs of one name
+                    // (Trading and a hidden TRADING), and each can still be changed otherwise.
+                    if (
+                        row?.Name != name
+                        && holders.TryGetValue(name, out var named)
+                        && !ReferenceEquals(named, row)
+                    )
+                        throw new ArgumentException(
+                            $"There is a category {name}: its name is its search code, so it must be its own."
+                        );
+
+                    if (row is null)
+                    {
+                        row = new NavigatorFlatCategoryEntity
+                        {
+                            Name = name,
+                            Visible = true,
+                            Automatic = false,
+                            StaffOnly = false,
+                            MinRank = 1,
+                            OrderNum = 0,
+                        };
+                        dbCtx.NavigatorFlatCategories.Add(row);
+                    }
+
+                    holders.Remove(row.Name);
+                    holders[name] = row;
+
+                    row.Name = name;
+                    row.Visible = request.Visible ?? row.Visible;
+                    row.StaffOnly = request.StaffOnly ?? row.StaffOnly;
+                    row.MinRank = request.MinRank ?? row.MinRank;
+                    row.RequiredNode = node;
+                    row.OrderNum = request.OrderNum ?? row.OrderNum;
+                    row.Automatic = request.Automatic ?? row.Automatic;
+                    row.AutomaticCategory = Optional(request.AutomaticCategory);
+                    row.GlobalCategory = Optional(request.GlobalCategory);
+
+                    return row;
+                },
+                x => x.Id,
+                dryRun,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        if (!dryRun && saved.Any(x => x.Done))
         {
-            row = new NavigatorFlatCategoryEntity
-            {
-                Name = name,
-                Visible = true,
-                Automatic = false,
-                StaffOnly = false,
-                MinRank = 1,
-                OrderNum = 0,
-            };
-            dbCtx.NavigatorFlatCategories.Add(row);
+            await ChangedAsync(
+                    [.. saved.Where(x => x.Done).Select(x => NavigatorListingKeys.Category(x.Id))],
+                    ct
+                )
+                .ConfigureAwait(false);
+
+            logger.LogInformation(
+                "Navigator categories {Ids} saved",
+                saved.Where(x => x.Done).Select(x => x.Id)
+            );
         }
 
-        row.Name = name;
-        row.Visible = request.Visible ?? row.Visible;
-        row.StaffOnly = request.StaffOnly ?? row.StaffOnly;
-        row.MinRank = request.MinRank ?? row.MinRank;
-        row.RequiredNode = node;
-        row.OrderNum = request.OrderNum ?? row.OrderNum;
-        row.Automatic = request.Automatic ?? row.Automatic;
-        row.AutomaticCategory = Optional(request.AutomaticCategory);
-        row.GlobalCategory = Optional(request.GlobalCategory);
-
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-        await ChangedAsync([NavigatorListingKeys.Category(row.Id)], ct).ConfigureAwait(false);
-
-        logger.LogInformation("Navigator category {Id} ({Name}) saved", row.Id, row.Name);
-
-        return row.Id;
+        return saved;
     }
 
     /// <summary>Removes a room category no room is in; refused while rooms are.</summary>
@@ -211,34 +255,88 @@ public sealed class AdminNavigatorEditor(
         int id,
         NavigatorEventCategoryRequest request,
         CancellationToken ct
+    ) =>
+        (
+            await SaveEventCategoriesAsync([new(id, request)], dryRun: false, ct)
+                .ConfigureAwait(false)
+        )[0]
+            .Require();
+
+    /// <summary>
+    /// Adds or changes several event categories at once, each checked as one is: a refused one
+    /// is left out with why and the rest are saved together. On a dry run nothing is saved.
+    /// </summary>
+    public async Task<ImmutableArray<BatchSaved>> SaveEventCategoriesAsync(
+        IReadOnlyList<BatchSave<NavigatorEventCategoryRequest>> items,
+        bool dryRun,
+        CancellationToken ct
     )
     {
-        var name = Name(request.Name);
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        NavigatorEventCategoryEntity row;
+        // A handful of rows, and a new one's number is checked against every one of them.
+        var rows = await dbCtx
+            .NavigatorEventCategories.ToDictionaryAsync(x => x.Id, ct)
+            .ConfigureAwait(false);
 
-        if (id == 0)
-        {
-            row = new NavigatorEventCategoryEntity { Name = name, Visible = true };
-            dbCtx.NavigatorEventCategories.Add(row);
-        }
-        else
-        {
-            row = await dbCtx
-                .NavigatorEventCategories.FirstOrDefaultAsync(x => x.Id == id, ct)
-                .ConfigureAwait(false)
-                ?? throw new ArgumentException($"There is no event category {id}.");
-        }
+        var saved = await BatchSaves
+            .SaveAsync(
+                dbCtx,
+                items,
+                item =>
+                {
+                    var name = Name(item.Request.Name);
+                    var row = Row(rows, item.Id, "event category");
 
-        row.Name = name;
-        row.Visible = request.Visible ?? row.Visible;
+                    // The client titles an event category by its number, never its name
+                    // (RoomAdsCatalogWidget: navigator.searchcode.title.eventcategory__<id>), so
+                    // the number is what one is, and it keeps it.
+                    if (item.Request.Number is { } number && number != row?.Id)
+                    {
+                        if (row is not null)
+                            throw new ArgumentException(
+                                $"Event category {row.Id} keeps its number: the client titles it by it."
+                            );
 
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-        await ChangedAsync([NavigatorListingKeys.EVENTS], ct).ConfigureAwait(false);
+                        if (number < 1)
+                            throw new ArgumentException("An event category's number is 1 or more.");
 
-        return row.Id;
+                        if (rows.ContainsKey(number))
+                            throw new ArgumentException(
+                                $"There is an event category {number} already."
+                            );
+                    }
+
+                    if (row is null)
+                    {
+                        row = new NavigatorEventCategoryEntity { Name = name, Visible = true };
+
+                        // Left out, the database gives it the next free number.
+                        if (item.Request.Number is { } asked)
+                        {
+                            row.Id = asked;
+                            rows[asked] = row;
+                        }
+
+                        dbCtx.NavigatorEventCategories.Add(row);
+                    }
+
+                    row.Name = name;
+                    row.Visible = item.Request.Visible ?? row.Visible;
+
+                    return row;
+                },
+                x => x.Id,
+                dryRun,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        if (!dryRun && saved.Any(x => x.Done))
+            await ChangedAsync([NavigatorListingKeys.EVENTS], ct).ConfigureAwait(false);
+
+        return saved;
     }
 
     /// <summary>Removes an event category no event is in; refused while events are.</summary>
@@ -275,51 +373,79 @@ public sealed class AdminNavigatorEditor(
         int id,
         NavigatorContextRequest request,
         CancellationToken ct
+    ) =>
+        (await SaveContextsAsync([new(id, request)], dryRun: false, ct).ConfigureAwait(false))[0]
+            .Require();
+
+    /// <summary>
+    /// Adds or changes several navigator tabs at once, each checked as one is: a refused one is
+    /// left out with why and the rest are saved together. On a dry run nothing is saved.
+    /// </summary>
+    public async Task<ImmutableArray<BatchSaved>> SaveContextsAsync(
+        IReadOnlyList<BatchSave<NavigatorContextRequest>> items,
+        bool dryRun,
+        CancellationToken ct
     )
     {
-        var code = (request.SearchCode ?? string.Empty).Trim();
-
-        if (code.Length is 0 or > NAME_MAX_LENGTH || code.Any(char.IsWhiteSpace))
-            throw new ArgumentException("A tab is a search code, such as hotel_view.");
-
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        if (
-            await dbCtx
-                .NavigatorTopLevelContexts.AnyAsync(x => x.SearchCode == code && x.Id != id, ct)
-                .ConfigureAwait(false)
-        )
-            throw new ArgumentException($"There is a tab {code} already.");
+        var (rows, holders) = await LoadAsync(
+                dbCtx.NavigatorTopLevelContexts,
+                items,
+                x => x.SearchCode,
+                x => x.Id,
+                x => x.SearchCode,
+                ct
+            )
+            .ConfigureAwait(false);
 
-        NavigatorTopLevelContextEntity row;
+        var saved = await BatchSaves
+            .SaveAsync(
+                dbCtx,
+                items,
+                item =>
+                {
+                    var code = (item.Request.SearchCode ?? string.Empty).Trim();
 
-        if (id == 0)
-        {
-            row = new NavigatorTopLevelContextEntity
-            {
-                SearchCode = code,
-                Visible = true,
-                OrderNum = 0,
-            };
-            dbCtx.NavigatorTopLevelContexts.Add(row);
-        }
-        else
-        {
-            row = await dbCtx
-                .NavigatorTopLevelContexts.FirstOrDefaultAsync(x => x.Id == id, ct)
-                .ConfigureAwait(false)
-                ?? throw new ArgumentException($"There is no tab {id}.");
-        }
+                    if (code.Length is 0 or > NAME_MAX_LENGTH || code.Any(char.IsWhiteSpace))
+                        throw new ArgumentException("A tab is a search code, such as hotel_view.");
 
-        row.SearchCode = code;
-        row.Visible = request.Visible ?? row.Visible;
-        row.OrderNum = request.OrderNum ?? row.OrderNum;
+                    var row = Row(rows, item.Id, "tab");
 
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-        await ChangedAsync([], ct).ConfigureAwait(false);
+                    if (holders.TryGetValue(code, out var named) && !ReferenceEquals(named, row))
+                        throw new ArgumentException($"There is a tab {code} already.");
 
-        return row.Id;
+                    if (row is null)
+                    {
+                        row = new NavigatorTopLevelContextEntity
+                        {
+                            SearchCode = code,
+                            Visible = true,
+                            OrderNum = 0,
+                        };
+                        dbCtx.NavigatorTopLevelContexts.Add(row);
+                    }
+
+                    holders.Remove(row.SearchCode);
+                    holders[code] = row;
+
+                    row.SearchCode = code;
+                    row.Visible = item.Request.Visible ?? row.Visible;
+                    row.OrderNum = item.Request.OrderNum ?? row.OrderNum;
+
+                    return row;
+                },
+                x => x.Id,
+                dryRun,
+                ct
+            )
+            .ConfigureAwait(false);
+
+        if (!dryRun && saved.Any(x => x.Done))
+            await ChangedAsync([], ct).ConfigureAwait(false);
+
+        return saved;
     }
 
     public async Task<bool> DeleteContextAsync(int id, CancellationToken ct)
@@ -340,6 +466,47 @@ public sealed class AdminNavigatorEditor(
 
         return true;
     }
+
+    /// <summary>
+    /// What a batch stands on: the rows it changes, by id, and who has each name it asks for
+    /// (case ignored, as the database compares them), which the batch keeps up as it takes and
+    /// frees names.
+    /// </summary>
+    private static async Task<(
+        Dictionary<int, TRow> Rows,
+        Dictionary<string, TRow> Holders
+    )> LoadAsync<TRow, TRequest>(
+        DbSet<TRow> table,
+        IReadOnlyList<BatchSave<TRequest>> items,
+        Func<TRequest, string?> asked,
+        Func<TRow, int> idOf,
+        Func<TRow, string> nameOf,
+        CancellationToken ct
+    )
+        where TRow : class
+    {
+        var ids = items.Where(x => x.Id != 0).Select(x => x.Id).ToHashSet();
+        var names = items
+            .Select(x => (asked(x.Request) ?? string.Empty).Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // These tables are a handful of rows each, and a name is compared as the batch needs it
+        // here rather than in a query whose comparison is the database's to choose.
+        var all = await table.ToListAsync(ct).ConfigureAwait(false);
+        var holders = new Dictionary<string, TRow>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in all.Where(x => names.Contains(nameOf(x))))
+            holders.TryAdd(nameOf(row), row);
+
+        return (all.Where(x => ids.Contains(idOf(x))).ToDictionary(idOf), holders);
+    }
+
+    /// <summary>The row an item changes; null for one to add. One that is gone is refused.</summary>
+    private static TRow? Row<TRow>(Dictionary<int, TRow> rows, int id, string what)
+        where TRow : class =>
+        id == 0 ? null
+        : rows.TryGetValue(id, out var row) ? row
+        : throw new ArgumentException($"There is no {what} {id}.");
 
     /// <summary>The navigator reads its categories again, and drops the listings kept under these keys.</summary>
     private async Task ChangedAsync(IReadOnlyCollection<string> keys, CancellationToken ct)

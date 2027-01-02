@@ -16,8 +16,11 @@ using Turbo.Assets.Conversion;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Assets;
 using Turbo.Gamedata.Configuration;
+using Turbo.Gamedata.Effects;
+using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.Habbo.Client;
+using Turbo.Gamedata.Pets;
 using Turbo.Habbo;
 using Turbo.Habbo.Client;
 using Turbo.Habbo.Libraries;
@@ -44,6 +47,9 @@ internal sealed class AssetSyncService(
     AssetDiscoveryCatalog catalog,
     ClientBundleBuilder builder,
     IAssetBundleStore store,
+    FigureLibraries figureLibraries,
+    EffectLibraries effectLibraries,
+    PetLibraries petLibraries,
     IAssetJobs jobs,
     TimeProvider time,
     ILogger<IAssetSyncService> logger
@@ -191,10 +197,41 @@ internal sealed class AssetSyncService(
         var context = new SyncContext(lists.Domain, lists.Revision, lists.Client, progress, tally);
 
         await SyncAsync("Furniture", lists.Furniture, known, context, ct).ConfigureAwait(false);
+        // Before any of them is kept: a part is drawn by the library Habbo's map lists it under,
+        // not by whichever library's file happens to hold it first.
+        await figureLibraries
+            .ListHabboAsync(
+                [
+                    .. (lists.Figures ?? [])
+                        .Where(x => x.Parts is not null)
+                        .Select(x => (x.Name, x.Parts!)),
+                ],
+                ct
+            )
+            .ConfigureAwait(false);
         await SyncAsync("Clothing", lists.Figures ?? [], known, context, ct).ConfigureAwait(false);
-        await SaveMapEntriesAsync(lists.Figures ?? [], ct).ConfigureAwait(false);
+        // Before any of them is kept: a library is renamed to the numbers the hotel knows
+        // Habbo's effects by, which their rows say. A library is the first effect the map
+        // lists it under.
+        await effectLibraries
+            .ListHabboAsync(
+                [
+                    .. (lists.Effects ?? [])
+                        .Where(x => x.Numbers is { Count: > 0 })
+                        .Select(x => (x.Numbers![0], x.Name)),
+                ],
+                ct
+            )
+            .ConfigureAwait(false);
         await SyncAsync("Effects", lists.Effects ?? [], known, context, ct).ConfigureAwait(false);
         await SaveMapEntriesAsync(lists.Effects ?? [], ct).ConfigureAwait(false);
+        await effectLibraries.ChangedAsync(ct).ConfigureAwait(false);
+        await petLibraries
+            .ListHabboAsync(
+                [.. lists.Pets.SelectMany(x => (x.Numbers ?? []).Select(type => (type, x.Name)))],
+                ct
+            )
+            .ConfigureAwait(false);
         await SyncAsync("Pets", lists.Pets, known, context, ct).ConfigureAwait(false);
         await SyncAsync("Room", lists.Room, known, context, ct).ConfigureAwait(false);
         await SyncAsync("Badges", lists.Badges ?? [], known, context, ct).ConfigureAwait(false);
@@ -338,7 +375,6 @@ internal sealed class AssetSyncService(
     {
         var plan = AssetSyncPlan.Classify(libraries, known, store.IsValidName);
         var todo = plan.Todo.Select(x => x.Library).ToList();
-        var idsChanged = plan.IdsChanged;
         var invalid = plan.Invalid;
 
         context.Tally.Uploads += plan.Uploads;
@@ -357,8 +393,6 @@ internal sealed class AssetSyncService(
         }
 
         context.Progress.Step(phase, todo.Count);
-
-        await SaveIdsAsync(idsChanged, ct).ConfigureAwait(false);
 
         if (todo.Count == 0)
             return;
@@ -528,6 +562,44 @@ internal sealed class AssetSyncService(
 
     private async Task<Outcome> KeepAsync(HabboLibrary library, byte[] bundle, CancellationToken ct)
     {
+        if (library.Kind is AssetBundleKind.Figure or AssetBundleKind.Effect)
+        {
+            var figure = library.Kind == AssetBundleKind.Figure;
+
+            try
+            {
+                // A clothing library is kept in the hotel's part numbers (FigureLibraries), an
+                // effect library in its effect numbers (EffectLibraries).
+                bundle = figure
+                    ? await figureLibraries
+                        .KeepHabboAsync(library.Name, bundle, ct)
+                        .ConfigureAwait(false)
+                    : await effectLibraries
+                        .KeepHabboAsync(library.Name, bundle, ct)
+                        .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // As a library the converter trips on: kept as failed, and tried again.
+                var what = figure ? "parts" : "effect numbers";
+
+                logger.LogError(
+                    ex,
+                    "The {What} of the {Kind} library {Name} ({Revision}) could not be kept",
+                    what,
+                    library.Kind,
+                    library.Name,
+                    library.Revision
+                );
+
+                return Outcome.Failed(
+                    library,
+                    $"Its {what} could not be kept: {ex.Message}",
+                    retry: true
+                );
+            }
+        }
+
         try
         {
             var hash = await store
@@ -621,7 +693,6 @@ internal sealed class AssetSyncService(
             }
 
             row.Revision = library.Revision;
-            row.Ids = library.Ids;
             row.Error = GamedataStrings.Truncate(outcome.Error, AssetBundleEntity.ERROR_MAX_LENGTH);
             row.Retry = outcome.Retry;
             row.UpdatedAt = now;
@@ -638,13 +709,13 @@ internal sealed class AssetSyncService(
     }
 
     /// <summary>
-    /// Each library's entries in Habbo's figure or effect map kept with its row, which the
-    /// hotel's maps are built from (<see cref="ClientMaps"/>): a row whose entries changed is
-    /// touched, so the map is built again. An upload keeps its own.
+    /// What Habbo's effect map lists each library with besides a numbered effect (a dance), kept
+    /// with its row, which the hotel's map is built from (<see cref="ClientMaps"/>): a row whose
+    /// entries changed is touched, so the map is built again. An upload keeps its own.
     /// </summary>
     private async Task SaveMapEntriesAsync(List<HabboLibrary> libraries, CancellationToken ct)
     {
-        foreach (var chunk in libraries.Where(x => x.MapEntries is not null).Chunk(SAVE_BATCH))
+        foreach (var chunk in libraries.Chunk(SAVE_BATCH))
         {
             var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
             await using var dbCtxScope = dbCtx.ConfigureAwait(false);
@@ -674,37 +745,6 @@ internal sealed class AssetSyncService(
         }
     }
 
-    /// <summary>
-    /// Brings up-to-date libraries' ids to what Habbo lists now, a batch at a time. A row they
-    /// changed is touched, so the checks go over the bundles again.
-    /// </summary>
-    private async Task SaveIdsAsync(List<HabboLibrary> libraries, CancellationToken ct)
-    {
-        foreach (var chunk in libraries.Chunk(SAVE_BATCH))
-        {
-            var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-            await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-            var kind = chunk[0].Kind;
-            var ids = chunk.ToDictionary(x => x.Name, x => x.Ids, StringComparer.OrdinalIgnoreCase);
-            var names = ids.Keys.ToList();
-            var rows = await dbCtx
-                .AssetBundles.Where(x => x.Kind == kind && names.Contains(x.Name))
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-
-            var now = time.GetUtcNow().UtcDateTime;
-
-            foreach (var row in rows.Where(x => x.Ids != ids[x.Name]))
-            {
-                row.Ids = ids[row.Name];
-                row.UpdatedAt = now;
-            }
-
-            await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
-    }
-
     private async Task<Dictionary<(AssetBundleKind, string), AssetSyncPlan.Known>> LoadKnownAsync(
         CancellationToken ct
     )
@@ -723,7 +763,6 @@ internal sealed class AssetSyncService(
                 HasHash = x.Hash != null,
                 x.Error,
                 x.Retry,
-                x.Ids,
             })
             .ToListAsync(ct)
             .ConfigureAwait(false);
@@ -739,8 +778,7 @@ internal sealed class AssetSyncService(
                 x.Source,
                 x.HasHash && store.IsValidName(x.Kind, x.Name) && onDisk[x.Kind].Contains(x.Name),
                 x.Error,
-                x.Retry,
-                x.Ids
+                x.Retry
             ),
             AssetSyncPlan.KEYS
         );

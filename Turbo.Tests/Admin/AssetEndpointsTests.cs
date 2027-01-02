@@ -59,6 +59,9 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             Options.Create(_folder.Config),
             _folder.Store,
             new AssetBundleChecks(_db, Options.Create(_folder.Config), _folder.Store),
+            _folder.FigureLibraries,
+            _folder.EffectLibraries,
+            _folder.PetLibraries,
             TimeProvider.System,
             NullLogger<IAssetBundleService>.Instance
         );
@@ -109,12 +112,12 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
 
         var uploaded = await SendAsync(
             HttpMethod.Post,
-            "/api/admin/assets/bundles",
-            Upload("lamp.swf", "furniture")
+            "/api/admin/assets/upload",
+            Any("lamp.swf", NitroConverterTests.Swf())
         );
 
         uploaded.StatusCode.Should().Be(HttpStatusCode.OK);
-        var bundle = await JsonAsync(uploaded);
+        var bundle = (await JsonAsync(uploaded)).GetProperty("bundle");
         bundle.GetProperty("kind").GetString().Should().Be("furniture");
         bundle.GetProperty("name").GetString().Should().Be("lamp");
         bundle.GetProperty("source").GetString().Should().Be("upload");
@@ -209,6 +212,63 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_uploaded_effect_is_listed_under_its_number_and_given_a_length_of_its_own()
+    {
+        await _server.StartAsync(Ct);
+
+        // Found to be an effect by what the file holds.
+        var uploaded = await SendAsync(
+            HttpMethod.Post,
+            "/api/admin/assets/upload",
+            Any("MyGlow.nitro", EffectBundles.Effect("MyGlow", 500))
+        );
+
+        uploaded
+            .StatusCode.Should()
+            .Be(HttpStatusCode.OK, await uploaded.Content.ReadAsStringAsync(Ct));
+        (await JsonAsync(uploaded))
+            .GetProperty("bundle")
+            .GetProperty("ids")
+            .EnumerateArray()
+            .Select(x => x.GetInt32())
+            .Should()
+            .Equal(500);
+
+        async Task<JsonElement> LengthAsync() =>
+            (
+                await JsonAsync(
+                    await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/effect/MyGlow")
+                )
+            ).GetProperty("effectDurationSeconds");
+
+        Task<HttpResponseMessage> SetAsync(int effect, string seconds) =>
+            SendAsync(
+                HttpMethod.Put,
+                $"/api/admin/assets/effects/{effect}/duration",
+                new StringContent(
+                    $$"""{"seconds":{{seconds}}}""",
+                    Encoding.UTF8,
+                    "application/json"
+                )
+            );
+
+        (await LengthAsync()).ValueKind.Should().Be(JsonValueKind.Null);
+        (await SetAsync(500, "90")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await LengthAsync()).GetInt32().Should().Be(90);
+
+        // The hotel's usual length again; an effect it has not; a length under a second.
+        (await SetAsync(500, "null")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await LengthAsync()).ValueKind.Should().Be(JsonValueKind.Null);
+        (await SetAsync(501, "90")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await SetAsync(500, "0")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Changing it is for staff who may change the gamedata.
+        _holds = node => node != PermissionNodes.Gamedata.MANAGE;
+        (await SetAsync(500, "90")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await LengthAsync()).ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task The_effects_icons_come_from_the_inventory_library()
     {
         await _server.StartAsync(Ct);
@@ -257,30 +317,6 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task An_upload_it_can_not_take_says_why()
-    {
-        await _server.StartAsync(Ct);
-
-        var response = await SendAsync(
-            HttpMethod.Post,
-            "/api/admin/assets/bundles",
-            Upload("lamp.txt", "furniture")
-        );
-
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await response.Content.ReadAsStringAsync(Ct)).Should().Contain(".swf, .hab or .nitro");
-        (
-            await SendAsync(
-                HttpMethod.Post,
-                "/api/admin/assets/bundles",
-                Upload("lamp.swf", "chairs")
-            )
-        )
-            .StatusCode.Should()
-            .Be(HttpStatusCode.BadRequest);
-    }
-
-    [Fact]
     public async Task Only_staff_who_may_change_the_gamedata_upload_delete_and_sync()
     {
         await _server.StartAsync(Ct);
@@ -297,8 +333,8 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         (
             await SendAsync(
                 HttpMethod.Post,
-                "/api/admin/assets/bundles",
-                Upload("lamp.swf", "furniture")
+                "/api/admin/assets/upload",
+                Any("lamp.swf", NitroConverterTests.Swf())
             )
         )
             .StatusCode.Should()
@@ -452,31 +488,6 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             .Files.Keys.Should()
             .BeEquivalentTo("old_chest.json", "old_chest.png", "old_chest_spritesheet.json");
         bundle.AssetData("old_chest")!.ContainsKey("spritesheet").Should().BeFalse();
-
-        // Kept with a kind given, too.
-        var withKind = new MultipartFormDataContent
-        {
-            {
-                new ByteArrayContent(LegacyNitroBundleTests.Legacy("old_box")),
-                "file",
-                "old_box.nitro"
-            },
-            { new StringContent("furniture"), "kind" },
-        };
-        var kept = await SendAsync(HttpMethod.Post, "/api/admin/assets/bundles", withKind);
-
-        kept.StatusCode.Should().Be(HttpStatusCode.OK, await kept.Content.ReadAsStringAsync(Ct));
-        NitroBundle
-            .IsNitro(
-                await (
-                    await SendAsync(
-                        HttpMethod.Get,
-                        "/api/admin/assets/bundles/furniture/old_box/file"
-                    )
-                ).Content.ReadAsByteArrayAsync(Ct)
-            )
-            .Should()
-            .BeTrue();
     }
 
     [Fact]
@@ -484,13 +495,18 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
     {
         await _server.StartAsync(Ct);
 
-        async Task<JsonElement> UploadedAsync(string fileName, byte[] data)
+        async Task<JsonElement> UploadedAsync(
+            string fileName,
+            byte[] data,
+            bool replaceHabbo = false
+        )
         {
-            var response = await SendAsync(
-                HttpMethod.Post,
-                "/api/admin/assets/upload",
-                Any(fileName, data)
-            );
+            var form = Any(fileName, data);
+
+            if (replaceHabbo)
+                form.Add(new StringContent("true"), "replaceHabbo");
+
+            var response = await SendAsync(HttpMethod.Post, "/api/admin/assets/upload", form);
 
             response
                 .StatusCode.Should()
@@ -499,9 +515,9 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             return await JsonAsync(response);
         }
 
-        async Task<string?> KindAsync(string fileName, byte[] data)
+        async Task<string?> KindAsync(string fileName, byte[] data, bool replaceHabbo = false)
         {
-            var uploaded = await UploadedAsync(fileName, data);
+            var uploaded = await UploadedAsync(fileName, data, replaceHabbo);
 
             uploaded.GetProperty("type").GetString().Should().Be("bundle");
 
@@ -542,9 +558,13 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         )
             .Should()
             .Be("figure");
-        (await KindAsync("Duck.swf", Fixture("Duck.swf"))).Should().Be("effect");
 
-        // An effect is converted as one: its shadows dropped, as the studio's converter does.
+        // An effect is converted as one: its shadows dropped, as the studio's converter does. One
+        // Habbo lists is replaced only when staff say so, and keeps the number its file has.
+        await _folder.EffectLibraries.ListHabboAsync([(170, "Duck")], Ct);
+        (await KindAsync("Duck.swf", Fixture("Duck.swf"), replaceHabbo: true))
+            .Should()
+            .Be("effect");
         var duck = await SendAsync(HttpMethod.Get, "/api/admin/assets/bundles/effect/Duck/file");
         NitroBundle
             .Read(await duck.Content.ReadAsByteArrayAsync(Ct))
@@ -552,8 +572,14 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
             .Should()
             .Equal(Fixture("Duck.nitro-studio.json"));
 
-        // Nothing in it says, but a bundle of its name is furniture already.
-        (await KindAsync("broken.nitro", Nitro("broken", """{ "type": "broken" }""")))
+        // Nothing in it says, but a bundle of its name, Habbo's, is furniture already.
+        (
+            await KindAsync(
+                "broken.nitro",
+                Nitro("broken", """{ "type": "broken" }"""),
+                replaceHabbo: true
+            )
+        )
             .Should()
             .Be("furniture");
 
@@ -683,19 +709,6 @@ public sealed class AssetEndpointsTests : IAsyncDisposable
         file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
         return new MultipartFormDataContent { { file, "file", fileName } };
-    }
-
-    private static MultipartFormDataContent Upload(string fileName, string kind)
-    {
-        var file = new ByteArrayContent(NitroConverterTests.Swf());
-
-        file.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-
-        return new MultipartFormDataContent
-        {
-            { file, "file", fileName },
-            { new StringContent(kind), "kind" },
-        };
     }
 
     private async Task<HttpResponseMessage> SendAsync(

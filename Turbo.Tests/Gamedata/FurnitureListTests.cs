@@ -22,11 +22,9 @@ using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
-using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Providers;
 using Turbo.Primitives.Sound;
 using Turbo.Tests.Catalog;
 using Turbo.Tests.Support;
@@ -58,55 +56,8 @@ public sealed class FurnitureListTests : IDisposable
     {
         _db = new SqliteDb(_sent);
 
-        var config = Options.Create(new GamedataConfig());
-        var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
-        var offers = new FurnitureOfferCatalog(
-            new CatalogSnapshotProvider<NormalCatalog>(
-                _db,
-                NullLogger<ICatalogSnapshotProvider<NormalCatalog>>.Instance,
-                definitions,
-                CatalogType.Normal
-            ),
-            new CatalogSnapshotProvider<BuildersClubCatalog>(
-                _db,
-                NullLogger<ICatalogSnapshotProvider<BuildersClubCatalog>>.Instance,
-                definitions,
-                CatalogType.BuildersClub
-            )
-        );
-        var habboItems = new HabboReleaseItems(_db, config);
-        var furnitureFiles = new HabboFurnitureFiles(
-            _db,
-            config,
-            new HabboGamedataClient(
-                _fakes.Create<System.Net.Http.IHttpClientFactory>(),
-                NullLogger<HabboGamedataClient>.Instance
-            ),
-            NullLogger<HabboFurnitureFiles>.Instance
-        );
-
         _fakes.RegisterLogics([]);
-        _furniture = new GamedataFurnitureService(
-            _db,
-            config,
-            definitions,
-            _fakes.Create<IGamedataFileService>(),
-            offers,
-            habboItems,
-            furnitureFiles,
-            new FurnitureStatusIndex(
-                _db,
-                habboItems,
-                furnitureFiles,
-                offers,
-                _fakes.Create<IRoomObjectLogicProvider>()
-            ),
-            new GamedataWriteLock(),
-            _fakes.Create<IRoomObjectLogicProvider>(),
-            _fakes.Create<IAssetBundleStore>(),
-            TimeProvider.System,
-            NullLogger<GamedataFurnitureService>.Instance
-        );
+        _furniture = TestFurniLibrary.Create(_db, _fakes);
     }
 
     public void Dispose() => _db.Dispose();
@@ -116,6 +67,7 @@ public sealed class FurnitureListTests : IDisposable
     {
         await _furniture.ImportAsync(
             Release(1, Floor(30, "chair_norja", "Chair"), Floor(31, "lamp", "Lamp"), Poster()),
+            [],
             STAFF,
             Ct
         );
@@ -199,6 +151,7 @@ public sealed class FurnitureListTests : IDisposable
         // The client loads no poster.swf: each placed poster loads poster<id>.
         await _furniture.ImportAsync(
             Release(1, Floor(30, "chair_norja", "Chair"), Poster()),
+            [],
             STAFF,
             Ct
         );
@@ -263,6 +216,7 @@ public sealed class FurnitureListTests : IDisposable
     {
         await _furniture.ImportAsync(
             Release(1, Floor(30, "chair_norja", "Chair"), Floor(31, "lamp", "Lamp"), Poster()),
+            [],
             STAFF,
             Ct
         );
@@ -310,6 +264,7 @@ public sealed class FurnitureListTests : IDisposable
     {
         await _furniture.ImportAsync(
             Release(1, Floor(30, "chair_norja", "Chair"), Floor(31, "lamp", "Lamp")),
+            [],
             STAFF,
             Ct
         );
@@ -352,6 +307,7 @@ public sealed class FurnitureListTests : IDisposable
                     Poster(),
                 ]
             ),
+            [],
             STAFF,
             Ct
         );

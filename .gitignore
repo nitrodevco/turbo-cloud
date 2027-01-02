@@ -40,6 +40,7 @@ msbuild.wrn
 
 plugins/*
 plugins-shadow/*
+/packs/
 
 # Ploi deploy (scripts/ploi)
 .env

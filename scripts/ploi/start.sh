@@ -18,7 +18,7 @@ turbo_load_env
 turbo_find_dotnet
 turbo_export_app_env
 
-mkdir -p "$TURBO_DEPLOY_ROOT" "$TURBO_PLUGIN_PATH" "$TURBO_ASSETS_PATH" "$TURBO_CAMERA_PATH" "$TURBO_CLIENT_RELEASES_PATH"
+mkdir -p "$TURBO_DEPLOY_ROOT" "$TURBO_PLUGIN_PATH" "$TURBO_PACKS_PATH" "$TURBO_ASSETS_PATH" "$TURBO_CAMERA_PATH" "$TURBO_CLIENT_RELEASES_PATH"
 
 # A deploy holds this while the hotel is closed for the new version, and the daemon starts this
 # script again the moment the old one is gone: wait here until the new version can start.

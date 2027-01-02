@@ -224,3 +224,21 @@ SET `key_pair` = (
 )
 WHERE `slot` = 0 AND `key_pair` IS NULL;
 DELETE FROM `server_settings` WHERE `setting_path` = 'Turbo:Crypto:KeyPair';
+
+-- == 2027-01-01: the client's recycler follows the server's
+--
+-- Needed if the client reads the hotel's external variables: its recycler then shows the slots and the
+-- cost of Turbo:Catalog:Recycler, which is what a recycle is held to, whatever it was told before.
+UPDATE `gamedata_variables` SET `setting_path` = 'Turbo:Catalog:Recycler:NumberOfSlots'
+WHERE `variable_key` = 'recycler.number_of_slots' AND `setting_path` IS NULL;
+UPDATE `gamedata_variables` SET `setting_path` = 'Turbo:Catalog:Recycler:DucketCost'
+WHERE `variable_key` = 'recycler.ducket_cost' AND `setting_path` IS NULL;
+INSERT INTO `gamedata_variables` (`variable_key`, `value`, `setting_path`, `created_at`)
+SELECT `seed`.*, CURRENT_TIMESTAMP FROM (
+    SELECT 'recycler.number_of_slots' AS `variable_key`, '8' AS `value`,
+        'Turbo:Catalog:Recycler:NumberOfSlots' AS `setting_path`
+    UNION ALL SELECT 'recycler.ducket_cost', '10', 'Turbo:Catalog:Recycler:DucketCost'
+) AS `seed`
+WHERE NOT EXISTS (
+    SELECT 1 FROM `gamedata_variables` AS `had` WHERE `had`.`variable_key` = `seed`.`variable_key`
+);

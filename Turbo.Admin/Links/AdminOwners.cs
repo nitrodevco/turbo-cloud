@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Orleans;
 using Turbo.Database.Context;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Accounts;
@@ -40,11 +41,7 @@ public sealed class AdminOwners(
 
         return await db
             .PlayerPermissionNodes.AsNoTracking()
-            .Where(x =>
-                x.Node == PermissionNodes.Permissions.SUPERUSER
-                && x.Value
-                && (x.ExpiresAt == null || x.ExpiresAt > now)
-            )
+            .OfOwners(now)
             .Join(db.Players, x => x.PlayerEntityId, x => x.Id, (_, player) => player.Name)
             .Distinct()
             .OrderBy(x => x)

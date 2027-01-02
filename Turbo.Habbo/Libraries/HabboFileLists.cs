@@ -44,7 +44,7 @@ public static partial class HabboFileLists
     ];
 
     public static List<HabboLibrary> Room(string revision) =>
-        [.. ROOM_LIBRARIES.Select(x => new HabboLibrary(AssetBundleKind.Room, x, revision, null))];
+        [.. ROOM_LIBRARIES.Select(x => new HabboLibrary(AssetBundleKind.Room, x, revision))];
 
     /// <summary>
     /// The badge codes Habbo's texts name (<c>badge_name_&lt;code&gt;</c>, or <c>&lt;code&gt;_badge_name</c>),

@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -22,14 +21,13 @@ using Turbo.Primitives.Rooms.Copies;
 namespace Turbo.Admin.Api;
 
 /// <summary>
-/// Rooms as JSON files. Exporting one (<c>/api/admin/rooms/{id}/copy</c>) saves a room of this hotel
-/// for another to build, and needs <c>admin.rooms.export</c>. Importing one
-/// (<c>/api/admin/rooms/copies</c>) takes such a file, or the one the QX script "Room Copy" writes of
-/// a room on Habbo: staff see what it would come to first, then say whose room it becomes. That needs
-/// <c>admin.rooms.import</c>, since the furni in a copy are made out of nothing. Both need
-/// <c>admin.rooms.view</c> besides, and every export and build, a refused one too, is in the command
-/// log. A room built into a Public tab category, rather than a room category, needs what changing
-/// the Public tab needs as well.
+/// A room built from a JSON file (<c>/api/admin/rooms/copies</c>): one the QX script "Room Copy"
+/// writes of a room on Habbo, or one out of a pack's <c>content/rooms</c>. Staff see what it would
+/// come to first, then say whose room it becomes. It needs <c>admin.rooms.view</c> and
+/// <c>admin.rooms.import</c>, since the furni in a copy are made out of nothing, and every build, a
+/// refused one too, is in the command log. A room built into a Public tab category, rather than a
+/// room category, needs what changing the Public tab needs as well. Exporting a room is making a
+/// pack of it (<c>RoomContentSection</c>).
 /// </summary>
 internal sealed class RoomCopyEndpoints(
     IRoomCopyService copies,
@@ -46,7 +44,6 @@ internal sealed class RoomCopyEndpoints(
 
     private const string NO_ACCESS = "You can't look up rooms.";
     private const string NO_IMPORT = "You can't import rooms.";
-    private const string NO_EXPORT = "You can't export rooms.";
 
     /// <summary>
     /// How a copy is read: a list or a text the file has as <c>null</c> where the record says there
@@ -55,12 +52,6 @@ internal sealed class RoomCopyEndpoints(
     private static readonly JsonSerializerOptions READ = new(JsonSerializerDefaults.Web)
     {
         RespectNullableAnnotations = true,
-    };
-
-    /// <summary>How a copy is written: what a furni has none of is left out, which <see cref="READ"/> takes for null.</summary>
-    private static readonly JsonSerializerOptions WRITE = new(JsonSerializerDefaults.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
     public void Map(RouteGroupBuilder secured)
@@ -75,29 +66,6 @@ internal sealed class RoomCopyEndpoints(
         group
             .MapPost("/copies", BuildAsync)
             .RequirePermission(PermissionNodes.Admin.ROOMS_IMPORT, NO_IMPORT);
-        group
-            .MapGet("/{id:int}/copy", ExportAsync)
-            .RequirePermission(PermissionNodes.Admin.ROOMS_EXPORT, NO_EXPORT);
-    }
-
-    private async Task<IResult> ExportAsync(HttpContext http, int id, CancellationToken ct)
-    {
-        if (await copies.ExportAsync(id, ct).ConfigureAwait(false) is not { } copy)
-            return AdminResults.Error(StatusCodes.Status404NotFound, $"There is no room {id}.");
-
-        var file = JsonSerializer.SerializeToUtf8Bytes(copy, WRITE);
-
-        await actions
-            .WriteAsync(
-                AdminActionLog.ROOM,
-                AdminIdentity.Of(http).PlayerId,
-                $"export {id} {copy.Room?.Name}",
-                CommandOutcome.Completed,
-                ct
-            )
-            .ConfigureAwait(false);
-
-        return Results.File(file, "application/json");
     }
 
     private async Task<IResult> PreviewAsync(HttpContext http, CancellationToken ct)

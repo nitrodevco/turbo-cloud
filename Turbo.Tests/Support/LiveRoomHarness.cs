@@ -207,6 +207,8 @@ public sealed class LiveRoomHarness
             return EventListeners;
         if (t == typeof(Turbo.Primitives.Policies.IGamePolicies))
             return Policies;
+        if (t == typeof(Turbo.Primitives.Gamedata.IAvatarEffectProvider))
+            return new HotelEffects();
         if (
             t.IsGenericType
             && t.GetGenericTypeDefinition().FullName == "Microsoft.Extensions.Options.IOptions`1"

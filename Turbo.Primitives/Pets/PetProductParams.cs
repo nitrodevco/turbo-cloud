@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
+using Turbo.Primitives.Furniture.Enums;
 
 namespace Turbo.Primitives.Pets;
 
@@ -43,6 +44,18 @@ public static class PetProductParams
         "Purple",
         "Gold",
     ];
+
+    /// <summary>
+    /// Whether a furni is a pet product, whose params start with the pet type it is for: by its
+    /// furnidata special type, or by the logic that reads them.
+    /// </summary>
+    public static bool IsProduct(FurnitureCategory category, string? logic) =>
+        category
+            is FurnitureCategory.PetShampoo
+                or FurnitureCategory.PetCustomPart
+                or FurnitureCategory.PetCustomPartShampoo
+                or FurnitureCategory.PetSaddle
+        || logic is "pet_dye" or "pet_custom_part" or "pet_saddle";
 
     /// <summary>A body dye's pet type and colour tag number, or null when the params are not one.</summary>
     public static (int PetTypeId, int ColorTag)? ParseDye(string? customParams)

@@ -295,6 +295,58 @@ public sealed class GamedataTextTests : IDisposable
         await save.Should().ThrowAsync<ArgumentException>();
     }
 
+    [Fact]
+    public async Task habbos_texts_for_an_effect_the_hotel_knows_by_another_number_are_kept_under_the_hotels()
+    {
+        // The hotel had an effect 300 of its own when Habbo's arrived, so Habbo's 300 is its 302.
+        _db.Insert(new AvatarEffectEntity { Id = 300, Library = "MyGlow" });
+        _db.Insert(
+            new AvatarEffectEntity
+            {
+                Id = 302,
+                Library = "Sparkle",
+                HabboId = 300,
+            }
+        );
+        await _texts.SaveAsync("fx_300", "My glow", STAFF, Ct);
+
+        await _texts.ImportAsync(
+            Version(
+                1,
+                "fx_300=Sparkle\nfx_300_desc=It sparkles\nfx_301=Rain\nfx_3000=Another\nmy.fx_300=No effect\n"
+            ),
+            STAFF,
+            Ct
+        );
+
+        (await TextsAsync())
+            .Should()
+            .BeEquivalentTo(
+                new Dictionary<string, string>
+                {
+                    // The hotel's own effect keeps its name; Habbo's is named under its number here.
+                    ["fx_300"] = "My glow",
+                    ["fx_302"] = "Sparkle",
+                    ["fx_302_desc"] = "It sparkles",
+                    ["fx_301"] = "Rain",
+                    ["fx_3000"] = "Another",
+                    ["my.fx_300"] = "No effect",
+                }
+            );
+
+        // Habbo renames its effect: the change reaches the hotel's 302, and not its 300.
+        await _texts.ImportAsync(
+            Version(2, "fx_300=Sparkles\nfx_300_desc=It sparkles\nfx_301=Rain\n"),
+            STAFF,
+            Ct
+        );
+
+        var texts = await TextsAsync();
+
+        texts["fx_302"].Should().Be("Sparkles");
+        texts["fx_300"].Should().Be("My glow");
+    }
+
     private async Task<Dictionary<string, string>> TextsAsync()
     {
         await using var dbCtx = await _db.CreateDbContextAsync(Ct);

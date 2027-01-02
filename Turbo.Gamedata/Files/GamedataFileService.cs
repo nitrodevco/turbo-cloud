@@ -1,16 +1,12 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Turbo.Assets.Nitro;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
@@ -59,7 +55,6 @@ internal sealed class GamedataFileService(
     IOptions<GamedataConfig> config,
     FurnitureOfferCatalog offers,
     IServerSettings settings,
-    IAssetBundleStore store,
     TimeProvider time,
     LoadedPluginGamedata plugins,
     ILogger<GamedataFileService> logger
@@ -67,9 +62,6 @@ internal sealed class GamedataFileService(
 {
     /// <summary>How much longer than the last a build of the furniture data may be and still fit the room made for it: an item is about 600 bytes.</summary>
     private const int FURNITURE_DATA_ROOM = 64 * 1024;
-
-    /// <summary>The parts read from a clothing bundle's file, by its name and hash, for one no map lists yet.</summary>
-    private readonly ConcurrentDictionary<(string Name, string Hash), string> _fileParts = new();
 
     private readonly GamedataConfig _config = config.Value;
     private readonly SemaphoreSlim _building = new(1, 1);
@@ -152,10 +144,8 @@ internal sealed class GamedataFileService(
                     .ConfigureAwait(false),
                 settings.Version
             ),
-            GamedataFiles.FIGURE_MAP => await BundlesStampAsync(AssetBundleKind.Figure, ct)
-                .ConfigureAwait(false),
-            GamedataFiles.EFFECT_MAP => await BundlesStampAsync(AssetBundleKind.Effect, ct)
-                .ConfigureAwait(false),
+            GamedataFiles.FIGURE_MAP => await FigureMapStampAsync(ct).ConfigureAwait(false),
+            GamedataFiles.EFFECT_MAP => await EffectMapStampAsync(ct).ConfigureAwait(false),
             _ => null,
         };
 
@@ -169,6 +159,51 @@ internal sealed class GamedataFileService(
             .ReadAsync(dbCtx.AssetBundles.Where(x => x.Kind == kind && x.Hash != null), ct)
             .ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// What the figure map is built from, cheaply: its bundles (<see cref="BundlesStampAsync"/>),
+    /// and how many parts there are, drawn by a library and listed under one. A library that
+    /// takes a part, or Habbo's map listing another, changes it without a bundle changing.
+    /// </summary>
+    private async Task<FigureMapStamp> FigureMapStampAsync(CancellationToken ct)
+    {
+        var bundles = await BundlesStampAsync(AssetBundleKind.Figure, ct).ConfigureAwait(false);
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var parts = dbCtx.FigureParts.AsNoTracking();
+
+        return new FigureMapStamp(
+            bundles,
+            await parts.CountAsync(ct).ConfigureAwait(false),
+            await parts.CountAsync(x => x.Library != null, ct).ConfigureAwait(false),
+            await parts.CountAsync(x => x.Listed, ct).ConfigureAwait(false)
+        );
+    }
+
+    private sealed record FigureMapStamp(BundlesStamp Bundles, int Parts, int Drawn, int Listed);
+
+    /// <summary>
+    /// What the effect map is built from, cheaply: its bundles (<see cref="BundlesStampAsync"/>),
+    /// and how many effects there are and when one was last made. A library that becomes an
+    /// effect changes it without a bundle changing.
+    /// </summary>
+    private async Task<EffectMapStamp> EffectMapStampAsync(CancellationToken ct)
+    {
+        var bundles = await BundlesStampAsync(AssetBundleKind.Effect, ct).ConfigureAwait(false);
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var effects = dbCtx.AvatarEffects.AsNoTracking();
+
+        return new EffectMapStamp(
+            bundles,
+            await effects.CountAsync(ct).ConfigureAwait(false),
+            await effects.MaxAsync(x => (DateTime?)x.CreatedAt, ct).ConfigureAwait(false)
+        );
+    }
+
+    private sealed record EffectMapStamp(BundlesStamp Bundles, int Effects, DateTime? Latest);
 
     /// <summary>
     /// What the file's rows are, as the database says it (<see cref="ReadStampAsync"/>), kept for
@@ -214,8 +249,8 @@ internal sealed class GamedataFileService(
             GamedataFiles.PRODUCT_DATA => await RowsStamp
                 .ReadAsync(dbCtx, dbCtx.GamedataProducts, ct)
                 .ConfigureAwait(false),
-            GamedataFiles.FIGURE_DATA => await RowsStamp
-                .ReadAsync(dbCtx, dbCtx.GamedataFigures, ct)
+            GamedataFiles.FIGURE_DATA => await FigureRows
+                .StampAsync(dbCtx, ct)
                 .ConfigureAwait(false),
             GamedataFiles.EXTERNAL_TEXTS => await RowsStamp
                 .ReadAsync(dbCtx, dbCtx.GamedataTexts, ct)
@@ -414,8 +449,9 @@ internal sealed class GamedataFileService(
                 besides: null,
                 ct
             ),
-            GamedataFiles.FIGURE_DATA => BuildOrigin.OfAsync<GamedataFigureEntity>(
+            GamedataFiles.FIGURE_DATA => BuildOrigin.OfAsync(
                 dbCtx,
+                FigureRows.TABLES,
                 stamp,
                 besides: null,
                 ct
@@ -515,26 +551,7 @@ internal sealed class GamedataFileService(
         CancellationToken ct
     )
     {
-        var rows = await dbCtx
-            .GamedataFigures.AsNoTracking()
-            .Select(x => new { x.Kind, x.Data })
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-        var records = new List<(FigureRecordKind, JsonObject)>();
-
-        foreach (var row in rows)
-        {
-            try
-            {
-                records.Add(
-                    (row.Kind, FigureRecords.Normalize(row.Kind, FigureRecords.Parse(row.Data)))
-                );
-            }
-            catch (Exception ex) when (ex is ArgumentException or JsonException)
-            {
-                // A record that doesn't read would fail the client too: left out.
-            }
-        }
+        var records = await FigureRows.ReadAllAsync(dbCtx, ct).ConfigureAwait(false);
 
         return (FigureDataFile.Write(records), records.Count(x => x.Item1 == FigureRecordKind.Set));
     }
@@ -554,33 +571,41 @@ internal sealed class GamedataFileService(
     }
 
     /// <summary>
-    /// FigureMap.json from every clothing bundle with a file: its parts as Habbo's figure map lists
-    /// them, or - for one no map has listed yet - as its file holds them.
+    /// FigureMap.json from every clothing bundle with a file, each with the parts it is listed
+    /// for (<c>figure_parts</c>): those Habbo's figure map lists under it, or - for one of the
+    /// hotel's own - every part its file holds. A part is listed under one library only.
     /// </summary>
-    private async Task<(byte[] Content, int Count)> FigureMapAsync(
+    private static async Task<(byte[] Content, int Count)> FigureMapAsync(
         TurboDbContext dbCtx,
         CancellationToken ct
     )
     {
         var rows = await BundleRowsAsync(dbCtx, AssetBundleKind.Figure, ct).ConfigureAwait(false);
-        var libraries = new List<(string, string?, string)>();
+        var parts = (
+            await dbCtx
+                .FigureParts.AsNoTracking()
+                .Where(x => x.Library != null && x.Listed)
+                .OrderBy(x => x.Id)
+                .Select(x => new
+                {
+                    x.Library,
+                    x.Type,
+                    x.Number,
+                })
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        ).ToLookup(x => x.Library!, x => (x.Type, x.Number), StringComparer.OrdinalIgnoreCase);
 
-        foreach (var row in rows)
-            libraries.Add(
-                (
-                    row.Name,
-                    row.Revision,
-                    row.MapEntries
-                        ?? await FilePartsAsync(row.Name, row.Hash!, ct).ConfigureAwait(false)
-                )
-            );
-
-        return (ClientMaps.WriteFigureMap(libraries), libraries.Count);
+        return (
+            ClientMaps.WriteFigureMap(rows.Select(x => (x.Name, x.Revision, parts[x.Name]))),
+            rows.Count
+        );
     }
 
     /// <summary>
-    /// EffectMap.json from every effect bundle with a file: its effects as Habbo's effect map lists
-    /// them, or - for one no map has listed - each id that loads it, worn as an effect.
+    /// EffectMap.json from every effect bundle with a file: the effect it is
+    /// (<c>avatar_effects</c>), under that effect's number, and what Habbo's effect map lists a
+    /// library with that is no numbered effect (a dance).
     /// </summary>
     private static async Task<(byte[] Content, int Count)> EffectMapAsync(
         TurboDbContext dbCtx,
@@ -588,18 +613,24 @@ internal sealed class GamedataFileService(
     )
     {
         var rows = await BundleRowsAsync(dbCtx, AssetBundleKind.Effect, ct).ConfigureAwait(false);
-        var libraries = rows.Select(x =>
-                (
-                    x.Name,
-                    x.Revision,
-                    x.MapEntries ?? ClientMaps.EffectEntriesOf(AssetBundleIds.Parse(x.Ids))
-                )
-            )
+        var byName = rows.ToLookup(x => x.Name, AssetBundleNumbers.NAMES);
+        var effects = (
+            await dbCtx
+                .AvatarEffects.AsNoTracking()
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.Library })
+                .ToListAsync(ct)
+                .ConfigureAwait(false)
+        )
+            .SelectMany(x => byName[x.Library].Select(row => (x.Id, row.Name, row.Revision)))
+            .ToList();
+        var others = rows.Where(x => x.MapEntries is not null)
+            .Select(x => (x.Name, x.Revision, x.MapEntries!))
             .ToList();
 
         return (
-            ClientMaps.WriteEffectMap(libraries),
-            libraries.Sum(x => ClientMaps.Count(x.Item3))
+            ClientMaps.WriteEffectMap(effects, others),
+            effects.Count + others.Sum(x => ClientMaps.Count(x.Item3))
         );
     }
 
@@ -612,48 +643,15 @@ internal sealed class GamedataFileService(
             .AssetBundles.AsNoTracking()
             .Where(x => x.Kind == kind && x.Hash != null)
             .OrderBy(x => x.Name)
-            .Select(x => new BundleRow(x.Name, x.Revision, x.Hash, x.Ids, x.MapEntries))
+            .Select(x => new BundleRow(x.Name, x.Revision, x.Hash, x.MapEntries))
             .ToListAsync(ct);
 
     private sealed record BundleRow(
         string Name,
         string? Revision,
         string? Hash,
-        string? Ids,
         string? MapEntries
     );
-
-    /// <summary>A clothing bundle's parts read from its file, once per hash; none when it does not read.</summary>
-    private async Task<string> FilePartsAsync(string name, string hash, CancellationToken ct)
-    {
-        if (_fileParts.TryGetValue((name, hash), out var known))
-            return known;
-
-        var parts = "[]";
-
-        try
-        {
-            var path = store.FullPathOf(AssetBundleKind.Figure, name);
-
-            if (File.Exists(path))
-                parts = ClientMaps.FigureEntriesOf(
-                    NitroBundle.Read(await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false)),
-                    name
-                );
-        }
-        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException)
-        {
-            logger.LogWarning(
-                ex,
-                "The clothing bundle {Name} gives no parts: it does not read",
-                name
-            );
-        }
-
-        _fileParts[(name, hash)] = parts;
-
-        return parts;
-    }
 
     /// <summary>The hotel's texts, but a plugin's own while it isn't loaded (<see cref="WithheldAsync"/>).</summary>
     private static async Task<(byte[] Content, int Count)> ExternalTextsAsync(

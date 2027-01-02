@@ -77,7 +77,7 @@ public sealed class FurnitureIconTests
         RgbaImage.IsTaken(0, 1).Should().BeFalse();
     }
 
-    private static uint Pixel(RgbaImage image, int x, int y)
+    internal static uint Pixel(RgbaImage image, int x, int y)
     {
         var at = ((y * image.Width) + x) * 4;
 
@@ -116,7 +116,7 @@ public sealed class FurnitureIconTests
         );
 
     /// <summary>A bundle whose sheet is a row of pixels, each frame the next <paramref name="widths"/> of them.</summary>
-    private static NitroBundle Bundle(
+    internal static NitroBundle Bundle(
         string name,
         string json,
         string[] frames,

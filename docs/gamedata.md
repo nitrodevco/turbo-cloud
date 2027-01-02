@@ -5,7 +5,9 @@
 - [Product data](#product-data)
 - [External texts](#external-texts)
 - [Figure data](#figure-data)
+    - [Numbers](#numbers)
     - [The figure and effect maps](#the-figure-and-effect-maps)
+    - [Effect and pet numbers](#effect-and-pet-numbers)
     - [What a player may wear](#what-a-player-may-wear)
 - [Reading asset files (Turbo.Assets)](#reading-asset-files-turboassets)
 - [Serving the files](#serving-the-files)
@@ -72,9 +74,10 @@ or whose logic a plugin later registered. A registered logic staff chose over th
 one is left alone. The library's **Wrong logic** filter lists them, and `POST /api/admin/gamedata/furniture/logic`
 fixes them: `{}` gives every tagged definition its matching logic, `{ "ids": [...] }` those
 definitions theirs, and `{ "ids": [...], "logic": "..." }` those definitions one registered logic
-(the panel's **Set logic**, on the furniture selected). A definition also gets what its new logic reads from Sulake's data (a
-crackable's states, usage and contents; a vending machine's hand items; a crafting table's
-recipes ([Crafting](crafting.md)); an effect provider's usage), and each field it changed is in the history. Each call is one change set, rolled back as
+(the panel's **Set logic**, on the furniture selected). A definition also gets what is known of a
+furni of its classname on its new logic (a crackable's states, usage and contents; a vending machine's hand items; a
+crafting table's recipes: [below](#what-a-furni-does)) and an effect provider's
+usage, and each field it changed is in the history. Each call is one change set, rolled back as
 a whole; rooms load the new logic as they load again. A room runs the `logic` column as it is,
 so run the fix once after an upgrade that taught the library new furni.
 
@@ -94,7 +97,8 @@ custom IDs that the current catalogue does not list. Invalid JSON or section dat
 in the raw field before the picker can edit it. The catalogue describes available hand items;
 staff still confirm which items a particular machine gives.
 
-**Repair vending** previews missing known item lists on the floor definitions selected in the list.
+**Repair vending** previews, for the floor definitions selected in the list whose hand items are
+missing, the items known for them ([What a furni does](#what-a-furni-does)).
 Those it can repair are ticked: review the proposed items, animation and logic, untick any to leave
 alone, then apply. Saved access policies stay as they are unless a row's **Change it to the
 default** is ticked; saved animation, extension fields and unrelated JSON sections are retained. Configured
@@ -161,18 +165,21 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   - A field still at Habbo's old value takes the new one.
   - A field the hotel changed keeps the hotel's value. When Habbo changed it too, the review
     reports it as kept.
+  - A definition Habbo's items never matched before, whose fields differ from the item's, is a
+    **clash**: a hotel made a furni of that classname, and a later release of Habbo's has one
+    too. Nothing says they are the same furni, so nothing is written for it, and the review lists
+    it first. Staff tick the ones that are Habbo's item; those are then merged as on a first
+    import (Habbo's name, description and the other client-only fields, the hotel's own values
+    for the rest) and follow Habbo's releases from then on. One left unticked stays the hotel's
+    and is listed again by the next import. A hotel that has taken in no release yet has no
+    clashes: its definitions are matched to Habbo's items by classname, as an imported hotel's
+    must be. `POST /api/admin/gamedata/habbo/import/{releaseId}` takes the ticked definitions as
+    `takeAsHabbo`.
   - An item the hotel has no definition of is added under Habbo's sprite id. If one of the
-    hotel's own definitions holds that id, it gets the next free one.
-    A new floor definition assigned `vending_machine` also receives the known hand-item list,
-    dispensing animation setting and usage policy from the vending defaults
-    (`FurnitureVendingDefaults`). Colour variants use their base classname. Unknown machines keep
-    their empty defaults; existing definitions retain their saved configuration on later imports.
-    The per-furniture server configuration supplies the IDs: for example,
-    [fridge.xml](https://github.com/80O/FurniData/blob/77aa627c7e05e2699442d06d1772386270f63fc1/Data/fridge.xml)
-    lists drinks `3,4,5,6`, and
-    [rare_icecream.xml](https://github.com/80O/FurniData/blob/77aa627c7e05e2699442d06d1772386270f63fc1/Data/rare_icecream.xml)
-    lists `4`. Newer entries are mapped from original NFT counterparts, external texts and Habbox
-    documentation; those entries do not all have direct XML evidence.
+    hotel's own definitions holds that id, it gets the next of the hotel's own
+    ([below](#the-hotels-own-numbers)). It arrives doing what is known of
+    a furni of its classname ([below](#what-a-furni-does));
+    existing definitions retain their saved configuration on later imports.
   - Definitions Habbo dropped are left alone.
 
   The first import of a hotel that already had definitions has nothing to compare with. The
@@ -183,9 +190,9 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   the effect furni, the Banzai teleporter and the Black Hole, the pet products (with the rare
   seed's and the rebreed products' rarities), the wired chests and contracts, the badge
   displays, the Ancient boxes, a building block whose custom params step down, the clothing and
-  song disc categories. It gets what that logic reads from Sulake's furni data too
-  (`FurnitureBehaviours`): a vending machine's hand items and usage, a crackable's state count,
-  usage and contents, a crafting table's recipes. A colour variant takes its base item's.
+  song disc categories. A colour variant takes its base item's. A crackable, a vending furni and
+  a crafting table get the logic of their behaviour, a pack's or the server's, ahead of these
+  ([below](#what-a-furni-does)).
 - **Furniture files.** Taking an update in runs in the background. It first reads the asset file
   of each furniture it needs (`FurnitureFileUrl`, `hof_furni/<revision>/<name>.swf`), once per
   asset and revision; a furniture's colours share one file. What a file says is kept in
@@ -226,9 +233,9 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   every furniture Habbo has without `ids`, and `.../habbo-values/preview` counts what it would
   change. It is one change set (`habbo values`) that rolls back as one. The hotel's own furniture and the fields not chosen are left alone.
   The editor also offers **Use Habbo's** beside each field of one definition that differs.
-- **Furniture of the hotel's own** is made from its bundle. Once a furniture bundle is uploaded
-  (see `docs/asset-bundles.md`), `GET /api/admin/gamedata/furniture/draft/{bundle}` reads what its own
-  asset data says (`FurnitureAssetReader`) and prefills a definition: the classname is the
+- **Furniture of the hotel's own** is made from its bundle. Dropped on the Import page
+  (`docs/admin-panel.md`, *Import*), a furniture bundle's own asset data is read
+  (`FurnitureAssetReader`, in the answer of `POST /api/admin/import/read`) and prefills a definition: the classname is the
   bundle's name; `xdim`, `ydim` and `height` are its logic's dimensions; `directions` are its
   logic's directions; `states` counts its state animations as an import does; it is a wall item
   when its logic or visualization is one only wall items have (`furniture_stickie`,
@@ -240,13 +247,18 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   `wall`, the `fields` by furnidata and server key, `colors`) makes the definition and one
   `classname*N` for each colour chosen, each under the sprite id above every one the hotel's
   definitions and Habbo's items of its kind use (or the `id` given), as one change set that rolls
-  back as a whole. Its fields are checked as an edit's; a classname or sprite id another
-  definition of its kind has is refused.
+  back as a whole. Its fields are checked as an edit's; a classname or sprite id another definition
+  of its kind has is refused.
+- **A pack's furni** (`content/furniture.json`, with the bundles beside it:
+  [Content packs](packs.md#furniture)) are definitions of the hotel's own, made by the pack's
+  install as one change set and checked as an edit's. A classname Habbo has is refused: a
+  pack adds furni and never replaces Habbo's.
 - **History.** Every import, edit and rollback is a change set in `gamedata_change_sets` and
   `gamedata_changes`. Each change records the fields before and after.
   - Rolling a set back restores each field unless it has changed again since.
-  - It removes each definition the set made, unless furniture, an offer or a Builders Club
-    placement uses it.
+  - It removes each definition the set made, unless something uses it: a player's furni, an
+    offer, a voucher, a marketplace sale, a prize, bound clothing, a pet's saddle or a Builders
+    Club placement (`FurnitureDefinitionUse`).
   - It restores Habbo's items as last taken in, so the next import sees Habbo's changes again.
   - What it leaves alone is reported. A rollback can't itself be rolled back.
 - **The offers** are stamped whenever the file is built, from the catalogs players see:
@@ -264,6 +276,45 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   fields in Habbo's order for its kind, and no `partcolors` on an item without colours.
   Definitions are ordered by sprite id. It is built again when the definitions change or a
   published catalog replaces a catalog snapshot.
+
+### What a furni does
+
+Habbo's furni data says a furni is a `vending_machine`, and its file that it has three states.
+Neither says which drinks it hands out, what is in a present box or what a crafting table makes:
+Habbo's server knows that, and no file of Habbo's publishes it. So Turbo has lists of its own for
+Habbo's furni (`FurnitureBehaviours`): 320 crackables, 371 vending furni and 53 crafting tables. A
+pack says what its own furni do, or something else for one of Habbo's, in its
+`furniture-behaviours` section ([Content packs](packs.md#furniture-behaviours)).
+
+The vending items are from the per-furniture server configuration: for example,
+[fridge.xml](https://github.com/80O/FurniData/blob/77aa627c7e05e2699442d06d1772386270f63fc1/Data/fridge.xml)
+lists drinks `3,4,5,6`, and
+[rare_icecream.xml](https://github.com/80O/FurniData/blob/77aa627c7e05e2699442d06d1772386270f63fc1/Data/rare_icecream.xml)
+lists `4`. Newer entries are mapped from original NFT counterparts, external texts and Habbox
+documentation; those entries do not all have direct XML evidence.
+
+A behaviour is stored on the furni's definition: the `crackable`, `vending` or `crafting`
+section of its extra data, with the logic that reads it, its usage and (a crackable's) its
+states. The furni library reads the behaviours of every installed pack from the files the server
+keeps of it (`FurnitureBehaviourLibrary`; of two packs with one classname, the first by key), and looks a
+furni up there first and in the server's lists after (`FurnitureBehaviourSet`). It uses what it
+finds wherever it makes a definition or sets a logic:
+
+- **A furni as it is made** arrives with its behaviour: an import of Habbo's release, the
+  Furniture page's create. A pack's item for it is then tied to the furni as adopted.
+- **A furni the hotel had before the pack** is given the pack's by its install, as one change set
+  of the history (`Behaviours of 12 furniture from the pack my-furni`). What the server gave it
+  is replaced. Where staff made it do something else, the plan shows both and they choose.
+- **A furni the pack names that the hotel lacks** makes the item wait. The furni library tells
+  the installed packs of each furni it makes, once its own write is over, and the item is given
+  then.
+- **The logic fix** gives a furni moved to one of the three logics its behaviour, when it holds
+  none.
+- **Repair vending** offers the hand items known for a vending furni whose own list is empty or
+  missing.
+
+In the server's lists a colour variant (`rare_icecream*3`) does what its base item does. A pack's
+item is for one classname exactly, and another colour has an item of its own.
 
 ## Product data
 
@@ -320,20 +371,94 @@ up to `TextKeyDepth` steps.
 The figure data is the colours and clothing avatars are drawn from, and who may wear each piece.
 Each check of Habbo also downloads its `figuredata` (XML), and keeps a new version in
 `habbo_figure_versions`.
-- **Records:** each colour (keyed `palette/id`), kind of clothing (`hr`, `ch`, ...) and piece (by
-  its id) is one record in `gamedata_figure_records`. Its fields are JSON, by the names Habbo's
-  file gives them.
+- **Rows:** the hotel's figure data is rows of its own.
+  - `figure_palettes` and `figure_colors`: a colour's id is its number.
+  - `figure_set_types`: a kind of clothing (`hr`, `ch`, ...), by its type.
+  - `figure_sets`: a piece, whose id is its number, and `figure_set_parts`, the parts it is drawn
+    from, in order. One of the hotel's own has a `name`, which is what a content pack calls it
+    ([Content packs](packs.md#clothing)): the pack's, or for a piece made here its bundle's. None of
+    Habbo's has one.
+  - `figure_parts`: one row for each part (a type and a number) a piece names or a library draws,
+    with the library that draws it. Pieces refer to these rows, because pieces share parts.
+- **Records:** the panel, the history and the imports read and write a colour (keyed
+  `palette/id`), a kind (by its type) and a piece (by its number) as one record: its fields as
+  JSON, by the names Habbo's file gives them. A record is how a row is shown and compared, not how
+  it is kept.
 - **Taking in:** **Sync & publish → From Habbo** (Figure data) reviews a version and takes it in,
-  in the background. Each field is compared three ways, as a product's are; a piece's parts and
-  hidden layers are each one field.
+  in the background. Each
+  field is compared three ways, as a product's are; a piece's parts and hidden layers are each one
+  field. Habbo's last record of each is in `habbo_figure_records`, with the row it became
+  (`figure_id`).
 - **Editing:** staff browse clothing by kind, colours and kinds. They change who may wear a piece
   (everyone, club), whether it is offered, sold or given to new looks, and a colour's hex and
-  club level. **All fields** edits the whole record, parts included. Staff may add the hotel's own
+  club level. A new piece is made from its bundle (`GamedataClothingService`): the form reads the bundle and
+  staff say who wears it (`docs/admin-panel.md`, *Clothing dropped in by itself*); **Not wearable yet** lists
+  the bundles without one. **All fields** edits the whole record, parts included. Staff may add the hotel's own
   records and remove any. Every change is in the history and rolls back.
 - **The file** is the client's FigureData.json (`palettes` and `setTypes`), served at
   `/gamedata/figuredata_json/0` and listed in the hashes as `figurepartlist_json`. Point the
   client's `figuredata.url` there. It was checked against the studio's converter on
   Habbo's own file: the same 3,311 pieces and every colour, field for field.
+
+### The hotel's own numbers
+
+What comes from Habbo keeps Habbo's number. What staff make and what packs bring is numbered from
+where Habbo is not, so a later release of Habbo's finds its numbers free (`CustomNumbers`):
+
+| What | From | To |
+|---|---|---|
+| Floor furni, and wall furni apart | 50000 | |
+| Clothing pieces, and clothing parts apart | 20000 | 99998: the client has a piece 99999 of its own |
+| Clothing colours | 5000 | 9999: the client has its own from 10001 up, for swimwear |
+| Avatar effects | 500 | 9999 |
+| Achievements | 50000 | |
+| Pet types | 100 | 999: a type's number is its place in a list every client loads |
+| Chat bubbles | 500 | 999: the client reads one from 1000 up as an NFT bubble |
+
+- **The next number** is the lowest above every one given in the range, so the number of something
+  removed is not given again, until nothing is left above: then it is the lowest free one. The few
+  numbers Habbo itself has in a range (the SnowWar jackets' parts, 20000 and 20001) are skipped.
+- **A full range refuses** what needs a number, and says so. It never goes past its end.
+- **A number once given stays.** What a hotel had before the ranges keeps the number it has, and an
+  update of it finds it by its name.
+- **One of Habbo's whose number the hotel already gave to something else** gets one of the hotel's
+  own.
+
+### Numbers
+
+The number the client knows a colour, a piece or a part by is the number of the hotel's row for
+it, so no two can share one. Habbo's own numbers are kept beside Habbo's records, as what a
+release is matched by.
+
+- **A row keeps the number it arrives with while no row has it.** Every colour, piece and part a
+  hotel had before they were rows kept its number, so no saved figure changed. The one exception:
+  a colour whose number another palette's colour had too got one of the hotel's own, because a
+  figure names a colour by its number alone.
+- **A record of Habbo's whose number the hotel took** for a piece or a colour of its own becomes a
+  row under the next of the hotel's own. It is never laid over the hotel's row, and later releases change
+  Habbo's row, found by Habbo's number (`habbo_figure_records.figure_id`). The review shows both
+  numbers. Habbo's record keeps its number after the hotel removes the row, so the number is not
+  handed out again. A row the hotel has under Habbo's number that is the very record Habbo ships
+  is taken as Habbo's.
+- **The panel offers** the next of [the hotel's own](#the-hotels-own-numbers) for a new piece or
+  colour, never one the client's avatar render library uses for the placeholder figure it has built
+  in (its `figure-data.json`, read from the hotel's copy of `habbo-avatar-render-lib`). A new colour
+  can't take a number a colour of another palette has. A new palette gets the next number after the
+  highest.
+- **A part** is known by its type and number. One of Habbo's is found by Habbo's number
+  (`figure_parts.habbo_id`), whatever number the hotel gave it. A part of an uploaded library gets
+  one of the hotel's own, none arriving with it, unless its file already has a free one of those or
+  a piece of the hotel's own named the part before the library came. The parts of one number that arrive together move together: the client draws a left sleeve from
+  the right one's pictures of the same number. The library it comes in is stored with its pictures
+  renamed to the new number (`docs/asset-bundles.md`, *Uploading*), and the pieces and the figure
+  map name the part by it.
+- **A clothing furni** (`specialtype` 23) lists the pieces it gives in its `customparams`, by
+  Habbo's numbers. They are put in the hotel's numbers as the furniture data is taken in, so the
+  definition, the comparison and Habbo's stored record all name the hotel's pieces.
+- **A hand item** is drawn from the part (`ri`) the render library's `actions.json` names for it
+  (the params of its carry and use actions), by Habbo's number. A part the hotel knows by another
+  number is written there under the hotel's as the library is built
+  (`AvatarTablesMapper.Actions`).
 
 ### The figure and effect maps
 
@@ -341,19 +466,84 @@ The client finds the library a clothing part or an avatar effect is drawn from i
 (`figuremap.url`) and effect map (`effectmap.url`). Both are the hotel's own, built from its
 bundles (`Turbo.Habbo/Libraries/ClientMaps.cs`) rather than Habbo's files:
 
-- **FigureMap.json:** every clothing bundle with a file, with its revision and its parts. A library
-  Habbo's `figuremap.xml` lists has the parts it lists there, kept with its row
-  (`asset_bundles.map_entries`) by each asset sync. A library of the hotel's own has the parts its
-  file holds (each `<size>_<action>_<type>_<id>_...` asset), read once per build of it. A file
-  holds more than Habbo's map lists for about a quarter of Habbo's libraries, and the client would
-  then load the wrong library for a part, so Habbo's own list is kept.
-- **EffectMap.json:** every effect bundle with a file, an entry for each effect it draws - its id,
-  type (`fx`, or `dance` for the dances, whose ids are `dance.1` to `dance.4`) and revision - as
-  `effectmap.xml` lists them; one of the hotel's own has an `fx` entry for each id that loads it.
+- **FigureMap.json:** every clothing bundle with a file, with its revision and the parts
+  `figure_parts` lists under it (`listed`). A part has one library, so no two list the same part.
+  - A library Habbo's `figuremap.xml` lists has the parts it lists there; each asset sync lists
+    them. A file holds more than Habbo's map lists for about a quarter of Habbo's libraries, and
+    the client would then load the wrong library for a part, so Habbo's own list is kept. A part
+    Habbo lists under two libraries is listed under one: the library that had it first (the first
+    by name, for what a hotel had before parts were rows).
+  - A library of the hotel's own has the parts its file holds (each
+    `<size>_<action>_<type>_<id>_...` asset, and its other names for them), read as it is
+    uploaded. A part another library draws is not taken from it: the upload's gets a number of its
+    own ([Numbers](#numbers)).
+  - A library uploaded under the name of one Habbo lists is that library replaced, and its
+    numbers are read as Habbo's.
+  - A library uploaded before parts were rows is given the parts its file holds as the server
+    first starts after the upgrade. Its file is not renamed then, so a part another library
+    draws stays that library's.
+  - A library taken away leaves the map and keeps its rows, so the same file uploaded again gets
+    the same numbers.
+- **EffectMap.json:** an `fx` entry for every effect the hotel has - the number of its row
+  (`avatar_effects`), its library and that library's revision - in number order, then the
+  libraries that are no numbered effect as `effectmap.xml` lists them (the dances, type `dance`,
+  ids `dance.1` to `dance.4`). An uploaded effect is a row like any other, so it has its entry.
+  See [Effect and pet numbers](#effect-and-pet-numbers).
 
 A bundle kept, changed or removed - by a sync, an upload or a delete - builds the map again at the
 next request, and the external variables with its new address. A new hotel's
 `figuremap.url` and `effectmap.url` point at the maps; **Sync & publish → Gamedata** lists them.
+
+### Effect and pet numbers
+
+An avatar effect and a pet type are rows too (`avatar_effects`, `pet_types`), each named for the
+library that draws it: one library is one effect, or one pet type. The client keys its effect map
+by library, so a library can't be two effects.
+
+- **An effect's number** is Habbo's for one of Habbo's, which its library's file is drawn for (its
+  animation's name, `fx.33`), and else one of [the hotel's own](#the-hotels-own-numbers). A library that
+  is no numbered effect (a dance) has no row.
+  - **Habbo's** is found by Habbo's number (`avatar_effects.habbo_id`): the first number Habbo's
+    `effectmap.xml` lists its library under. Each asset sync reads the map into the rows before
+    it downloads a file. A row keeps both numbers once it has them.
+  - **Habbo's effect whose number the hotel gave one of its own first** gets one of the
+    hotel's own. Its library is stored renamed to it: the
+    animation's name, its sprites, and its pictures' names, in the library itself and in any
+    library that draws from its pictures (`EffectLibraryNumbers`; Habbo's blue Freeze shield is
+    drawn from the red one's).
+  - **What else Habbo ships about such an effect** is read in the hotel's number as it is taken
+    in: its texts (`fx_<n>`, `fx_<n>_desc`), its product (`avatar_effect<n>`), the
+    `customparams` of a furni that names it, and the render library's actions table (the `fx`
+    action's types, and each `fx.<n>` in a `prevents` list). The reviews compare the translated
+    values, so an effect that only has another number here is no change. A furni names an effect
+    when the stock table gives its classname a logic that reads one from its params
+    (`StockFurnitureLogics`; `EffectCustomParams` lists those logics and which fields).
+  - **An uploaded library** is the effect its file is drawn for when that is a free one of the
+    hotel's own, and else the next of those, stored renamed. Uploaded under the name of one of Habbo's, it is that effect
+    replaced, and its number is read as Habbo's.
+  - **A library taken away keeps its row**, so its number is never handed out again and the same
+    file uploaded later is the same effect.
+  - A library kept before effects were rows is given its row when the server first starts after
+    the upgrade (`EffectLibraries.AdoptAsync`), under its file's number unless an effect has that.
+- **An effect the hotel has** is a row whose library has a file. Only such an effect is given to
+  a player, sold in the catalogue or saved in a wired box (`IAvatarEffectProvider`,
+  `docs/avatar-effects.md`). The server reads the rows as it starts and whenever a library is
+  kept or removed; `:refresh effects` reads them again on a silo that did not make the change.
+- **How long one use of an effect lasts** is on its row (`duration_seconds`), set on the bundle's
+  page under **Assets**; empty is the hotel's usual length
+  (`Turbo:Effects:DefaultDurationSeconds`).
+- **A pet type's number** is its place in the client's list of pet types (`pet_types.id`,
+  `renderer.petTypes`), which pets in the database are numbered by.
+  - **Habbo's** has the place Habbo's `pet.configuration` gives it (`habbo_id`; `gnome` is both
+    26 and 27, two rows), unless a pet of the hotel's has that place, when it takes one of
+    the hotel's own.
+  - **The hotel's own** takes the next place of [its own](#the-hotels-own-numbers) as it is
+    uploaded. The places between Habbo's and those have an empty name in the published list.
+  - **A place is never given twice.** A pet whose library is taken away keeps its row, and a
+    publish writes an empty name at its place, so no type after it moves. A place the hotel's
+    published list names another pet at is held for that pet.
+  - The pets a hotel had before types were rows kept the places it had published them at; one
+    it never published got Habbo's place.
 
 ### What a player may wear
 
@@ -529,7 +719,9 @@ longer publishes them.
   has `furnituredata.url`, `productdata.url`, `figuredata.url` and `gamedata.urls.externalTexts`
   linked to theirs, with `/gamedata/<file>/0` as the value written while there is no `PublicUrl`
   (`scripts/sql/fresh-start/client-addresses.sql`; `upgrade-old-rows.sql` links an old hotel's, keeping the value each
-  had). To serve one from elsewhere (a CDN), give it a value of its own.
+  had). To serve one from elsewhere (a CDN), give it a value of its own. The same two scripts link
+  `recycler.number_of_slots` and `recycler.ducket_cost` to the recycler's settings
+  ([Settings](settings.md#external-variables-that-follow-a-setting)).
 - **A file's client setting can be changed** on **Sync & publish → Gamedata**, under **Files the
   client loads**, for a client that reads its address under another key: the key chosen follows
   the file (added if the hotel lacks it), and the key that did before is unlinked, keeping the
@@ -746,6 +938,28 @@ loading the old build after a change.
 - An item Habbo gives no `name` is written with its classname.
 - A player's club running out takes their club clothing off at their next login or look change, not
   the moment it runs out.
+- An uploaded clothing library that draws a part another library already draws does not replace
+  that part: it gets a number of its own. To redraw one of Habbo's parts, upload the library under
+  Habbo's library name.
+- One of Habbo's effects that has another number here (see
+  [Effect and pet numbers](#effect-and-pet-numbers)) keeps Habbo's number in three places:
+  - its inventory icon, `fx_icon_<n>` in `habbo-inventory-com`, so the effect is listed with no
+    picture until the hotel adds one under its own number (`asset.overlays`);
+  - its texts and product, when an asset sync gave it the number, until Habbo's texts and
+    product data are taken in again: a sync makes no gamedata change set, so the texts move
+    with the next import's;
+  - the six effects the client draws with a whole-figure cache by number (33 to 36, 38 and 39).
+- A furni of Habbo's that names an effect in its `customparams` is read in the hotel's numbers
+  only when the stock table knows its classname as such a furni. One that staff gave an effect
+  logic by hand keeps Habbo's number there.
+- A pet type of Habbo's that has another place here keeps Habbo's number in Habbo's texts
+  (`pet.type.<n>`, `pet.breed.<n>.<breed>`), products (`a0 pet<n>`) and in the pet behaviour the
+  server keys by type.
+- The effects the server will give are read per silo. A library uploaded on one silo is known on
+  another after `:refresh effects` there, or its next start.
+- A part Habbo's figure map lists under an id that is no number (`s03` and `s04` in
+  `hh_people_pool`) is no row and is left out of the figure map: a piece names its parts by
+  number, so no piece can name one.
 - Each silo checks Habbo and builds the file on its own. Definitions changed on one silo reach
   another's file within `FileCheckSeconds`, and a setting a variable follows within
   `Turbo:Settings:CheckSeconds`; **Rebuild** in the panel forces one on the silo it reaches.

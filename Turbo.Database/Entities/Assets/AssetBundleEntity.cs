@@ -19,9 +19,8 @@ public class AssetBundleEntity : TurboEntity
 {
     public const int NAME_MAX_LENGTH = 128;
     public const int ERROR_MAX_LENGTH = 512;
-    public const int IDS_MAX_LENGTH = 1024;
 
-    /// <summary>A body library lists hundreds of parts: a longtext's worth is kept.</summary>
+    /// <summary>The column is a longtext, from when it held a clothing library's hundreds of parts.</summary>
     public const int MAP_ENTRIES_MAX_LENGTH = 1024 * 1024;
 
     [Column("kind")]
@@ -51,18 +50,11 @@ public class AssetBundleEntity : TurboEntity
     public long Size { get; set; }
 
     /// <summary>
-    /// The ids that load it, comma separated: the effects sharing an effect's library, a pet's
-    /// type. Null for a furniture, which is found by its name.
-    /// </summary>
-    [Column("ids")]
-    [MaxLength(IDS_MAX_LENGTH)]
-    public string? Ids { get; set; }
-
-    /// <summary>
-    /// What the client's maps list it with, as a JSON array: a clothing library's parts
-    /// (<c>{"id":6360,"type":"ch"}</c>, the figure map's) or an effect library's effects
-    /// (<c>{"id":"dance.1","type":"dance"}</c>, the effect map's). Habbo's maps give them; an
-    /// upload's are read from its file when the map is built. Null when no map lists it.
+    /// What the client's effect map lists an effect library with when it is no numbered effect,
+    /// as a JSON array: a dance (<c>{"id":"dance.1","type":"dance"}</c>). Habbo's map gives them.
+    /// Null for every other bundle: a numbered effect is a row
+    /// (<see cref="Gamedata.AvatarEffectEntity"/>), and so are a clothing library's parts
+    /// (<see cref="Gamedata.FigurePartEntity"/>).
     /// </summary>
     [Column("map_entries", TypeName = "longtext")]
     [MaxLength(MAP_ENTRIES_MAX_LENGTH)]

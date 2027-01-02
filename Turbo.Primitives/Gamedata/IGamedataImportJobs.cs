@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Gamedata.Snapshots;
@@ -16,11 +17,13 @@ public interface IGamedataImportJobs
     public GamedataImportJobSnapshot? Current { get; }
 
     /// <summary>
-    /// Starts taking the release in. Null when there is no such release; throws
-    /// <see cref="System.InvalidOperationException"/> while another import runs.
+    /// Starts taking the release in, with the clashes staff said are Habbo's furni
+    /// (<see cref="IGamedataFurnitureService.ImportAsync"/>). Null when there is no such release;
+    /// throws <see cref="System.InvalidOperationException"/> while another import runs.
     /// </summary>
     public Task<GamedataImportJobSnapshot?> StartAsync(
         int releaseId,
+        IReadOnlyCollection<int> takeAsHabbo,
         PlayerId player,
         CancellationToken ct
     );

@@ -6,6 +6,7 @@ using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.Configuration;
 using Turbo.Habbo;
 using Turbo.Primitives.Gamedata;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Gamedata.Assets;
 
@@ -64,6 +65,7 @@ internal static class AssetServiceRegistration
         services.AddSingleton<IAssetBundleService>(sp =>
             sp.GetRequiredService<AssetBundleService>()
         );
+        services.AddSingleton<IContentSection, AssetBundleContentSection>();
         services.AddSingleton<IImageLibraryCopies, ImageLibraryCopies>();
         // First: the others read the folders it puts in order.
         services.AddHostedService<ImageLibraryMove>();

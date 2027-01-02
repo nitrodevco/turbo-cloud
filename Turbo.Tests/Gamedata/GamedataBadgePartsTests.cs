@@ -41,7 +41,6 @@ public sealed class GamedataBadgePartsTests : IDisposable
                 _fakes.Create<ICatalogSnapshotProvider<BuildersClubCatalog>>()
             ),
             _fakes.Create<IServerSettings>(),
-            new Fakes().Create<IAssetBundleStore>(),
             TimeProvider.System,
             new LoadedPluginGamedata(),
             NullLogger<GamedataFileService>.Instance

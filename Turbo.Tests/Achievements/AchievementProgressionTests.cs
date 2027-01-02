@@ -794,7 +794,7 @@ public sealed class AchievementProgressionTests : IDisposable
     [Fact]
     public async Task ZeroMembershipLevelRequiresAnEligibleIntervalEvenWithLegacyZeroProgress()
     {
-        var membership = AchievementDefaults.Definitions.Single(x => x.Key == "hc-duration");
+        var membership = Membership();
         _catalog.Current = [membership];
         _database.Insert(
             new AchievementProgressEntity
@@ -831,7 +831,7 @@ public sealed class AchievementProgressionTests : IDisposable
     [Fact]
     public async Task RevisedMembershipDisplayUnitsPreserveFrozenAwardsAndRawProgress()
     {
-        var legacy = AchievementDefaults.Definitions.Single(x => x.Key == "hc-duration") with
+        var legacy = Membership() with
         {
             Revision = 1,
             UnitDivisor = 86400,
@@ -858,7 +858,7 @@ public sealed class AchievementProgressionTests : IDisposable
             }
         );
         await NewGrain().ReconcileAsync(Ct);
-        _catalog.Current = [AchievementDefaults.Definitions.Single(x => x.Key == "hc-duration")];
+        _catalog.Current = [Membership()];
         await NewGrain().ReconcileAsync(Ct);
         await using var db = await _database.CreateDbContextAsync(Ct);
         var progress = await db.AchievementProgress.SingleAsync(Ct);
@@ -1285,7 +1285,7 @@ public sealed class AchievementProgressionTests : IDisposable
     [Fact]
     public async Task TheTwelveDaysOfChristmasExampleAwardsAtThreeSixNineAndTwelveDays()
     {
-        var example = ExampleDefinition("twelve-days-of-christmas");
+        var example = await AchievementExamplePack.PublishedAsync("twelve-days-of-christmas", Ct);
         var from = DateTime.UtcNow.Date.AddDays(-30);
         var until = from.AddDays(12);
         _catalog.Current = [example with { ActiveFromUtc = from, ActiveUntilUtc = until }];
@@ -1320,7 +1320,7 @@ public sealed class AchievementProgressionTests : IDisposable
     [Fact]
     public async Task TheChristmasRoomsExampleCountsOnlyTheListedRooms()
     {
-        var example = ExampleDefinition("visit-the-christmas-rooms");
+        var example = await AchievementExamplePack.PublishedAsync("visit-the-christmas-rooms", Ct);
         var from = DateTime.UtcNow.Date.AddDays(-30);
         _catalog.Current =
         [
@@ -1348,9 +1348,9 @@ public sealed class AchievementProgressionTests : IDisposable
     }
 
     [Fact]
-    public void TheChristmasExampleRunsForExactlyTwelveDays()
+    public async Task TheChristmasExampleRunsForExactlyTwelveDays()
     {
-        var example = ExampleDefinition("twelve-days-of-christmas");
+        var example = await AchievementExamplePack.PublishedAsync("twelve-days-of-christmas", Ct);
 
         Assert.Equal(new DateTime(2026, 12, 25, 0, 0, 0, DateTimeKind.Utc), example.ActiveFromUtc);
         Assert.Equal(TimeSpan.FromDays(12), example.ActiveUntilUtc - example.ActiveFromUtc);
@@ -1365,16 +1365,33 @@ public sealed class AchievementProgressionTests : IDisposable
         return (progress.Value, progress.EarnedLevel);
     }
 
-    private static AchievementDefinition ExampleDefinition(string name)
-    {
-        using var stream = typeof(AchievementProgressionTests).Assembly.GetManifestResourceStream(
-            $"Examples.Achievements.{name}.json"
-        );
-        Assert.NotNull(stream);
-        using var reader = new StreamReader(stream);
-
-        return AchievementDefinitionJson.ReadAll(reader.ReadToEnd()).Single();
-    }
+    /// <summary>
+    /// Habbo's club membership achievement: months as a member, a month being 31 days, with a
+    /// first level at nothing that only a member reaches.
+    /// </summary>
+    private static AchievementDefinition Membership() =>
+        new()
+        {
+            Id = 1006,
+            Key = "hc-duration",
+            Revision = 2,
+            Category = "identity",
+            Order = 1006,
+            Source = AchievementSources.HC,
+            Reducer = AchievementReducer.Maximum,
+            UnitDivisor = (int)TimeSpan.FromDays(31).TotalSeconds,
+            Levels =
+            [
+                .. new[] { 0, 12, 24, 36, 48 }.Select(
+                    (months, index) =>
+                        new AchievementLevelDefinition
+                        {
+                            Requirement = months,
+                            BadgeCode = $"ACH_VipHC{index + 1}",
+                        }
+                ),
+            ],
+        };
 
     private async Task<int> StateFactCountAsync()
     {

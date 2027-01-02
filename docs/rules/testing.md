@@ -70,6 +70,11 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   comes after the letters on MariaDB 10.11 and before them on MySQL 8. A migrated text column has the
   server's default collation for `utf8mb4` unless the model names one; `collation_server` and the
   collation the database was made with change nothing.
+- A row a `MySql*` test seeds with `ExecuteSqlRawAsync` gives every value as a parameter (`{0}`):
+  the statement's text is a format string, so the braces of a JSON value written into it are read
+  as placeholders. A null is the exception, written as `NULL` in a statement of its own (a
+  constant; building the text raises EF1003), because EF refuses a null parameter of no type. The
+  insert names every column that has no default (`updated_at`).
 - A test that reads a hotel's own git-ignored file (`appsettings.Development.json`,
   `appsettings.Production.json`) skips with `Assert.SkipUnless(File.Exists(...))` when the checkout
   has none, as CI's has neither; a file in the repository is read without one, so its absence fails.
@@ -104,4 +109,20 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `NewDefinitions.KeyOf(typeof(TLogic))` the key a logic class registers under. A room runs the
   logic its definition names, so a test of which logic a furni gets asks this, and a room test
   gives its furni that logic.
+- `NotesContentSection(name?, title?, order?)`: a content section (`docs/packs.md`) over
+  rows it keeps itself, for the rules every section shares. `.Put(note, text)` is a row staff
+  saved, `.TextOf(note)`, `.Remove(note)`, `.Writes`; `.Has` is what a note's `needs` may name
+  (a note naming something else waits), `.Stores` how the hotel stores a text, `.Fails` an
+  exception a write throws. A text `REFUSED` is refused. A note brings the one it `Needs` to a new
+  pack, of the section `NeedsOf` names, unless that one is in `EveryHotels`. `PruningNotesContentSection` is the same one
+  deleting what a pack no longer has, where a note whose text starts with `HELD` can't be removed. Its nodes are the hotel's (`INSTALL_NODE`, `EXPORT_NODE`), since the panel
+  resolves only nodes the hotel registers. `ContentSectionsTests` is where a real section is
+  tested, over its real editor.
+- `PackHarness(db, sections...)`: the pack installer over those sections and that database, as the Packs page
+  drives it. `.Zip(...)` makes a pack, `.InstallAsync` / `.PlanAsync` take one, `.InstallAgainAsync` and
+  `.PlanAgainAsync` read the kept files, `.LedgerAsync` is what the hotel holds of a pack, and
+  `.Choose(...)` the options with a choice made where the hotel differs. `.ExportAsync(selections)` is the
+  files of a new pack, and `.DraftAsync(section, key)` the rows one row brings to it and what it only names.
+- Text a test compares with text the code built is built the same way (`"a\nb\n"`), not a
+  multi-line raw string literal: `core.autocrlf` checks the literal out with CRLF on Windows.
 - Copy the shape of the one example test closest to your subject; there is no need to read them all.

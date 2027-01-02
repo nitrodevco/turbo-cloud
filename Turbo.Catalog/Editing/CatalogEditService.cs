@@ -135,6 +135,42 @@ public sealed partial class CatalogEditService(
         return Changed(editor, $"added the page {page.Localization}", page.Id, changes);
     }
 
+    public async Task<CatalogEditResult> CreateRootAsync(
+        PlayerId editor,
+        CatalogPageDraft draft,
+        CancellationToken ct
+    )
+    {
+        if (CheckPage(draft) is { } refused)
+            return refused;
+
+        // Both catalogs are cut from under the one root, and the normal one always holds it.
+        if (draft.Display != CatalogPageDisplay.Regular)
+            return CatalogEditResult.Refused("The catalog's root is a page of the normal catalog.");
+
+        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbScope = db.ConfigureAwait(false);
+
+        if (await db.CatalogPages.AnyAsync(x => x.ParentEntityId == null, ct).ConfigureAwait(false))
+            return CatalogEditResult.Refused("The catalog has a root already.");
+
+        var page = new CatalogPageEntity
+        {
+            ParentEntityId = null,
+            SortOrder = 0,
+            Localization = string.Empty,
+            Icon = 0,
+            Layout = string.Empty,
+            Display = draft.Display,
+        };
+
+        Apply(page, draft);
+        db.CatalogPages.Add(page);
+        var changes = await SaveAsync(db, ct).ConfigureAwait(false);
+
+        return Changed(editor, $"added the root page {page.Localization}", page.Id, changes);
+    }
+
     public async Task<CatalogEditResult> UpdatePageAsync(
         PlayerId editor,
         int pageId,
@@ -487,16 +523,8 @@ public sealed partial class CatalogEditService(
         CancellationToken ct
     )
     {
-        if (items.Count > CatalogPageLayouts.FEATURED_ITEMS_MAX)
-            return CatalogEditResult.Refused(
-                $"The front page shows {CatalogPageLayouts.FEATURED_ITEMS_MAX} featured items at most."
-            );
-
-        foreach (var item in items)
-        {
-            if (CheckFeaturedItem(item) is { } refused)
-                return CatalogEditResult.Refused(refused);
-        }
+        if (CheckFeaturedItems(items) is { } refused)
+            return CatalogEditResult.Refused(refused);
 
         var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
@@ -542,7 +570,12 @@ public sealed partial class CatalogEditService(
     /// A featured item the client can draw and open: a title, a picture path that fits, what it
     /// opens named the way the client looks it up, and an end that is still to come.
     /// </summary>
-    public string? CheckFeaturedItem(CatalogFeaturedItemDraft item)
+    public string? CheckFeaturedItems(IReadOnlyList<CatalogFeaturedItemDraft> items) =>
+        items.Count > CatalogPageLayouts.FEATURED_ITEMS_MAX
+            ? $"The front page shows {CatalogPageLayouts.FEATURED_ITEMS_MAX} featured items at most."
+            : items.Select(CheckFeaturedItem).FirstOrDefault(x => x is not null);
+
+    private string? CheckFeaturedItem(CatalogFeaturedItemDraft item)
     {
         if (item.Title.Trim().Length is 0 or > FEATURED_TITLE_MAX_LENGTH)
             return $"Give each featured item a title of up to {FEATURED_TITLE_MAX_LENGTH} characters.";

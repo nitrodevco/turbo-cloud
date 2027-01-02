@@ -10,7 +10,6 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Configuration;
-using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -20,8 +19,7 @@ namespace Turbo.Gamedata.Habbo;
 /// <summary>
 /// Fills a new hotel without staff (<see cref="GamedataConfig.FillNewHotel"/>): takes in Habbo's
 /// texts, product data, figure data and furniture, each only when the hotel never took any in, and
-/// once a sync has the artwork, publishes it to each asset host that never had all of it. The
-/// achievements, which can't be installed without the texts' badge names, follow the texts. It keeps
+/// once a sync has the artwork, publishes it to each asset host that never had all of it. It keeps
 /// nothing of its own: what the database has says what is left, so a restart goes on where it was.
 /// Later updates wait for staff, as on any hotel.
 /// </summary>
@@ -31,7 +29,6 @@ internal sealed class NewHotelFill(
     IGamedataImportJobs imports,
     IAssetJobs assetJobs,
     IAssetPublishService publishing,
-    IAchievementCatalog achievements,
     IOptions<GamedataConfig> config,
     TimeProvider time,
     ILogger<NewHotelFill> logger
@@ -42,7 +39,6 @@ internal sealed class NewHotelFill(
     private static readonly TimeSpan LOOK_EVERY = TimeSpan.FromSeconds(10);
 
     private DateTimeOffset _notBefore = DateTimeOffset.MinValue;
-    private bool _textsStarted;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -95,19 +91,9 @@ internal sealed class NewHotelFill(
         if (!await HasAsync<HabboTextVersionEntity, HabboTextEntity>(ct).ConfigureAwait(false))
         {
             if (await releases.GetLatestTextsAsync(ct).ConfigureAwait(false) is { } texts)
-            {
                 await imports.StartTextsAsync(texts.Id, SERVER, ct).ConfigureAwait(false);
-                _textsStarted = true;
-            }
 
             return false;
-        }
-
-        // A server that starts with the texts there installs them as it starts.
-        if (_textsStarted)
-        {
-            _textsStarted = false;
-            await achievements.ReloadAsync(ct).ConfigureAwait(false);
         }
 
         if (
@@ -131,7 +117,7 @@ internal sealed class NewHotelFill(
         if (!await HasAsync<HabboReleaseEntity, HabboFurnitureEntity>(ct).ConfigureAwait(false))
         {
             if (await releases.GetLatestAsync(ct).ConfigureAwait(false) is { } furniture)
-                await imports.StartAsync(furniture.Id, SERVER, ct).ConfigureAwait(false);
+                await imports.StartAsync(furniture.Id, [], SERVER, ct).ConfigureAwait(false);
 
             return false;
         }

@@ -118,6 +118,27 @@ public sealed class CatalogEditServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ACatalogHasOneRoot_AndItIsInTheNormalCatalog()
+    {
+        // Making one on a catalog that has none is in ContentSectionsTests, which starts empty.
+        var second = await _service.CreateRootAsync(Editor, Page("root"), Ct);
+        var builders = await _service.CreateRootAsync(
+            Editor,
+            Page("root", display: CatalogPageDisplay.BuildersClubOnly),
+            Ct
+        );
+        var unreadable = await _service.CreateRootAsync(Editor, Page("root", layout: " "), Ct);
+
+        second.Error.Should().Be("The catalog has a root already.");
+        builders.Error.Should().Be("The catalog's root is a page of the normal catalog.");
+        unreadable.Saved.Should().BeFalse("a root is checked as any page is");
+
+        await using var db = await _catalog.Db.CreateDbContextAsync(Ct);
+
+        (await db.CatalogPages.CountAsync(x => x.ParentEntityId == null, Ct)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task MovingAPage_PutsItWhereAsked_AndNumbersItsNewSiblingsInOrder()
     {
         (await _service.MovePageAsync(Editor, HIDDEN_PAGE, ROOT, 0, Ct)).Saved.Should().BeTrue();
@@ -344,36 +365,6 @@ public sealed class CatalogEditServiceTests : IDisposable
         (await ReadAsync(db => db.CatalogPages.SingleAsync(x => x.Id == CHILD, Ct)))
             .FolderOnly.Should()
             .BeFalse();
-    }
-
-    [Fact]
-    public async Task APageSafeFromImports_StaysSo_WhenASaveDoesNotSay()
-    {
-        async Task<bool> SafeAfterAsync(bool? safe)
-        {
-            (
-                await _service.UpdatePageAsync(
-                    Editor,
-                    CHILD,
-                    Page("Chairs") with
-                    {
-                        SafeFromImports = safe,
-                    },
-                    Ct
-                )
-            )
-                .Saved.Should()
-                .BeTrue();
-
-            return (
-                await ReadAsync(db => db.CatalogPages.SingleAsync(x => x.Id == CHILD, Ct))
-            ).SafeFromImports;
-        }
-
-        (await SafeAfterAsync(null)).Should().BeFalse();
-        (await SafeAfterAsync(true)).Should().BeTrue();
-        (await SafeAfterAsync(null)).Should().BeTrue();
-        (await SafeAfterAsync(false)).Should().BeFalse();
     }
 
     [Fact]

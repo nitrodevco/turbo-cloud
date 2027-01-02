@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Configuration;
@@ -17,7 +16,7 @@ namespace Turbo.Tests.Gamedata;
 /// </summary>
 public sealed class FigureDataProviderTests : IDisposable
 {
-    private const string TABLE = "gamedata_figure_records";
+    private const string TABLE = "figure_colors";
 
     private readonly SentCommands _sent = new();
     private readonly ManualTimeProvider _time = new();
@@ -30,21 +29,16 @@ public sealed class FigureDataProviderTests : IDisposable
     public FigureDataProviderTests()
     {
         _db = new SqliteDb(_sent);
-        _figures = new FigureDataProvider(
-            _db,
-            Options.Create(_config),
-            _time,
-            NullLogger<FigureDataProvider>.Instance
-        );
+        _figures = new FigureDataProvider(_db, Options.Create(_config), _time);
         _db.Insert(ChangeSet(5));
+        _db.Insert(new FigurePaletteEntity { Id = 1 });
         _db.Insert(
-            new GamedataFigureEntity
+            new FigureColorEntity
             {
                 Id = 1,
-                Kind = FigureRecordKind.Color,
-                Key = "1/1",
-                Group = "1",
-                Data = Color(club: 0),
+                FigurePaletteEntityId = 1,
+                Selectable = true,
+                Hex = "FFCB98",
             }
         );
     }
@@ -67,7 +61,7 @@ public sealed class FigureDataProviderTests : IDisposable
         }
 
         // Asked how many there are and which is the newest, and never for the records.
-        _sent.Reading(TABLE).Should().NotBeEmpty().And.NotContain(x => x.Contains("\"data\""));
+        _sent.Reading(TABLE).Should().NotBeEmpty().And.NotContain(x => x.Contains("\"hex\""));
     }
 
     [Fact]
@@ -108,7 +102,7 @@ public sealed class FigureDataProviderTests : IDisposable
     {
         await using var ctx = await _db.CreateDbContextAsync(Ct);
 
-        (await ctx.GamedataFigures.SingleAsync(Ct)).Data = Color(club);
+        (await ctx.FigureColors.SingleAsync(Ct)).Club = club;
         await ctx.SaveChangesAsync(Ct);
         _db.Insert(ChangeSet(changeSet));
     }
@@ -120,7 +114,4 @@ public sealed class FigureDataProviderTests : IDisposable
             Kind = GamedataChangeKind.Edit,
             Summary = "",
         };
-
-    private static string Color(int club) =>
-        $$"""{"palette":1,"id":1,"index":0,"club":{{club}},"selectable":true,"hex":"FFCB98"}""";
 }

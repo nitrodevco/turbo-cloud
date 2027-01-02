@@ -309,6 +309,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(IAssetSyncService),
                 typeof(IAssetJobs),
                 typeof(IGamedataFigureService),
+                typeof(IGamedataClothingService),
                 typeof(Turbo.Primitives.Figures.IPlayerClothingService),
                 typeof(IGamedataTextService),
                 typeof(IGamedataProductService),
@@ -321,6 +322,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(Turbo.Primitives.Catalog.IBonusRareService),
                 typeof(Turbo.Primitives.Catalog.IExpiringPageService),
                 typeof(Turbo.Primitives.Catalog.IVoucherService),
+                typeof(Turbo.Primitives.Catalog.Providers.IRecyclerPrizeProvider),
                 typeof(Turbo.Primitives.Quests.RewardTracks.IRewardTrackStore),
                 typeof(Turbo.Primitives.Campaigns.ICampaignCalendarService),
                 typeof(Turbo.Primitives.Achievements.IAchievementCatalog),
@@ -337,6 +339,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(ILoginTicketService),
                 typeof(Turbo.Primitives.Plugins.IPluginAdministration),
                 typeof(Turbo.Primitives.Plugins.IPluginSources),
+                typeof(Turbo.Primitives.Packs.IPacks),
                 typeof(Turbo.Primitives.Moderation.IModerationIssueService),
                 typeof(Turbo.Primitives.Moderation.IWordFilter),
                 typeof(IOptionsMonitor<Turbo.Database.Configuration.MovementsConfig>),
@@ -391,6 +394,7 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<AdminCatalogAddFurni>();
         services.AddSingleton<AdminCatalogImages>();
         services.AddSingleton<Turbo.Admin.Media.MediaLibrary>();
+        services.AddSingleton<Turbo.Admin.Assets.AssetFiles>();
         services.AddSingleton<Turbo.Admin.Content.AdminRewardTracks>();
         services.AddSingleton<Turbo.Admin.Content.AdminBadgeQueries>();
         services.AddSingleton<Turbo.Admin.Content.AdminNavigatorEditor>();
@@ -401,6 +405,7 @@ public sealed class AdminApiServerTests : IDisposable
         services.AddSingleton<Turbo.Admin.Content.AdminGroupQueries>();
         services.AddSingleton<Turbo.Admin.Content.AdminPetEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminCurrencyEditor>();
+        services.AddSingleton<Turbo.Admin.Catalog.AdminRecyclerEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminCurrencyNames>();
         services.AddSingleton<Turbo.Admin.Content.AdminQuestEditor>();
         services.AddSingleton<Turbo.Admin.Content.AdminPollEditor>();

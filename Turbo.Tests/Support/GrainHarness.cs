@@ -144,6 +144,9 @@ public static class GrainHarness
                 f.SetValue(grain, Turbo.Players.Policies.GamePolicies.None);
             else if (t == typeof(Turbo.Primitives.Moderation.IWordFilter))
                 f.SetValue(grain, new PassThroughWordFilter());
+            // The hotel has Habbo's effects unless a test puts its own in.
+            else if (t == typeof(Turbo.Primitives.Gamedata.IAvatarEffectProvider))
+                f.SetValue(grain, new HotelEffects());
             // No numbered clothing unless a test puts the real service in.
             else if (t == typeof(Turbo.Primitives.Figures.IPlayerClothingService))
                 f.SetValue(grain, fakes.Create<Turbo.Primitives.Figures.IPlayerClothingService>());

@@ -10,9 +10,12 @@ public sealed record ChatStyleList
     [Id(0)]
     public required ImmutableArray<ChatStyleDefinitionSnapshot> Styles { get; init; }
 
-    /// <summary>The lowest client id under 1000 no style has.</summary>
+    /// <summary>
+    /// The next free client id of the hotel's own range (<see cref="CustomNumbers.CHAT_STYLES"/>);
+    /// null when it is full.
+    /// </summary>
     [Id(1)]
-    public required int NextId { get; init; }
+    public required int? NextId { get; init; }
 
     /// <summary>The habbo-free-flow-chat-com bundle as built last; null before it was.</summary>
     [Id(2)]

@@ -9,6 +9,8 @@
   - Installing, updating and deploying a whole hotel on a Linux server (`docs/linux-server.md`): it asks everything on the terminal, writes `appsettings.Production.json` and builds. What only the database holds goes through `Turbo.Main setup`, never through SQL of its own.
 - `Turbo.Plugins/`
   - Runtime discovery, loading, start/stop, and unload lifecycle for plugins.
+- `Turbo.Packs/`
+  - Content packs (`docs/packs.md`): reading an uploaded one, planning and installing it through the content sections (`IContentSection`) the domain modules register, the ledger of what each gave, and the files kept for what still waits.
 - `Turbo.PacketHandlers/`
   - Incoming message handling orchestration and domain dispatch.
 - `Turbo.Events/`

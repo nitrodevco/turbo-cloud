@@ -1,15 +1,15 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
-using Turbo.Database.Context;
+using Turbo.Admin.Commands;
 using Turbo.Database.Entities.Room;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Furniture.Enums;
@@ -25,23 +25,24 @@ using Turbo.Primitives.Quests.RewardTracks;
 namespace Turbo.Admin.Content;
 
 /// <summary>
-/// The panel's reward tracks: changing them, taking Habbo's in from a capture of what its client
-/// was sent at login, and reading them again. Every change is written to the command log as
-/// <c>rewardtracks &lt;what&gt; &lt;track ids&gt;</c> from the <c>panel</c>, and the players online
-/// are sent the tracks again with <c>reload</c> set, so nobody needs a restart or a new login.
+/// The hotel's reward tracks as staff and packs change them: saving, removing and ordering
+/// them, and reading them again. Every change is written to the command log as
+/// <c>rewardtracks &lt;what&gt; &lt;track ids&gt;</c> from the <c>panel</c>, or from
+/// <c>pack</c> with <c>for &lt;pack key&gt;</c> after the ids when a pack made
+/// it, and the players online are sent the tracks again with <c>reload</c> set, so nobody needs
+/// a restart or a new login.
 /// </summary>
 public sealed class AdminRewardTracks(
     IRewardTrackStore store,
     IFurnitureDefinitionProvider definitions,
     ISessionGateway sessions,
     IGrainFactory grainFactory,
-    IDbContextFactory<TurboDbContext> dbCtxFactory,
+    AdminActionLog actions,
     TimeProvider time,
     ILogger<AdminRewardTracks> logger
 )
 {
     public const string COMMAND = "rewardtracks";
-    public const string SOURCE = "panel";
 
     private const string GENERIC_BOT_TYPE = "GENERIC";
 
@@ -110,16 +111,61 @@ public sealed class AdminRewardTracks(
                 .Select(x => new RewardTrackPrizeFurni(x.Id, x.Definition!.Id, x.Definition.Name)),
         ];
 
+    /// <summary>Saves one track; throws <see cref="ArgumentException"/> with why for one the rules refuse.</summary>
     public async Task<RewardTrackDefinition> SaveAsync(
         PlayerId staff,
         RewardTrackDefinition track,
         CancellationToken ct
     )
     {
-        await store.SaveAsync([track], ct).ConfigureAwait(false);
-        await ChangedAsync(staff, "save", [track.Id], ct).ConfigureAwait(false);
+        var saved = await SaveManyAsync([track], staff, packKey: null, dryRun: false, ct)
+            .ConfigureAwait(false);
 
-        return Get(track.Id)!;
+        return saved[0] is { } problem ? throw new ArgumentException(problem) : Get(track.Id)!;
+    }
+
+    /// <summary>
+    /// Saves tracks as one change, each added or replacing the track of its id, and answers
+    /// each in the order given: null, or why the rules refuse it
+    /// (<see cref="RewardTrackRules.Problem"/>). Each is checked with the hotel's other tracks and
+    /// the ones taken before it; a refused one is left out and the others are saved. On a dry
+    /// run nothing is saved. <paramref name="packKey"/> names the pack the
+    /// tracks are, for the command log; null for a change staff made on the panel.
+    /// </summary>
+    public async Task<ImmutableArray<string?>> SaveManyAsync(
+        IReadOnlyList<RewardTrackDefinition> tracks,
+        PlayerId staff,
+        string? packKey,
+        bool dryRun,
+        CancellationToken ct
+    )
+    {
+        var taken = new List<RewardTrackDefinition>(tracks.Count);
+        var answers = ImmutableArray.CreateBuilder<string?>(tracks.Count);
+
+        foreach (var track in tracks)
+        {
+            var replaced = taken.Select(x => x.Id).Append(track.Id).ToHashSet();
+            var problem = RewardTrackRules.Problem([
+                .. store.Tracks.Where(x => !replaced.Contains(x.Id)),
+                .. taken,
+                track,
+            ]);
+
+            answers.Add(problem);
+
+            if (problem is null)
+                taken.Add(track);
+        }
+
+        if (!dryRun && taken.Count > 0)
+        {
+            await store.SaveAsync(taken, ct).ConfigureAwait(false);
+            await ChangedAsync(staff, packKey, "save", [.. taken.Select(x => x.Id)], ct)
+                .ConfigureAwait(false);
+        }
+
+        return answers.MoveToImmutable();
     }
 
     public async Task<bool> DeleteAsync(PlayerId staff, string trackId, CancellationToken ct)
@@ -127,7 +173,7 @@ public sealed class AdminRewardTracks(
         if (!await store.DeleteAsync(trackId, ct).ConfigureAwait(false))
             return false;
 
-        await ChangedAsync(staff, "delete", [trackId], ct).ConfigureAwait(false);
+        await ChangedAsync(staff, packKey: null, "delete", [trackId], ct).ConfigureAwait(false);
 
         return true;
     }
@@ -143,7 +189,7 @@ public sealed class AdminRewardTracks(
     )
     {
         await store.ReorderAsync(trackIds, ct).ConfigureAwait(false);
-        await ChangedAsync(staff, "order", trackIds, ct).ConfigureAwait(false);
+        await ChangedAsync(staff, packKey: null, "order", trackIds, ct).ConfigureAwait(false);
 
         return List();
     }
@@ -151,7 +197,7 @@ public sealed class AdminRewardTracks(
     public async Task ReloadAsync(PlayerId staff, CancellationToken ct)
     {
         await store.ReloadAsync(ct).ConfigureAwait(false);
-        await ChangedAsync(staff, "reload", [], ct).ConfigureAwait(false);
+        await ChangedAsync(staff, packKey: null, "reload", [], ct).ConfigureAwait(false);
     }
 
     /// <summary>What taking the capture in would do; nothing is changed.</summary>
@@ -173,7 +219,13 @@ public sealed class AdminRewardTracks(
         if (changed.Count > 0)
         {
             await store.SaveAsync([.. changed.Select(x => x.Track)], ct).ConfigureAwait(false);
-            await ChangedAsync(staff, "import", [.. changed.Select(x => x.Track.Id)], ct)
+            await ChangedAsync(
+                    staff,
+                    packKey: null,
+                    "import",
+                    [.. changed.Select(x => x.Track.Id)],
+                    ct
+                )
                 .ConfigureAwait(false);
         }
 
@@ -412,55 +464,37 @@ public sealed class AdminRewardTracks(
         };
     }
 
+    /// <summary>
+    /// Logs the change and sends the players online the tracks again. One a pack made
+    /// is logged from <see cref="AdminActionLog.PACK_SOURCE"/>, with the pack named after the
+    /// tracks.
+    /// </summary>
     private async Task ChangedAsync(
         PlayerId staff,
+        string? packKey,
         string what,
         IReadOnlyList<string> trackIds,
         CancellationToken ct
     )
     {
-        await AuditAsync(staff, string.Join(' ', [what, .. trackIds]), ct).ConfigureAwait(false);
+        await actions
+            .WriteAsync(
+                COMMAND,
+                staff,
+                string.Join(
+                    ' ',
+                    [what, .. trackIds, .. packKey is null ? [] : new[] { "for", packKey }]
+                ),
+                CommandOutcome.Completed,
+                packKey is null ? AdminActionLog.SOURCE : AdminActionLog.PACK_SOURCE,
+                ct
+            )
+            .ConfigureAwait(false);
 
         foreach (var playerId in sessions.GetOnlinePlayerIds())
             grainFactory
                 .GetPlayerRewardTrackGrain(playerId)
                 .ReloadTracksAsync(CancellationToken.None)
                 .LogAndForget(logger, "send player {PlayerId} the changed reward tracks", playerId);
-    }
-
-    private async Task AuditAsync(PlayerId staff, string arguments, CancellationToken ct)
-    {
-        try
-        {
-            var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-            await using var dbScope = db.ConfigureAwait(false);
-
-            db.CommandLogs.Add(
-                new CommandLogEntity
-                {
-                    RoomEntityId = 0,
-                    PlayerEntityId = staff.Value,
-                    Command = COMMAND,
-                    Arguments =
-                        arguments.Length <= CommandLogEntity.ARGUMENTS_MAX_LENGTH
-                            ? arguments
-                            : arguments[..CommandLogEntity.ARGUMENTS_MAX_LENGTH],
-                    Outcome = CommandTelemetry.Name(CommandOutcome.Completed),
-                    ExecutionId = Guid.NewGuid(),
-                    Source = SOURCE,
-                }
-            );
-
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogError(
-                ex,
-                "Failed to write the command log entry for reward tracks {Arguments} by {Player}",
-                arguments,
-                staff
-            );
-        }
     }
 }

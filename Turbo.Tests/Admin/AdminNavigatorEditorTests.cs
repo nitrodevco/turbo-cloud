@@ -151,6 +151,68 @@ public sealed class AdminNavigatorEditorTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_event_category_takes_the_number_it_asks_for_and_keeps_it()
+    {
+        // The client titles one by its number (navigator.searchcode.title.eventcategory__5).
+        (await _editor.SaveEventCategoryAsync(0, new("Trading", null, 5), Ct)).Should().Be(5);
+
+        var taken = () => _editor.SaveEventCategoryAsync(0, new("Games", null, 5), Ct);
+        var moved = () => _editor.SaveEventCategoryAsync(5, new("Trading", null, 6), Ct);
+        var none = () => _editor.SaveEventCategoryAsync(0, new("Games", null, 0), Ct);
+
+        (await taken.Should().ThrowAsync<ArgumentException>()).WithMessage("*category 5 already*");
+        (await moved.Should().ThrowAsync<ArgumentException>()).WithMessage("*keeps its number*");
+        await none.Should().ThrowAsync<ArgumentException>();
+
+        // Its own number is no change, a name is only staff's label for it, and one that asks
+        // for no number takes the next free one.
+        (await _editor.SaveEventCategoryAsync(5, new("Trading", false, 5), Ct)).Should().Be(5);
+        (await _editor.SaveEventCategoryAsync(0, new("Trading", null), Ct)).Should().Be(6);
+
+        var batch = await _editor.SaveEventCategoriesAsync(
+            [new(0, new("Jobs", null, 10)), new(0, new("Friending", null, 10))],
+            dryRun: false,
+            Ct
+        );
+
+        batch.Select(x => (x.Id, x.Done)).Should().Equal((10, true), (0, false));
+        (await _editor.GetAsync(Ct))
+            .EventCategories.Select(x => (x.Id, x.Name, x.Visible))
+            .Should()
+            .BeEquivalentTo([(5, "Trading", false), (6, "Trading", true), (10, "Jobs", true)]);
+    }
+
+    [Fact]
+    public async Task A_batch_of_tabs_saves_what_is_taken_and_a_dry_run_saves_nothing()
+    {
+        BatchSave<NavigatorContextRequest>[] batch =
+        [
+            new(0, new("hotel_view", null, 1)),
+            new(0, new("hotel_view", null, 2)),
+            new(0, new("my world", null, 3)),
+            new(77, new("roomads_view", null, 4)),
+            new(0, new("official_view", false, 0)),
+        ];
+        bool[] taken = [true, false, false, false, true];
+
+        (await _editor.SaveContextsAsync(batch, dryRun: true, Ct))
+            .Select(x => x.Done)
+            .Should()
+            .Equal(taken);
+        (await _editor.GetAsync(Ct)).Contexts.Should().BeEmpty();
+
+        var saved = await _editor.SaveContextsAsync(batch, dryRun: false, Ct);
+
+        saved.Select(x => x.Done).Should().Equal(taken);
+        saved[1].Refusal.Should().Contain("hotel_view already");
+        saved[3].Refusal.Should().Contain("no tab 77");
+        (await _editor.GetAsync(Ct))
+            .Contexts.Select(x => (x.SearchCode, x.Visible, x.OrderNum))
+            .Should()
+            .Equal(("official_view", false, 0), ("hotel_view", true, 1));
+    }
+
+    [Fact]
     public async Task A_category_rooms_are_in_is_kept_until_they_move()
     {
         _db.Insert(

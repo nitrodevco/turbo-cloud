@@ -203,9 +203,10 @@ own_urls() {
 }
 
 # The names in them, once each; and those that have an https address, which need a certificate. Without
-# this computer's own, which lead here already, and bare addresses, for which there is none.
+# this computer's own, which lead here already, and bare addresses, for which there is none. With sed, as
+# grep fails when there is no https address, which ends the setup.
 own_names() { own_urls | names_in; }
-https_names() { own_urls | grep -E '^(https|wss):' | names_in; }
+https_names() { own_urls | sed -nE '/^(https|wss):/p' | names_in; }
 
 names_in() {
   local address name seen=""

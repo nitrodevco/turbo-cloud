@@ -102,6 +102,8 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
         ActivatorUtilities.CreateInstance<CatalogImageEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<MediaEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<GamedataEndpoints>(services).Map(secured);
+        ActivatorUtilities.CreateInstance<ClothingEndpoints>(services).Map(secured);
+        ActivatorUtilities.CreateInstance<ImportEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<AssetEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<AssetPublishEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<BrokenAssetEndpoints>(services).Map(secured);
@@ -109,6 +111,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
         ActivatorUtilities.CreateInstance<ContentEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<NavigatorPublicEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<RoomModelEndpoints>(services).Map(secured);
+        ActivatorUtilities.CreateInstance<RecyclerEndpoints>(services).Map(secured);
 
         var contentAccess = ActivatorUtilities.CreateInstance<ContentAccess>(services);
 
@@ -125,6 +128,7 @@ internal sealed class AdminApiRoutes(IServiceProvider services, IOptions<AdminCo
         ActivatorUtilities.CreateInstance<PermissionGroupEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PermissionPlayerEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PermissionLookupEndpoints>(services).Map(secured);
+        ActivatorUtilities.CreateInstance<PackEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PluginEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<PluginNoCodeEndpoints>(services).Map(secured);
         ActivatorUtilities.CreateInstance<ThemeAudienceEndpoints>(services).Map(secured);

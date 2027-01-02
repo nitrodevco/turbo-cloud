@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Assets.Conversion;
 using Turbo.Assets.Nitro;
 using Turbo.Database.Entities.Assets;
+using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.HandItems;
 using Turbo.Primitives.Gamedata.Enums;
@@ -196,7 +197,7 @@ public sealed class HandItemCatalogTests : IDisposable
                 ["hh_human_item.json"] = Encoding.UTF8.GetBytes(manifest),
                 ["hh_human_item_spritesheet.json"] = Encoding.UTF8.GetBytes(frames),
             },
-            """[{"id":311,"type":"ri"}]"""
+            carried: 311
         );
         var stale = await catalog.GetAsync(Ct);
         stale.Items.Should().Equal(good.Items);
@@ -259,7 +260,7 @@ public sealed class HandItemCatalogTests : IDisposable
                     }
                 ),
             },
-            """[{"id":311,"type":"ri"}]"""
+            carried: 311
         );
     }
 
@@ -267,7 +268,7 @@ public sealed class HandItemCatalogTests : IDisposable
         AssetBundleKind kind,
         string name,
         Dictionary<string, byte[]> files,
-        string? mapEntries = null
+        int? carried = null
     )
     {
         var hash = await _folder.Store.WriteAsync(
@@ -295,7 +296,27 @@ public sealed class HandItemCatalogTests : IDisposable
             db.AssetBundles.Add(row);
         }
         row.Hash = hash;
-        row.MapEntries = mapEntries;
+
+        // The carried part the figure map lists under the library, as a sync or an upload keeps it.
+        if (
+            carried is { } part
+            && !await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(
+                db.FigureParts,
+                x => x.Type == HandItemCatalog.CARRIED_PART && x.Number == part,
+                Ct
+            )
+        )
+            db.FigureParts.Add(
+                new FigurePartEntity
+                {
+                    Type = HandItemCatalog.CARRIED_PART,
+                    Number = part,
+                    Library = name,
+                    FileId = part,
+                    Listed = true,
+                }
+            );
+
         await db.SaveChangesAsync(Ct);
     }
 

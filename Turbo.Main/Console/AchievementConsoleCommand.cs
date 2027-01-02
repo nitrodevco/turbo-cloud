@@ -1,8 +1,4 @@
 using System;
-using System.Collections.Immutable;
-using System.IO;
-using System.Linq;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Achievements;
@@ -12,18 +8,14 @@ using Turbo.Primitives.Achievements.Enums;
 namespace Turbo.Main.Console;
 
 /// <summary>
-/// Everything here validates only unless <c>--apply &lt;operation-id&gt; &lt;reason&gt;</c> is given,
-/// which publishes one audited batch.
+/// Moves an achievement to another state, or reloads the catalog. A change of state validates
+/// only unless <c>--apply &lt;operation-id&gt; &lt;reason&gt;</c> is given, which publishes one audited
+/// revision. Definitions come and go as plugin content (<c>docs/packs.md</c>), not from here.
 /// </summary>
-internal sealed class AchievementConsoleCommand(
-    IAchievementCatalog catalog,
-    IAchievementPackRegistry packs,
-    AchievementSync sync
-)
+internal sealed class AchievementConsoleCommand(IAchievementCatalog catalog)
 {
     internal const string USAGE =
-        "achievement export|defaults <file>; achievement import|sync <file> [--apply <operation-id> <reason>]; "
-        + "achievement retire|unretire|disable|enable|offseason <key> [--apply <operation-id> <reason>]; achievement reload";
+        "achievement retire|unretire|disable|enable|offseason <key> [--apply <operation-id> <reason>]; achievement reload";
 
     public async Task RunAsync(string[] arguments, CancellationToken ct)
     {
@@ -40,53 +32,8 @@ internal sealed class AchievementConsoleCommand(
 
             return;
         }
-        var options = new JsonSerializerOptions { WriteIndented = true };
         switch (arguments[0])
         {
-            case "export":
-            case "defaults":
-                ImmutableArray<AchievementDefinition> data =
-                    arguments[0] == "defaults"
-                        ? [.. packs.Packs.SelectMany(x => x.Definitions)]
-                        : catalog.Current;
-                await File.WriteAllTextAsync(
-                        arguments[1],
-                        JsonSerializer.Serialize(data, options),
-                        ct
-                    )
-                    .ConfigureAwait(false);
-                System.Console.WriteLine($"Exported {data.Length} definitions.");
-                break;
-            case "import":
-                var (apply, operation, reason) = ParseApply(arguments, "import <file>");
-                var definitions = AchievementDefinitionJson.ReadAll(
-                    await File.ReadAllTextAsync(arguments[1], ct).ConfigureAwait(false)
-                );
-                await catalog
-                    .ImportAsync(definitions, apply, "console", reason, operation, ct)
-                    .ConfigureAwait(false);
-                System.Console.WriteLine(
-                    apply
-                        ? "Catalog published; existing progress and awards retained."
-                        : "Catalog valid. Dry run: nothing published."
-                );
-                break;
-            case "sync":
-                var (applySync, syncOperation, syncReason) = ParseApply(arguments, "sync <file>");
-                var report = await sync.SyncAsync(
-                        AchievementDefinitionJson.ReadAll(
-                            await File.ReadAllTextAsync(arguments[1], ct).ConfigureAwait(false)
-                        ),
-                        applySync,
-                        "console",
-                        syncReason,
-                        syncOperation,
-                        ct
-                    )
-                    .ConfigureAwait(false);
-                foreach (var line in report.ToLines(applySync))
-                    System.Console.WriteLine(line);
-                break;
             case "retire":
             case "unretire":
             case "disable":

@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
 namespace Turbo.Primitives.Achievements;
 
 /// <summary>
@@ -8,6 +12,18 @@ namespace Turbo.Primitives.Achievements;
 /// </summary>
 public static class AchievementBadgeCodes
 {
+    /// <summary>What the key of the text that names a badge starts with; the badge's code follows.</summary>
+    public const string NAME_KEY = "badge_name_";
+
+    /// <summary>What the key of the text that says what a badge is for starts with; the badge's code follows.</summary>
+    public const string DESCRIPTION_KEY = "badge_desc_";
+
+    /// <summary>The keys of the texts a badge may have: its name and what it is for, by its own code and by the one its levels share.</summary>
+    public static IEnumerable<string> TextKeysOf(string code) =>
+        new[] { code, BaseOf(code) }
+            .Distinct(StringComparer.Ordinal)
+            .SelectMany(x => new[] { NAME_KEY + x, DESCRIPTION_KEY + x });
+
     /// <summary>The code without its trailing level number; the code itself when it has none.</summary>
     public static string BaseOf(string code) => code[..LevelStart(code)];
 

@@ -60,7 +60,29 @@ public sealed class MySqlBuildOriginTests : IAsyncLifetime
         (await OriginAsync()).Should().Be(before);
     }
 
-    private async Task<string?> OriginAsync()
+    /// <summary>The figure data is made from several tables: a change in any is another origin.</summary>
+    [Fact]
+    public async Task ARowChangedInTheSecondOfTwoTables_IsAnotherOrigin()
+    {
+        Assert.SkipUnless(SERVER is not null, "TURBO_TEST_MYSQL is not set");
+
+        await RunAsync(
+            $"CREATE TABLE `{_database}`.`gamedata_texts` "
+                + "(`id` int PRIMARY KEY, `text_key` varchar(255), `value` longtext)"
+        );
+        await RunAsync($"INSERT INTO `{_database}`.`gamedata_texts` VALUES (1, 'a', 'Hello')");
+
+        var before = await OriginAsync(typeof(GamedataProductEntity), typeof(GamedataTextEntity));
+
+        before.Should().NotBeNull();
+
+        await RunAsync($"UPDATE `{_database}`.`gamedata_texts` SET `value` = 'Bye' WHERE id = 1");
+        (await OriginAsync(typeof(GamedataProductEntity), typeof(GamedataTextEntity)))
+            .Should()
+            .NotBe(before);
+    }
+
+    private async Task<string?> OriginAsync(params Type[] entities)
     {
         await using var db = new TurboDbContext(
             new DbContextOptionsBuilder<TurboDbContext>()
@@ -74,7 +96,9 @@ public sealed class MySqlBuildOriginTests : IAsyncLifetime
                 .Options
         );
 
-        return await BuildOrigin.OfAsync<GamedataProductEntity>(db, "stamp", besides: null, Ct);
+        return entities.Length == 0
+            ? await BuildOrigin.OfAsync<GamedataProductEntity>(db, "stamp", besides: null, Ct)
+            : await BuildOrigin.OfAsync(db, entities, "stamp", besides: null, Ct);
     }
 
     private static async Task RunAsync(string sql)

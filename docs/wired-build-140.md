@@ -211,7 +211,8 @@ that takes a second user (see [Not known](#not-known)).
     a teleport; the wired one is back after it. A trampoline's, a star shower's, a game team's and any
     other worn effect stay under it, and nothing is sent when they go on or off. `@effect` is the one
     shown.
-  - The sandbox box takes any effect up to `MaxEffectId` that `BlockedSandboxEffectIds` does not list.
+  - The sandbox box takes any effect the hotel has
+    (`docs/gamedata.md`, *Effect and pet numbers*) that `BlockedSandboxEffectIds` does not list.
 - **User Has Effect** compares the effect shown, and passes for the effect of any of its furni.
 - **Set Speech Visibility** is asked before the line goes out: the "User Says Keyword" stacks the
   line sets off are tried without running their effects, and only their audience gets the line, the

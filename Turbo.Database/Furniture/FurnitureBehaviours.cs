@@ -16,7 +16,9 @@ namespace Turbo.Database.Furniture;
 /// every new item is plain furniture until staff give it a logic. Their logic is known through
 /// <see cref="StockFurnitureLogics"/>; what else it needs (a crackable's states and contents, a
 /// vending machine's hand items) a definition on it is given from here when the furni library
-/// imports it or fixes its logic (<c>FurnitureBehaviourApplier</c> in Turbo.Gamedata).
+/// imports it or fixes its logic (<c>FurnitureBehaviourApplier</c> in Turbo.Gamedata). What an
+/// installed pack says of a furni (<c>content/furniture-behaviours.json</c>, <c>docs/packs.md</c>)
+/// comes before what is here (<c>FurnitureBehaviourSet</c>).
 /// <list type="bullet">
 /// <item><c>crackable</c>: the six crackable classes. Each gets its asset's state count, its usage
 /// (<c>&lt;everyone-can-use/&gt;</c> makes it everyone's, else room rights), whether it is walked on

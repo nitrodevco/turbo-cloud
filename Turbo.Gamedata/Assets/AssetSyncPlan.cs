@@ -8,8 +8,8 @@ namespace Turbo.Gamedata.Assets;
 /// <summary>
 /// What a sync does with each of Habbo's libraries, against what the hotel knows of it: an upload
 /// is left alone; one the hotel has at Habbo's revision (or failed at it in a way that won't pass)
-/// is up to date, its ids brought to Habbo's; the rest are downloaded. The sync and its preview
-/// both go by this, so the preview lists what the sync would take.
+/// is up to date; the rest are downloaded. The sync and its preview both go by this, so the
+/// preview lists what the sync would take.
 /// </summary>
 internal static class AssetSyncPlan
 {
@@ -47,9 +47,6 @@ internal static class AssetSyncPlan
                 {
                     plan.UpToDate++;
 
-                    if (row.Ids != library.Ids)
-                        plan.IdsChanged.Add(library);
-
                     continue;
                 }
             }
@@ -72,8 +69,7 @@ internal static class AssetSyncPlan
         AssetBundleSource Source,
         bool HasFile,
         string? Error,
-        bool Retry,
-        string? Ids
+        bool Retry
     );
 
     /// <summary>A library to download, why, and the hotel's row of it when it has one.</summary>
@@ -83,9 +79,6 @@ internal static class AssetSyncPlan
     {
         /// <summary>The libraries to download, in Habbo's order.</summary>
         public List<Pending> Todo { get; } = [];
-
-        /// <summary>Up-to-date libraries whose ids Habbo now lists otherwise.</summary>
-        public List<HabboLibrary> IdsChanged { get; } = [];
 
         public int UpToDate { get; set; }
 

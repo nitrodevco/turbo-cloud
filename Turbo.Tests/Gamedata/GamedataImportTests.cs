@@ -4,7 +4,6 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Turbo.Catalog.Providers;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
@@ -12,13 +11,11 @@ using Turbo.Furniture;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Gamedata.History;
 using Turbo.Habbo;
 using Turbo.Primitives.Action;
-using Turbo.Primitives.Catalog.Enums;
-using Turbo.Primitives.Catalog.Providers;
-using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.ExtraData;
 using Turbo.Primitives.Furniture.Providers;
@@ -26,7 +23,6 @@ using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Primitives.Rooms.Providers;
 using Turbo.Primitives.Texts;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
@@ -57,6 +53,10 @@ public sealed partial class GamedataImportTests : IDisposable
     private readonly GamedataFurnitureService _furniture;
     private readonly GamedataHistoryService _history;
     private readonly IGamedataFileService _files;
+    private readonly Arrivals _arrived;
+
+    // The hotel has the example pack of furniture behaviours installed.
+    private readonly InstalledPackItems _packs = FurnitureBehaviourExamplePack.Installed();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -65,54 +65,15 @@ public sealed partial class GamedataImportTests : IDisposable
         var config = Options.Create(new GamedataConfig());
         var definitions = _fakes.Create<IFurnitureDefinitionProvider>();
         var writes = new GamedataWriteLock();
-        var offers = new FurnitureOfferCatalog(
-            new CatalogSnapshotProvider<NormalCatalog>(
-                _db,
-                NullLogger<ICatalogSnapshotProvider<NormalCatalog>>.Instance,
-                definitions,
-                CatalogType.Normal
-            ),
-            new CatalogSnapshotProvider<BuildersClubCatalog>(
-                _db,
-                NullLogger<ICatalogSnapshotProvider<BuildersClubCatalog>>.Instance,
-                definitions,
-                CatalogType.BuildersClub
-            )
-        );
-
-        var habboItems = new HabboReleaseItems(_db, config);
-        var furnitureFiles = new HabboFurnitureFiles(
-            _db,
-            config,
-            new HabboGamedataClient(
-                _fakes.Create<System.Net.Http.IHttpClientFactory>(),
-                NullLogger<HabboGamedataClient>.Instance
-            ),
-            NullLogger<HabboFurnitureFiles>.Instance
-        );
 
         _files = _fakes.Create<IGamedataFileService>();
         _fakes.RegisterLogics(LOGICS);
-        _furniture = new GamedataFurnitureService(
+        _furniture = TestFurniLibrary.Create(
             _db,
-            config,
-            definitions,
-            _files,
-            offers,
-            habboItems,
-            furnitureFiles,
-            new FurnitureStatusIndex(
-                _db,
-                habboItems,
-                furnitureFiles,
-                offers,
-                _fakes.Create<IRoomObjectLogicProvider>()
-            ),
+            _fakes,
             writes,
-            _fakes.Create<IRoomObjectLogicProvider>(),
-            _fakes.Create<IAssetBundleStore>(),
-            TimeProvider.System,
-            NullLogger<GamedataFurnitureService>.Instance
+            behaviours: new FurnitureBehaviourLibrary(_packs),
+            retry: _arrived = new Arrivals(writes)
         );
         _history = new GamedataHistoryService(
             _db,
@@ -137,7 +98,7 @@ public sealed partial class GamedataImportTests : IDisposable
 
         preview!.Added.Should().Be(2);
 
-        var changeSet = await _furniture.ImportAsync(release, STAFF, Ct);
+        var changeSet = await _furniture.ImportAsync(release, [], STAFF, Ct);
 
         changeSet!.Kind.Should().Be(GamedataChangeKind.Import);
 
@@ -160,9 +121,123 @@ public sealed partial class GamedataImportTests : IDisposable
     }
 
     [Fact]
+    public async Task a_clothing_furni_gives_habbos_piece_by_the_number_the_hotel_gave_it()
+    {
+        // The hotel had a piece 900 of its own when Habbo's arrived, so Habbo's 900 is its 1002.
+        _db.Insert(
+            new HabboFigureVersionEntity
+            {
+                Id = 1,
+                Domain = "com",
+                Hash = "figures",
+                Content = [],
+                CheckedAt = DateTime.UtcNow,
+            }
+        );
+        _db.Insert(
+            new HabboFigureEntity
+            {
+                Kind = FigureRecordKind.Set,
+                Key = "900",
+                Data = "{}",
+                FigureId = 1002,
+                HabboFigureVersionEntityId = 1,
+            }
+        );
+
+        JsonObject Clothing(string pieces, string name = "Shirt")
+        {
+            var item = Item(Chair(xdim: 1, name), 4100, "clothing_shirt");
+
+            item["specialtype"] = (int)FurnitureCategory.FigurePurchasableSet;
+            item["customparams"] = pieces;
+
+            return item;
+        }
+
+        // Any other furni's parameters are its own business, whatever numbers they hold.
+        JsonObject Other()
+        {
+            var chair = Chair(xdim: 1);
+
+            chair["customparams"] = "900";
+
+            return chair;
+        }
+
+        await _furniture.ImportAsync(Release(1, Clothing("900,901"), Other()), [], STAFF, Ct);
+
+        var definitions = (await DefinitionsAsync()).ToDictionary(x => x.Name);
+
+        definitions["clothing_shirt"].CustomParams.Should().Be("1002,901");
+        definitions["chair_norja"].CustomParams.Should().Be("900");
+
+        // Habbo's next release only renames it: the pieces are the same, so nothing else differs.
+        var next = Release(2, Clothing("900,901", "Blouse"), Other());
+        var preview = await _furniture.PreviewImportAsync(next, Ct);
+
+        preview!.Items.Single().Fields.Select(x => x.Field).Should().Equal("name");
+
+        // And one that adds a piece reaches the furni, still in the hotel's numbers.
+        await _furniture.ImportAsync(Release(3, Clothing("900,901,950"), Other()), [], STAFF, Ct);
+        (await DefinitionsAsync())
+            .Single(x => x.Name == "clothing_shirt")
+            .CustomParams.Should()
+            .Be("1002,901,950");
+    }
+
+    [Fact]
+    public async Task an_effect_furni_names_habbos_effect_by_the_number_the_hotel_gave_it()
+    {
+        // The hotel had an effect 116 of its own when Habbo's arrived, so Habbo's 116 is its 300.
+        _db.Insert(new AvatarEffectEntity { Id = 116, Library = "MyGlow" });
+        _db.Insert(
+            new AvatarEffectEntity
+            {
+                Id = 300,
+                Library = "Spotlight",
+                HabboId = 116,
+            }
+        );
+
+        static JsonObject Furni(int id, string className, string customParams, string name)
+        {
+            var item = Item(Chair(xdim: 1, name), id, className);
+
+            item["customparams"] = customParams;
+
+            return item;
+        }
+
+        // A box that puts the effect on, a saddle that names it last, and ice that names four.
+        JsonObject[] Items(string boxName = "Effect box") =>
+            [
+                Furni(4200, "fxbox_fx116", "116", boxName),
+                Furni(4201, "horse_saddle1", "15 4 10 0 116", "Saddle"),
+                Furni(4202, "es_skating_ice", "38,116,45,46,1", "Ice"),
+                // Any other furni's parameters are its own business, whatever numbers they hold.
+                Furni(4203, "chair_norja", "116", "Chair"),
+            ];
+
+        await _furniture.ImportAsync(Release(1, Items()), [], STAFF, Ct);
+
+        var definitions = (await DefinitionsAsync()).ToDictionary(x => x.Name);
+
+        definitions["fxbox_fx116"].CustomParams.Should().Be("300");
+        definitions["horse_saddle1"].CustomParams.Should().Be("15 4 10 0 300");
+        definitions["es_skating_ice"].CustomParams.Should().Be("38,300,45,46,1");
+        definitions["chair_norja"].CustomParams.Should().Be("116");
+
+        // Habbo's next release only renames the box: the effects are the same, so nothing else differs.
+        var preview = await _furniture.PreviewImportAsync(Release(2, Items("Box of effects")), Ct);
+
+        preview!.Items.Single().Fields.Select(x => x.Field).Should().Equal("name");
+    }
+
+    [Fact]
     public async Task habbos_changes_reach_what_the_hotel_left_alone_and_not_what_it_changed()
     {
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
 
         var chairId = (await DefinitionsAsync()).Single().Id;
 
@@ -179,7 +254,7 @@ public sealed partial class GamedataImportTests : IDisposable
         preview!.Updated.Should().Be(1);
         preview.Items.Single().Fields.Should().Contain(x => x.Field == "name" && x.Kept);
 
-        await _furniture.ImportAsync(next, STAFF, Ct);
+        await _furniture.ImportAsync(next, [], STAFF, Ct);
 
         var chair = (await DefinitionsAsync()).Single();
 
@@ -190,7 +265,7 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task a_preview_is_worked_out_once_until_what_it_is_made_from_changes()
     {
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
 
         var next = Release(2, Chair(xdim: 2));
         var first = await _furniture.PreviewImportAsync(null, Ct);
@@ -222,7 +297,7 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task the_servers_own_columns_are_edited_kept_through_imports_and_rolled_back()
     {
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
 
         var chairId = (await DefinitionsAsync()).Single().Id;
         var edit = await _furniture.UpdateDefinitionAsync(
@@ -256,7 +331,7 @@ public sealed partial class GamedataImportTests : IDisposable
         JsonNode.Parse(edit.Item)!.AsObject().Should().NotContainKey("logic");
 
         // Habbo's next release changes the chair; the server's own columns stay the hotel's.
-        await _furniture.ImportAsync(Release(2, Chair(xdim: 2)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(2, Chair(xdim: 2)), [], STAFF, Ct);
 
         chair = (await DefinitionsAsync()).Single();
         chair.Width.Should().Be(2);
@@ -277,7 +352,7 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task a_server_column_it_cant_hold_or_an_identity_taken_is_refused_and_changes_nothing()
     {
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
 
         var chairId = (await DefinitionsAsync()).Single().Id;
 
@@ -390,7 +465,7 @@ public sealed partial class GamedataImportTests : IDisposable
                 }
             );
 
-        var changeSet = await _furniture.ImportAsync(release, STAFF, Ct);
+        var changeSet = await _furniture.ImportAsync(release, [], STAFF, Ct);
 
         (await DefinitionsAsync())
             .ToDictionary(x => x.Name, x => x.Logic)
@@ -490,7 +565,7 @@ public sealed partial class GamedataImportTests : IDisposable
                 }
             );
 
-        await _furniture.ImportAsync(release, STAFF, Ct);
+        await _furniture.ImportAsync(release, [], STAFF, Ct);
 
         (await DefinitionsAsync())
             .ToDictionary(x => x.Name, x => x.Logic)
@@ -509,9 +584,9 @@ public sealed partial class GamedataImportTests : IDisposable
 
     // Installed from nothing 2026-10-29: a data migration had run on an empty table, so the
     // fridges the import then made handed nothing out, and the crackables held nothing.
-    // The import gives a new definition its class's behaviour itself.
+    // The import gives a new definition the behaviour an installed pack has for it itself.
     [Fact]
-    public async Task a_new_item_gets_the_behaviour_sulakes_data_gives_its_class()
+    public async Task a_new_item_gets_the_behaviour_an_installed_pack_has_for_its_classname()
     {
         _fakes.RegisterLogics([.. LOGICS, "vending_machine", "crackable", "floor_hole"]);
         var release = Release(
@@ -539,7 +614,7 @@ public sealed partial class GamedataImportTests : IDisposable
                 }
             );
 
-        await _furniture.ImportAsync(release, STAFF, Ct);
+        await _furniture.ImportAsync(release, [], STAFF, Ct);
 
         var made = (await DefinitionsAsync()).ToDictionary(x => x.Name);
 
@@ -600,7 +675,7 @@ public sealed partial class GamedataImportTests : IDisposable
                 }
             );
 
-        await _furniture.ImportAsync(release, STAFF, Ct);
+        await _furniture.ImportAsync(release, [], STAFF, Ct);
 
         var made = (await DefinitionsAsync()).ToDictionary(x => x.Name);
 
@@ -620,8 +695,7 @@ public sealed partial class GamedataImportTests : IDisposable
 
     [Theory]
     [InlineData("fridge", new[] { 3, 4, 5, 6 }, true, FurnitureUsageType.Everybody)]
-    [InlineData("rare_icecream*2", new[] { 4 }, true, FurnitureUsageType.Everybody)]
-    [InlineData("classic7_fridge", new[] { 42, 43, 66 }, false, FurnitureUsageType.Everybody)]
+    [InlineData("rare_icecream*3", new[] { 4 }, true, FurnitureUsageType.Everybody)]
     [InlineData("classic7_drinkdispenser", new[] { 29, 30 }, false, FurnitureUsageType.Controller)]
     public async Task a_new_vending_definition_uses_its_known_hand_items_and_usage_policy(
         string className,
@@ -633,7 +707,7 @@ public sealed partial class GamedataImportTests : IDisposable
         _fakes.RegisterLogics(["default_floor", "default_wall", "vending_machine"]);
         _db.Insert(AssetFile(1, HabboFurnitureFiles.AssetName(className), 61856, 2));
         var release = Release(1, Categorised(Item(Chair(1), 40, className), "vending_machine"));
-        var changeSet = await _furniture.ImportAsync(release, STAFF, Ct);
+        var changeSet = await _furniture.ImportAsync(release, [], STAFF, Ct);
         var definition = (await DefinitionsAsync()).Single();
         definition.Logic.Should().Be("vending_machine");
         definition.UsagePolicy.Should().Be(usage);
@@ -689,7 +763,7 @@ public sealed partial class GamedataImportTests : IDisposable
         item.Logic.GetState()
             .Should()
             .Be(animates && usage == FurnitureUsageType.Everybody ? 1 : 0);
-        (await _furniture.ImportAsync(release, STAFF, Ct)).Should().BeNull();
+        (await _furniture.ImportAsync(release, [], STAFF, Ct)).Should().BeNull();
         (await DefinitionsAsync()).Single().ExtraData.Should().Be(definition.ExtraData);
     }
 
@@ -709,7 +783,7 @@ public sealed partial class GamedataImportTests : IDisposable
         var preview = await _furniture.PreviewImportAsync(release, Ct);
         preview!.Items.Single(x => x.ClassName == "bling_fridge").Logic.Should().Be("bling_fridge");
         preview.Items.Single(x => x.ClassName == "fridge").Logic.Should().Be("default_wall");
-        await _furniture.ImportAsync(release, STAFF, Ct);
+        await _furniture.ImportAsync(release, [], STAFF, Ct);
         var definitions = await DefinitionsAsync();
         definitions.Should().HaveCount(3);
         definitions
@@ -728,6 +802,7 @@ public sealed partial class GamedataImportTests : IDisposable
         _fakes.RegisterLogics(["default_floor", "default_wall", "vending_machine"]);
         await _furniture.ImportAsync(
             Release(1, Categorised(Item(Chair(1), 40, "fridge"), "vending_machine")),
+            [],
             STAFF,
             Ct
         );
@@ -746,6 +821,7 @@ public sealed partial class GamedataImportTests : IDisposable
         );
         await _furniture.ImportAsync(
             Release(2, Categorised(Item(Chair(2), 40, "fridge"), "vending_machine")),
+            [],
             STAFF,
             Ct
         );
@@ -766,6 +842,7 @@ public sealed partial class GamedataImportTests : IDisposable
 
         await _furniture.ImportAsync(
             Release(1, Item(Chair(xdim: 1), 40, "wf_act_send_message")),
+            [],
             STAFF,
             Ct
         );
@@ -789,7 +866,7 @@ public sealed partial class GamedataImportTests : IDisposable
         preview!.Items.Should().OnlyContain(x => x.Action != FurnitureImportAction.Add);
         preview.Items.Should().OnlyContain(x => x.Logic == null);
 
-        await _furniture.ImportAsync(next, STAFF, Ct);
+        await _furniture.ImportAsync(next, [], STAFF, Ct);
 
         var definitions = await DefinitionsAsync();
 
@@ -806,24 +883,150 @@ public sealed partial class GamedataImportTests : IDisposable
             );
     }
 
+    /// <summary>
+    /// Habbo's number for an item is the hotel's too, unless a furni of the hotel's own has it:
+    /// then the item gets one of the hotel's own, far above any Habbo will use.
+    /// </summary>
     [Fact]
-    public async Task a_habbo_id_the_hotel_uses_for_its_own_furniture_gives_the_new_item_a_free_one()
+    public async Task a_habbo_id_the_hotel_uses_for_its_own_furniture_gives_the_new_item_one_of_the_hotels()
     {
         _db.Insert(Definition(30, "my_own_chair"));
 
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(
+            Release(1, Chair(xdim: 1), Item(Chair(xdim: 1), 31, "lamp"), Poster()),
+            [],
+            STAFF,
+            Ct
+        );
 
-        var chair = (await DefinitionsAsync()).Single(x => x.Name == "chair_norja");
+        (await DefinitionsAsync())
+            .Select(x => (x.Name, x.SpriteId))
+            .Should()
+            .BeEquivalentTo([
+                ("my_own_chair", 30),
+                ("chair_norja", 50_000),
+                ("lamp", 31),
+                ("poster", 4001),
+            ]);
+    }
 
-        chair.SpriteId.Should().Be(31);
+    /// <summary>
+    /// A furni the hotel made, of a classname Habbo adds in a later release, is not Habbo's item:
+    /// the import leaves it out and says so, where it used to write Habbo's values over it.
+    /// </summary>
+    [Fact]
+    public async Task a_hotel_classname_habbo_adds_later_is_reported_and_not_merged()
+    {
+        await _furniture.ImportAsync(Release(1, Poster()), [], STAFF, Ct);
+        _db.Insert(Definition(50_000, "chair_norja", id: 500));
+
+        var next = Release(2, Poster(), Chair(xdim: 2));
+        var preview = await _furniture.PreviewImportAsync(next, Ct);
+
+        (preview!.Clashes, preview.Added, preview.Updated).Should().Be((1, 0, 0));
+
+        var clash = preview.Items.Should().ContainSingle().Subject;
+
+        (clash.Action, clash.ClassName, clash.DefinitionId)
+            .Should()
+            .Be((FurnitureImportAction.Clash, "chair_norja", 500));
+        clash.Fields.Should().Contain(x => x.Field == "xdim" && x.Incoming == "2");
+
+        await _furniture.ImportAsync(next, [], STAFF, Ct);
+
+        var mine = (await DefinitionsAsync()).Single(x => x.Id == 500);
+
+        (mine.Width, mine.CanSit, mine.PublicName).Should().Be((1, false, null));
+        (await HabboRecordsAsync()).Should().Equal("poster");
+
+        // It is still a clash in the release after: nothing took it as Habbo's.
+        (
+            await _furniture.PreviewImportAsync(
+                Release(3, Poster(), Chair(xdim: 2, name: "Dining Chair")),
+                Ct
+            )
+        )!
+            .Clashes.Should()
+            .Be(1);
+    }
+
+    /// <summary>
+    /// Taking a clash as Habbo's is the first import of a definition the hotel already had: what
+    /// only the furnidata holds becomes Habbo's, the server's columns stay the hotel's, and later
+    /// releases reach it as they reach any of Habbo's furni.
+    /// </summary>
+    [Fact]
+    public async Task a_clash_staff_take_as_habbos_is_merged_and_is_habbos_from_then_on()
+    {
+        await _furniture.ImportAsync(Release(1, Poster()), [], STAFF, Ct);
+        _db.Insert(Definition(50_000, "chair_norja", id: 500));
+
+        await _furniture.ImportAsync(Release(2, Poster(), Chair(xdim: 2)), [500], STAFF, Ct);
+
+        var chair = (await DefinitionsAsync()).Single(x => x.Id == 500);
+
+        (chair.Width, chair.CanSit, chair.PublicName).Should().Be((1, false, "Chair"));
+        (await HabboRecordsAsync()).Should().Equal("chair_norja", "poster");
+
+        var later = await _furniture.PreviewImportAsync(
+            Release(3, Poster(), Chair(xdim: 2, name: "Dining Chair")),
+            Ct
+        );
+
+        (later!.Clashes, later.Updated).Should().Be((0, 1));
+    }
+
+    /// <summary>
+    /// A hotel that has taken no release yet (one copied from another emulator, say) has only
+    /// definitions of its own, and the first release's items are those furni.
+    /// </summary>
+    [Fact]
+    public async Task a_hotel_with_no_habbo_release_yet_takes_its_definitions_as_habbos()
+    {
+        _db.Insert(Definition(50_000, "chair_norja", id: 500));
+
+        var first = Release(1, Chair(xdim: 2));
+
+        (await _furniture.PreviewImportAsync(first, Ct))!.Clashes.Should().Be(0);
+
+        await _furniture.ImportAsync(first, [], STAFF, Ct);
+
+        (await DefinitionsAsync()).Single().PublicName.Should().Be("Chair");
+        (await HabboRecordsAsync()).Should().Equal("chair_norja");
+    }
+
+    /// <summary>A definition that is Habbo's item in every field Habbo gives is no clash to ask about.</summary>
+    [Fact]
+    public async Task a_hotel_definition_that_equals_habbos_item_is_taken_as_habbos_without_asking()
+    {
+        await _furniture.ImportAsync(Release(1, Poster(), Chair(xdim: 1)), [], STAFF, Ct);
+
+        // The chair as a hotel would have made it itself: the same furni, with no record of Habbo's.
+        await using (var dbCtx = await _db.CreateDbContextAsync(Ct))
+            await dbCtx
+                .HabboFurniture.Where(x => x.ClassName == "chair_norja")
+                .ExecuteDeleteAsync(Ct);
+
+        var next = Release(2, Poster(), Chair(xdim: 1), Item(Chair(xdim: 1), 31, "lamp"));
+
+        (await _furniture.PreviewImportAsync(next, Ct))!.Clashes.Should().Be(0);
+
+        await _furniture.ImportAsync(next, [], STAFF, Ct);
+
+        (await HabboRecordsAsync()).Should().Equal("chair_norja", "lamp", "poster");
     }
 
     [Fact]
     public async Task rolling_an_import_back_removes_what_it_made_and_restores_what_it_changed()
     {
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
 
-        var second = await _furniture.ImportAsync(Release(2, Chair(xdim: 2), Poster()), STAFF, Ct);
+        var second = await _furniture.ImportAsync(
+            Release(2, Chair(xdim: 2), Poster()),
+            [],
+            STAFF,
+            Ct
+        );
 
         var result = await _history.RollbackAsync(second!.Id, STAFF, Ct);
 
@@ -843,9 +1046,9 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task a_rollback_keeps_what_was_changed_again_since_and_cant_be_repeated()
     {
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
 
-        var second = await _furniture.ImportAsync(Release(2, Chair(xdim: 2)), STAFF, Ct);
+        var second = await _furniture.ImportAsync(Release(2, Chair(xdim: 2)), [], STAFF, Ct);
         var chairId = (await DefinitionsAsync()).Single().Id;
 
         await _furniture.UpdateDefinitionAsync(chairId, new JsonObject { ["xdim"] = 4 }, STAFF, Ct);
@@ -863,7 +1066,7 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task habbos_values_can_be_put_back_over_the_hotels_and_rolled_back()
     {
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1), Poster()), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1), Poster()), [], STAFF, Ct);
 
         var chairId = (await DefinitionsAsync()).Single(x => x.Name == "chair_norja").Id;
 
@@ -914,7 +1117,7 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task habbos_values_are_put_back_on_the_furniture_picked_alone()
     {
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1), Poster()), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1), Poster()), [], STAFF, Ct);
 
         var ids = (await DefinitionsAsync()).ToDictionary(x => x.Name, x => x.Id);
 
@@ -948,7 +1151,7 @@ public sealed partial class GamedataImportTests : IDisposable
         // The chair's file, read before: two states.
         _db.Insert(AssetFile(1, "chair_norja", 61856, states: 2));
 
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
 
         var chair = (await DefinitionsAsync()).Single();
 
@@ -971,7 +1174,7 @@ public sealed partial class GamedataImportTests : IDisposable
 
         preview!.Items.Single().Fields.Should().Contain(x => x.Field == "states" && x.Kept);
 
-        await _furniture.ImportAsync(2, STAFF, Ct);
+        await _furniture.ImportAsync(2, [], STAFF, Ct);
 
         (await DefinitionsAsync()).Single().TotalStates.Should().Be(4);
     }
@@ -984,7 +1187,7 @@ public sealed partial class GamedataImportTests : IDisposable
         _db.Insert(Definition(30, "chair_norja"));
         _db.Insert(AssetFile(1, "chair_norja", 61856, states: 2, directions: [0, 2, 4, 6]));
 
-        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
 
         (await DefinitionsAsync()).Single().Directions.Should().Equal(0, 2, 4, 6);
     }
@@ -998,6 +1201,7 @@ public sealed partial class GamedataImportTests : IDisposable
 
         await _furniture.ImportAsync(
             Release(1, Item(Chair(xdim: 1), 3001, "bc_alpha1_e")),
+            [],
             STAFF,
             Ct
         );
@@ -1072,13 +1276,24 @@ public sealed partial class GamedataImportTests : IDisposable
     [Fact]
     public async Task an_edit_refuses_a_field_a_definition_does_not_hold()
     {
-        await _furniture.ImportAsync(Release(1, Poster()), STAFF, Ct);
+        await _furniture.ImportAsync(Release(1, Poster()), [], STAFF, Ct);
 
         var posterId = (await DefinitionsAsync()).Single().Id;
         var edit = () =>
             _furniture.UpdateDefinitionAsync(posterId, new JsonObject { ["xdim"] = 2 }, STAFF, Ct);
 
         await edit.Should().ThrowAsync<ArgumentException>();
+    }
+
+    private async Task<List<string>> HabboRecordsAsync()
+    {
+        await using var dbCtx = await _db.CreateDbContextAsync(Ct);
+
+        return await dbCtx
+            .HabboFurniture.AsNoTracking()
+            .Select(x => x.ClassName)
+            .OrderBy(x => x)
+            .ToListAsync(Ct);
     }
 
     private async Task<List<FurnitureDefinitionEntity>> DefinitionsAsync()
@@ -1213,10 +1428,10 @@ public sealed partial class GamedataImportTests : IDisposable
             Directions = directions,
         };
 
-    private static FurnitureDefinitionEntity Definition(int spriteId, string name) =>
+    private static FurnitureDefinitionEntity Definition(int spriteId, string name, int id = 1) =>
         new()
         {
-            Id = 1,
+            Id = id,
             SpriteId = spriteId,
             Name = name,
             ProductType = ProductType.Floor,

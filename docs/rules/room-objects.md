@@ -174,6 +174,13 @@ plugin authors.
   achievement its badge text names goes on the entry. Do not mark a stock recipe secret or give a
   table recipes from another emulator's data: what the source does not say stays unsaid. The
   tables had the logic and the packets and no recipes, so every one of them opened nothing.
+- **What Habbo's furni do that Habbo's files do not say is in the server's lists, and what any
+  other furni does is a pack's item.** A crackable's contents, a vending furni's hand items and a
+  crafting table's recipes are `Turbo.Database/Furniture/Defaults/`, keyed by classname, so
+  Habbo's furni work as they are taken in. They were moved to a pack of their own for a while: a
+  hotel without it had fridges with nothing in them. A pack's `furniture-behaviours` come before
+  them ([Content packs](../packs.md#furniture-behaviours)). Either way the logic reads only its
+  definition's section, never the lists.
 - `clothing_change` (a booth that dresses whoever walks in), `rentable_space` and `youtube` (a
   video display) are ordinary `[RoomObjectLogic]` classes whose client packets arrive as
   `FurnitureInteraction` records, like the dice and the dimmer.
@@ -190,12 +197,20 @@ plugin authors.
   item to be used again. A present that holds an item is the exception: the item is taken out
   first, as deleting the present would drop it back to whoever it was given to. One that gives a
   membership holds no item and follows the rule.
+- **What a used-up furni gives is found before it goes.** A crackable draws its prize and looks
+  every furni of it up before the cracking hit counts (`FurnitureCrackableLogic.TryDraw`). It
+  deleted the box first and looked the reward up after, so a box whose prize named a furni the
+  hotel had not imported was destroyed for nothing, or for half of a set. With a furni missing
+  the hit does not count and the box stays, to be cracked once the hotel has the furni.
 - A recycler prize comes in a box (`EcotronBox`, Habbo's `ecotron_box`), which holds it as a
   present holds what it wraps: the prize is the row the box holds, and the box's legacy stuff
   data is the date it was wrapped, which the client's card prints. `FurnitureEcotronBoxLogic`
-  opens it with the gifts' `PresentOpen`, at once, for its outright owner; the prize stays in the
-  inventory (the card cannot place it) and `PresentOpened` names it. A room copy leaves the boxes
-  out with the presents, since a copy would hold nothing.
+  opens it with the gifts' `PresentOpen`, at once, for its owner and for whoever its card offers
+  Open to, the room's owner and staff who control every room. Whoever opens it, the prize goes to
+  the inventory of the box's owner (the card cannot place it) and `PresentOpened` names it to the
+  one who did; that it is the box owner's is inferred, so that opening one takes nothing from
+  anybody. A gift's card offers Open to the gift's owner alone, and so does `FurniturePresentLogic`.
+  A room copy leaves the boxes out with the presents, since a copy would hold nothing.
 - A firework (`FurnitureFireworksLogic`) stands charged and is stored charged when it is placed,
   loaded or picked up: today's client has no way to charge an empty one. A use launches it and
   its launch lasts the seconds its custom params give (`FireworksFurniture.LaunchOf`).
@@ -229,7 +244,9 @@ plugin authors.
   item's extras. This client has no trax editor, so nothing composes or burns songs
   ([Songs and jukeboxes](../sound.md)).
 - A post-it pad is a stack of sheets: its legacy stuff data is the count (`PostItPads`), bought
-  as the product's quantity when above one, else `InventoryConfig.PostItPadSheets`. `PlacePostIt`
+  as the product's quantity when above one, else `InventoryConfig.PostItPadSheets`. A pad whose
+  data is no count (one older than the counting) is one sheet, and the inventory lists it as `1`
+  (`InventoryFurnitureLoader.Build`), since the client reads anything else as none. `PlacePostIt`
   and `AddSpamWallPostIt` name the player's pad, not a room item, so they go to
   `IRoomGrain.PlacePostItAsync` / `AddSpamWallPostItAsync`: the room checks rights and the spot,
   takes a sheet (`IInventoryGrain.TakePostItSheetAsync`: `PostItPlaced`, or the pad used up
@@ -570,6 +587,18 @@ plugin authors.
 - A catalog effect product keeps its effect id in the product's extra parameter
   (`EffectProducts`); the snapshot puts it where the client reads a sprite id. A purchase is
   validated before the buyer is charged.
+- An effect's number is its row's (`avatar_effects`), and "an effect the hotel has" is a row whose
+  library has a file. Ask `IAvatarEffectProvider.Has` (in a room, `RoomGrain.AvatarEffects`), or
+  `IGivableEffects.CanGive` for one a player may own; never compare an id with a highest number.
+  A wired box that takes an effect checks it with `WiredEffectParamRule`.
+- **A logic that reads an effect from its definition's `customparams` is listed in
+  `EffectCustomParams`** (`Turbo.Primitives/Furniture`), with where in the params the number is.
+  Habbo's furni data names Habbo's number, and an import writes the hotel's there for each of
+  Habbo's effects that has another number here (`docs/gamedata.md`, *Effect and pet numbers*).
+  The effect tile and the totem planet were missed at first, because the list was made from the
+  logics someone remembered: grep `CustomParams` under `Turbo.Rooms/Object/Logic` for readers
+  when you add or change one. The classname also needs its line in `StockFurnitureLogics`, which
+  is what the import goes by.
 
 ## Pets and bots
 - A pet or bot is a row (`pets`, `bots`) that is either in its owner's inventory

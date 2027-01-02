@@ -131,11 +131,11 @@ public sealed class CoreMigrationsTests
     /// <summary>
     /// A migration makes and changes tables. What a new hotel starts with is
     /// in <c>scripts/sql/fresh-start</c>, and a one-time change to an old hotel's rows goes in
-    /// <c>upgrade-old-rows.sql</c>. The three here move rows out of a table or column they then drop,
+    /// <c>upgrade-old-rows.sql</c>. The five here move rows out of a table or column they then drop,
     /// or make them unique before the index that asks it, so the rows can't wait for a file run later.
     /// </summary>
     [Fact]
-    public void NoMigrationWritesRows_ButTheThreeWhoseOwnTableChangeNeedsIt()
+    public void NoMigrationWritesRows_ButTheFiveWhoseOwnTableChangeNeedsIt()
     {
         using var db = OfflineContext();
         var assembly = db.GetService<IMigrationsAssembly>();
@@ -157,7 +157,9 @@ public sealed class CoreMigrationsTests
             .Equal(
                 "20260919035059_ReplaceTeleportLinksWithRoomLinkerSection",
                 "20261007050713_ReplaceCatalogTypeWithPageDisplay",
-                "20261011070502_AddPlayerNameKey"
+                "20261011070502_AddPlayerNameKey",
+                "20270102050200_MoveFigureDataToRows",
+                "20270102050300_MoveEffectAndPetNumbersToRows"
             );
     }
 

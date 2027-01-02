@@ -52,7 +52,6 @@ public sealed class BrokenAssetsTests : IDisposable
             new AdminCatalogImages(
                 _hotel.Db,
                 _hotel.Store,
-                TimeProvider.System,
                 NullLogger<AdminCatalogImages>.Instance
             ),
             _fakes.Create<IPluginAdministration>(),
@@ -64,6 +63,15 @@ public sealed class BrokenAssetsTests : IDisposable
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public void Dispose() => _hotel.Dispose();
+
+    /// <summary>A badge's picture brought in as the Import page does.</summary>
+    private Task PutBadgeAsync(string code, byte[] data) =>
+        new AssetFiles(
+            _hotel.Db,
+            _hotel.Store,
+            TimeProvider.System,
+            NullLogger<AssetFiles>.Instance
+        ).KeepAtAsync($"c_images/album1584/{code}.gif", data, false, new PlayerId(7), Ct);
 
     [Fact]
     public async Task A_refused_address_a_client_error_tells_of_is_listed_with_the_fix_that_applies()
@@ -94,7 +102,7 @@ public sealed class BrokenAssetsTests : IDisposable
         client
             .Single(x => x.Name == "Quests/ach_category_explore.png")
             .Actions.Should()
-            .Equal(AdminBrokenAssets.TAKE_FROM_HABBO);
+            .Equal(AdminBrokenAssets.TAKE_FROM_HABBO, AdminBrokenAssets.UPLOAD);
 
         var chair = client.Single(x => x.Key.EndsWith("chair.nitro", StringComparison.Ordinal));
 
@@ -225,14 +233,7 @@ public sealed class BrokenAssetsTests : IDisposable
         await using (var dbCtx = await _hotel.Db.CreateDbContextAsync(Ct))
             dbCtx.AssetBrokenReports.Should().BeEmpty();
 
-        var upload = () =>
-            _broken.UploadBadgeAsync(
-                "CA1_HHCA",
-                "a.gif",
-                "GIF89a"u8.ToArray(),
-                PlayerId.Parse(1),
-                Ct
-            );
+        var upload = () => PutBadgeAsync("CA1_HHCA", "GIF89a"u8.ToArray());
 
         await upload.Should().ThrowAsync<ArgumentException>();
 
@@ -244,20 +245,12 @@ public sealed class BrokenAssetsTests : IDisposable
     public async Task A_badge_picture_uploaded_leaves_the_list_and_is_published()
     {
         Badge(1, 1, "ACH_Lost1");
-        var staff = new PlayerId(7);
-        var notPicture = () =>
-            _broken.UploadBadgeAsync("ACH_Lost1", "a.txt", "hello"u8.ToArray(), staff, Ct);
+        var notPicture = () => PutBadgeAsync("ACH_Lost1", "hello"u8.ToArray());
 
         await notPicture.Should().ThrowAsync<ArgumentException>();
         (await ListAsync()).Items.Should().Contain(x => x.Source == AdminBrokenAssets.BADGE);
 
-        await _broken.UploadBadgeAsync(
-            "ACH_Lost1",
-            "lost.gif",
-            "GIF89a...."u8.ToArray(),
-            staff,
-            Ct
-        );
+        await PutBadgeAsync("ACH_Lost1", "GIF89a...."u8.ToArray());
 
         (await ListAsync()).Items.Should().NotContain(x => x.Source == AdminBrokenAssets.BADGE);
         (await _hotel.Store.ListFilesAsync(Ct))

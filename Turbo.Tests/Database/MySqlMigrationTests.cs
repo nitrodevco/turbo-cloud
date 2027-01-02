@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Diagnostics;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
@@ -8,7 +9,12 @@ using MySqlConnector;
 using Turbo.Database.Configuration;
 using Turbo.Database.Context;
 using Turbo.Database.Migrations;
+using Turbo.Gamedata.Figures;
+using Turbo.Habbo.Files;
 using Turbo.Main.Startup;
+using Turbo.Primitives.Figures;
+using Turbo.Primitives.Gamedata.Enums;
+using Turbo.Primitives.Rooms.Enums;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -16,7 +22,7 @@ namespace Turbo.Tests.Database;
 
 /// <summary>
 /// The migrator against a real MySQL or MariaDB: the real lock between real sessions, and the
-/// emulator's own 47 migrations applied to an empty database. Skipped unless
+/// emulator's own migrations applied to an empty database. Skipped unless
 /// <c>TURBO_TEST_MYSQL</c> names a server with rights to create databases, without a database
 /// name, for example <c>server=127.0.0.1;port=3307;user=root;password=...</c>. Each test makes
 /// and drops a database of its own.
@@ -315,7 +321,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         await RunFileAsync(db, SqlFiles.UPGRADE_OLD_ROWS);
         await db.GamedataThemes.ExecuteDeleteAsync(Ct);
 
-        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 6, 36, 4, 17, 11);
+        first.Should().Equal(11, 3, 27, 440, 188, 2, 1, 0, 8, 36, 4, 17, 11, 168, 5, 25);
         (await CountsAsync()).Should().Equal(first);
 
         async Task<int[]> CountsAsync() =>
@@ -333,6 +339,9 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
                 await db.NavigatorTopLevelContexts.CountAsync(Ct),
                 await db.NavigatorFlatCategories.CountAsync(Ct),
                 await db.NavigatorEventCategories.CountAsync(Ct),
+                await db.AchievementDefinitions.CountAsync(Ct),
+                await db.RecyclerLevels.CountAsync(Ct),
+                await db.RecyclerPrizes.CountAsync(Ct),
             ];
     }
 
@@ -391,7 +400,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         var variables = await db
             .GamedataVariables.AsNoTracking()
             .ToDictionaryAsync(x => x.Key, x => (x.Value, x.LinkedFile), Ct);
-        variables.Should().HaveCount(6);
+        variables.Should().HaveCount(8);
         variables["furnituredata.url"].Should().Be(("\"https://old\"", "furnidata_json"));
         (await db.GamedataThemes.AsNoTracking().Select(x => x.PluginKey).ToListAsync(Ct))
             .Should()
@@ -404,5 +413,537 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.CommandText = SqlFiles.Read(file);
         await command.ExecuteNonQueryAsync(Ct);
+    }
+
+    /// <summary>
+    /// A hotel's figure data as it was kept before it became rows: one record each, by kind, key
+    /// and group.
+    /// </summary>
+    private static readonly (
+        FigureRecordKind Kind,
+        string Key,
+        string Group,
+        string Data
+    )[] FIGURE_RECORDS =
+    [
+        (
+            FigureRecordKind.Color,
+            "1/1",
+            "1",
+            """{"palette":1,"id":1,"index":0,"club":0,"selectable":true,"hex":"FFCB98"}"""
+        ),
+        (
+            FigureRecordKind.Color,
+            "1/2",
+            "1",
+            """{"palette":1,"id":2,"index":1,"club":2,"selectable":false,"hex":"543D35"}"""
+        ),
+        (
+            FigureRecordKind.Color,
+            "3/10",
+            "3",
+            """{"palette":3,"id":10,"index":0,"club":0,"selectable":true,"hex":"FFFFFF"}"""
+        ),
+        // A number two palettes have a colour of: the second gets one of the hotel's own.
+        (
+            FigureRecordKind.Color,
+            "3/2",
+            "3",
+            """{"palette":3,"id":2,"index":1,"club":0,"selectable":true,"hex":"112233"}"""
+        ),
+        (
+            FigureRecordKind.SetType,
+            "hd",
+            "hd",
+            """{"type":"hd","paletteid":1,"mand_m_0":true,"mand_f_0":true,"mand_m_1":true,"mand_f_1":true}"""
+        ),
+        (
+            FigureRecordKind.SetType,
+            "ch",
+            "ch",
+            """{"type":"ch","paletteid":3,"mand_m_0":true,"mand_f_0":true,"mand_m_1":false,"mand_f_1":true}"""
+        ),
+        // A kind coloured from a palette that has no colours yet.
+        (
+            FigureRecordKind.SetType,
+            "ha",
+            "ha",
+            """{"type":"ha","paletteid":5,"mand_m_0":false,"mand_f_0":false,"mand_m_1":false,"mand_f_1":false}"""
+        ),
+        (
+            FigureRecordKind.Set,
+            "180",
+            "hd",
+            """{"id":180,"type":"hd","gender":"M","club":0,"colorable":true,"selectable":true,"preselectable":true,"sellable":false,"parts":[{"id":1,"type":"hd","colorable":true,"index":0,"colorindex":1}],"hiddenlayers":[]}"""
+        ),
+        (
+            FigureRecordKind.Set,
+            "210",
+            "ch",
+            """{"id":210,"type":"ch","gender":"U","club":0,"colorable":true,"selectable":true,"preselectable":false,"sellable":false,"parts":[{"id":210,"type":"ch","colorable":true,"index":0,"colorindex":1},{"id":210,"type":"ls","colorable":true,"index":1,"colorindex":2}],"hiddenlayers":["cp","ca"]}"""
+        ),
+        // The hotel's own: a part no library draws, and one it shares with Habbo's shirt.
+        (
+            FigureRecordKind.Set,
+            "9000",
+            "ch",
+            """{"id":9000,"type":"ch","gender":"F","club":2,"colorable":false,"selectable":false,"preselectable":false,"sellable":true,"parts":[{"id":9000,"type":"ch","colorable":false,"index":0,"colorindex":0},{"id":210,"type":"ch","colorable":true,"index":2,"colorindex":1,"palettemapid":4,"breed":2}],"hiddenlayers":[]}"""
+        ),
+    ];
+
+    /// <summary>
+    /// A hotel as it was while its figure data was records: the records, Habbo's last record of
+    /// some of them and of a piece the hotel removed, and the clothing libraries with the parts
+    /// Habbo's figure map listed under each.
+    /// </summary>
+    private async Task SeedFigureRecordsAsync(TurboDbContext db)
+    {
+        await db.Database.MigrateAsync("20270102050100_AddContentPacks", Ct);
+        await db.Database.OpenConnectionAsync(Ct);
+        await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0", Ct);
+
+        foreach (var (kind, key, group, data) in FIGURE_RECORDS)
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO `gamedata_figure_records` (`kind`, `record_key`, `record_group`, `data`) VALUES ({0}, {1}, {2}, {3})",
+                [(int)kind, key, group, data],
+                Ct
+            );
+
+        // Records that never were figure data: one that is no JSON, a piece whose key is no number.
+        foreach (
+            var (key, data) in new[]
+            {
+                ("77", "not json"),
+                ("abc", """{"id":5,"type":"ch","gender":"U"}"""),
+            }
+        )
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO `gamedata_figure_records` (`kind`, `record_key`, `record_group`, `data`) VALUES (2, {0}, 'ch', {1})",
+                [key, data],
+                Ct
+            );
+
+        foreach (
+            var (kind, key, data) in new[]
+            {
+                (FigureRecordKind.Color, "1/1", FIGURE_RECORDS[0].Data),
+                (FigureRecordKind.Color, "3/2", FIGURE_RECORDS[3].Data),
+                (FigureRecordKind.SetType, "hd", FIGURE_RECORDS[4].Data),
+                (FigureRecordKind.Set, "180", FIGURE_RECORDS[7].Data),
+                (FigureRecordKind.Set, "210", FIGURE_RECORDS[8].Data),
+                // A piece of Habbo's the hotel removed: its number, and its part's, stay Habbo's.
+                (
+                    FigureRecordKind.Set,
+                    "300",
+                    """{"id":300,"type":"ch","gender":"U","club":0,"colorable":false,"selectable":true,"preselectable":false,"sellable":false,"parts":[{"id":300,"type":"ch","colorable":false,"index":0,"colorindex":0}],"hiddenlayers":[]}"""
+                ),
+            }
+        )
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO `habbo_figure_records` (`kind`, `record_key`, `data`, `version_id`) VALUES ({0}, {1}, {2}, 1)",
+                [(int)kind, key, data],
+                Ct
+            );
+
+        foreach (
+            var (id, kind, name, entries) in new (int, int, string, string?)[]
+            {
+                (1, 3, "hh_human_body", """[{"id":1,"type":"hd"}]"""),
+                // A part whose id is no number (a swimsuit's "s03") is no part a piece can name.
+                (
+                    2,
+                    3,
+                    "shirt_U_a",
+                    """[{"id":210,"type":"ch"},{"id":210,"type":"ls"},{"id":"s03","type":"ss"}]"""
+                ),
+                // Habbo lists a few parts under two libraries: the first by name has it.
+                (3, 3, "shirt_U_b", """[{"id":210,"type":"ch"},{"id":211,"type":"ch"}]"""),
+                (4, 3, "shirt_U_none", null),
+                (5, 3, "shirt_U_broken", "not json"),
+                // An effect's entries are no clothing parts.
+                (6, 1, "Dance1", """[{"id":"5","type":"fx"}]"""),
+            }
+        )
+            await db.Database.ExecuteSqlRawAsync(
+                entries is null ? BUNDLE_WITHOUT_ENTRIES : BUNDLE_WITH_ENTRIES,
+                entries is null ? [id, kind, name] : [id, kind, name, entries],
+                Ct
+            );
+    }
+
+    // A null is written into the statement: EF refuses one as a parameter of no type.
+    private const string BUNDLE_WITH_ENTRIES =
+        "INSERT INTO `asset_bundles` (`id`, `kind`, `name`, `source`, `size`, `retry`, `map_entries`, `updated_at`) "
+        + "VALUES ({0}, {1}, {2}, 0, 0, 0, {3}, UTC_TIMESTAMP(6))";
+
+    private const string BUNDLE_WITHOUT_ENTRIES =
+        "INSERT INTO `asset_bundles` (`id`, `kind`, `name`, `source`, `size`, `retry`, `map_entries`, `updated_at`) "
+        + "VALUES ({0}, {1}, {2}, 0, 0, 0, NULL, UTC_TIMESTAMP(6))";
+
+    private async Task FigureRowsShouldBeTheRecordsAsync(TurboDbContext db)
+    {
+        // Every record reads back from its rows as it was, but for the colour that had to move.
+        var expected = FIGURE_RECORDS.ToDictionary(
+            x => (x.Kind, x.Key),
+            x => FigureRecords.Json(FigureRecords.Normalize(x.Kind, FigureRecords.Parse(x.Data)))
+        );
+
+        expected.Remove((FigureRecordKind.Color, "3/2"));
+        expected[(FigureRecordKind.Color, "3/5000")] =
+            """{"palette":3,"id":5000,"index":1,"club":0,"selectable":true,"hex":"112233"}""";
+
+        var rows = await FigureRows.ReadAllAsync(db, Ct);
+
+        rows.ToDictionary(
+                x => (x.Kind, FigureRecords.KeyOf(x.Kind, x.Record)),
+                x => FigureRecords.Json(x.Record)
+            )
+            .Should()
+            .Equal(expected);
+
+        // So a figure fits as it did: a look worn before is fitted by the same rules.
+        var before = FigureDataProvider.Build(
+            FIGURE_RECORDS.Select(x =>
+                (x.Kind, FigureRecords.Normalize(x.Kind, FigureRecords.Parse(x.Data)))
+            )
+        );
+        var after = FigureDataProvider.Build(rows);
+
+        foreach (var figure in new[] { "hd-180-1.ch-210-10", "hd-180-2.ch-9000", "ch-210-10-10" })
+        foreach (var club in new[] { 0, 2 })
+            FigureRules
+                .Fit(after, figure, AvatarGenderType.Female, club, ImmutableHashSet.Create(9000))
+                .Should()
+                .Be(
+                    FigureRules.Fit(
+                        before,
+                        figure,
+                        AvatarGenderType.Female,
+                        club,
+                        ImmutableHashSet.Create(9000)
+                    )
+                );
+
+        (await db.FigurePalettes.AsNoTracking().Select(x => x.Id).OrderBy(x => x).ToListAsync(Ct))
+            .Should()
+            .Equal(1, 3, 5);
+
+        // The hotel's own piece has a name, for a pack to call it by; Habbo's go by their number.
+        (
+            await db
+                .FigureSets.AsNoTracking()
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.Name })
+                .ToListAsync(Ct)
+        )
+            .Select(x => (x.Id, x.Name))
+            .Should()
+            .Equal((180, null), (210, null), (9000, "shirt_u_a-9000"));
+
+        // A part is a row once, under the library Habbo's map listed it for.
+        var parts = (
+            await db
+                .FigureParts.AsNoTracking()
+                .OrderBy(x => x.Type)
+                .ThenBy(x => x.Number)
+                .ToListAsync(Ct)
+        ).Select(x => (x.Type, x.Number, x.Library, x.FileId, x.HabboId, x.Listed));
+
+        parts
+            .Should()
+            .Equal(
+                ("ch", 210, "shirt_U_a", 210, 210, true),
+                ("ch", 211, "shirt_U_b", 211, 211, true),
+                // Habbo's, though the hotel removed the piece and no library draws it yet.
+                ("ch", 300, null, null, 300, false),
+                // The hotel's own.
+                ("ch", 9000, null, null, null, false),
+                ("hd", 1, "hh_human_body", 1, 1, true),
+                ("ls", 210, "shirt_U_a", 210, 210, true)
+            );
+
+        // Habbo's record of each colour and piece knows the row it became.
+        (
+            await db
+                .HabboFigures.AsNoTracking()
+                .OrderBy(x => x.Kind)
+                .ThenBy(x => x.Key)
+                .Select(x => new { x.Key, x.FigureId })
+                .ToListAsync(Ct)
+        )
+            .Select(x => (x.Key, x.FigureId))
+            .Should()
+            .Equal(
+                ("1/1", 1),
+                ("3/2", 5000),
+                ("hd", null),
+                ("180", 180),
+                ("210", 210),
+                ("300", 300)
+            );
+
+        // The records are gone, and so is what the copy worked from.
+        (
+            await db
+                .Database.SqlQueryRaw<int>(
+                    "SELECT COUNT(*) AS `Value` FROM INFORMATION_SCHEMA.TABLES "
+                        + "WHERE TABLE_SCHEMA = DATABASE() AND (TABLE_NAME = 'gamedata_figure_records' "
+                        + "OR TABLE_NAME LIKE 'figure_migration_%')"
+                )
+                .SingleAsync(Ct)
+        )
+            .Should()
+            .Be(0);
+    }
+
+    [Fact]
+    public async Task FigureRecords_BecomeRows_WithEveryNumberTheyHad()
+    {
+        RequireServer();
+        await using var db = Context();
+        await SeedFigureRecordsAsync(db);
+
+        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await FigureRowsShouldBeTheRecordsAsync(db);
+    }
+
+    [Fact]
+    public async Task FigureRecords_RunAgainAfterItFailedPartway_BecomeTheSameRows()
+    {
+        RequireServer();
+        await using var db = Context();
+        await SeedFigureRecordsAsync(db);
+
+        // The column it adds to Habbo's records is there already, so it fails with the palettes,
+        // colours, kinds, pieces and parts copied.
+        await db.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE `habbo_figure_records` ADD COLUMN `figure_id` int NULL",
+            Ct
+        );
+
+        var failing = () => Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await failing.Should().ThrowAsync<MigrationException>();
+
+        // The operator takes the column that was in the way out and starts the server again.
+        await db.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE `habbo_figure_records` DROP COLUMN `figure_id`",
+            Ct
+        );
+        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await FigureRowsShouldBeTheRecordsAsync(db);
+    }
+
+    /// <summary>
+    /// A hotel as it was while the numbers that load an effect or a pet bundle were a list on
+    /// the bundle's row: Habbo's bundles with their lists, the hotel's own with none, the
+    /// lengths and limits staff saved in the panel, and - unless it has none - the list of pet
+    /// types it published.
+    /// </summary>
+    private async Task SeedBundleListsAsync(TurboDbContext db, string? published)
+    {
+        await db.Database.MigrateAsync("20270102050200_MoveFigureDataToRows", Ct);
+        await db.Database.OpenConnectionAsync(Ct);
+
+        // kind: 1 an effect, 2 a pet, 3 clothing. source: 0 Habbo's, 1 an upload.
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `asset_bundles` (`kind`, `name`, `source`, `hash`, `size`, `ids`, `map_entries`, `retry`, `updated_at`) VALUES "
+                + "(1, 'Spotlight', 0, 'aa', 1, '1', '[{{\"id\":\"1\",\"type\":\"fx\"}}]', 0, NOW()), "
+                // Two numbers of one library: the client only ever loaded it for the first.
+                + "(1, 'Hover', 0, 'aa', 1, '2,102', '[{{\"id\":\"2\",\"type\":\"fx\"}},{{\"id\":\"102\",\"type\":\"fx\"}}]', 0, NOW()), "
+                // A second library under a number: the first by name has it.
+                + "(1, 'Twin', 0, 'aa', 1, '2', NULL, 0, NOW()), "
+                // No numbered effect: a dance, zero, a list that is none, an upload.
+                + "(1, 'Dance1', 0, 'aa', 1, NULL, '[{{\"id\":\"dance.1\",\"type\":\"dance\"}}]', 0, NOW()), "
+                + "(1, 'Zero', 0, 'aa', 1, '0', NULL, 0, NOW()), "
+                + "(1, 'Odd', 0, 'aa', 1, 'x,7', NULL, 0, NOW()), "
+                + "(1, 'MyOwn', 1, 'aa', 1, NULL, NULL, 0, NOW()), "
+                + "(2, 'dog', 0, 'aa', 1, '0', NULL, 0, NOW()), "
+                + "(2, 'cat', 0, 'aa', 1, '1', NULL, 0, NOW()), "
+                + "(2, 'frog', 0, 'aa', 1, '2', NULL, 0, NOW()), "
+                + "(2, 'gnome', 0, 'aa', 1, '3,4', NULL, 0, NOW()), "
+                // A list that is none gives no place.
+                + "(2, 'oddpet', 0, 'aa', 1, '5,x', NULL, 0, NOW()), "
+                + "(2, 'dragondog', 1, 'aa', 1, NULL, NULL, 0, NOW()), "
+                + "(3, 'shirt', 0, 'aa', 1, NULL, '[{{\"id\":1,\"type\":\"ch\"}}]', 0, NOW())",
+            Ct
+        );
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO `server_settings` (`setting_path`, `value`) VALUES "
+                // Effect 2's is no number, and the hotel has no effect 7.
+                + "('Turbo:Effects:DurationOverrides', '{{\"1\":90,\"2\":\"long\",\"7\":30}}'), "
+                + "('Turbo:Effects:MaxEffectId', '500'), "
+                + "('Turbo:Wired:MaxEffectId', '500'), "
+                + "('Turbo:Effects:DefaultDurationSeconds', '1800')",
+            Ct
+        );
+
+        if (published is not null)
+            await db.Database.ExecuteSqlRawAsync(
+                "INSERT INTO `gamedata_variables` (`variable_key`, `value`) VALUES ('renderer.petTypes', {0})",
+                [published],
+                Ct
+            );
+    }
+
+    private async Task EffectRowsShouldBeTheListsAsync(TurboDbContext db)
+    {
+        (await db.AvatarEffects.AsNoTracking().OrderBy(x => x.Id).ToListAsync(Ct))
+            .Select(x => (x.Id, x.Library, x.HabboId, x.DurationSeconds))
+            .Should()
+            .Equal((1, "Spotlight", 1, 90), (2, "Hover", 2, null));
+
+        // What a row says now is gone from the bundle; a dance's entry is all that stays.
+        (
+            await db
+                .AssetBundles.AsNoTracking()
+                .Where(x => x.MapEntries != null)
+                .Select(x => x.Name)
+                .ToListAsync(Ct)
+        )
+            .Should()
+            .Equal("Dance1");
+
+        // The settings the rows replace are gone, and no other.
+        (
+            await db
+                .ServerSettings.AsNoTracking()
+                .OrderBy(x => x.Path)
+                .Select(x => x.Path)
+                .ToListAsync(Ct)
+        )
+            .Should()
+            .Equal("Turbo:Effects:DefaultDurationSeconds");
+    }
+
+    private async Task<List<(int Id, string Library, int? HabboId)>> PetTypeRowsAsync(
+        TurboDbContext db
+    ) =>
+        [
+            .. (await db.PetTypes.AsNoTracking().OrderBy(x => x.Id).ToListAsync(Ct)).Select(x =>
+                (x.Id, x.Library, x.HabboId)
+            ),
+        ];
+
+    [Fact]
+    public async Task BundleLists_BecomeRows_AndAPetKeepsThePlaceTheHotelPublishedItAt()
+    {
+        RequireServer();
+        await using var db = Context();
+
+        // The hotel's order: its own croco where Habbo has the frog, its dragondog after
+        // Habbo's, and a place that is no name.
+        await SeedBundleListsAsync(db, """["dog","cat","croco","gnome","gnome","dragondog",7]""");
+
+        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await EffectRowsShouldBeTheListsAsync(db);
+        // Each pet where the hotel published it, Habbo's where its own list names the place.
+        // The frog has none: its place is the croco's, and the next sync gives it a free one.
+        (await PetTypeRowsAsync(db))
+            .Should()
+            .Equal(
+                (0, "dog", 0),
+                (1, "cat", 1),
+                (3, "gnome", 3),
+                (4, "gnome", 4),
+                (5, "dragondog", null)
+            );
+    }
+
+    [Fact]
+    public async Task BundleLists_OnAHotelThatPublishedNoPets_GiveEachPetHabbosPlace()
+    {
+        RequireServer();
+        await using var db = Context();
+        await SeedBundleListsAsync(db, published: null);
+
+        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await EffectRowsShouldBeTheListsAsync(db);
+        // The upload has no place yet: the server gives it one the first time it starts.
+        (await PetTypeRowsAsync(db))
+            .Should()
+            .Equal((0, "dog", 0), (1, "cat", 1), (2, "frog", 2), (3, "gnome", 3), (4, "gnome", 4));
+    }
+
+    [Fact]
+    public async Task BundleLists_RunAgainAfterItFailedPartway_BecomeTheSameRows()
+    {
+        RequireServer();
+        await using var db = Context();
+        await SeedBundleListsAsync(db, """["dog","cat","croco","gnome","gnome","dragondog",7]""");
+
+        // The settings are out of reach, so it fails with the effects' rows made and filled.
+        await db.Database.ExecuteSqlRawAsync(
+            "RENAME TABLE `server_settings` TO `server_settings_away`",
+            Ct
+        );
+
+        var failing = () => Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await failing.Should().ThrowAsync<MigrationException>();
+
+        // The operator puts the table back and starts the server again.
+        await db.Database.ExecuteSqlRawAsync(
+            "RENAME TABLE `server_settings_away` TO `server_settings`",
+            Ct
+        );
+        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await EffectRowsShouldBeTheListsAsync(db);
+        (await PetTypeRowsAsync(db)).Should().HaveCount(5);
+    }
+
+    /// <summary>
+    /// The lists are dropped last. A run that finds them gone - the migration finished and was
+    /// not recorded - must stop before it drops the rows, which are then all the hotel has.
+    /// </summary>
+    [Fact]
+    public async Task BundleLists_AlreadyGone_StopsBeforeTheRowsAreDropped()
+    {
+        RequireServer();
+        await using var db = Context();
+        await SeedBundleListsAsync(db, published: null);
+        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        // As after a server that died between the last statement and recording the migration.
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM `__EFMigrationsHistory` WHERE `MigrationId` LIKE '%_MoveEffectAndPetNumbersToRows'",
+            Ct
+        );
+
+        var again = () => Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await again.Should().ThrowAsync<MigrationException>();
+        (await db.AvatarEffects.AsNoTracking().CountAsync(Ct)).Should().Be(2);
+        (await db.PetTypes.AsNoTracking().CountAsync(Ct)).Should().Be(5);
+    }
+
+    /// <summary>
+    /// The records are dropped last. A run that finds them gone - the migration finished and was
+    /// not recorded - must stop before it drops the rows, which are then all the hotel has.
+    /// </summary>
+    [Fact]
+    public async Task FigureRecords_AlreadyGone_StopsBeforeTheRowsAreDropped()
+    {
+        RequireServer();
+        await using var db = Context();
+        await SeedFigureRecordsAsync(db);
+        await Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        // As after a server that died between the last statement and recording the migration.
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM `__EFMigrationsHistory` WHERE `MigrationId` LIKE '%_MoveFigureDataToRows'",
+            Ct
+        );
+
+        var again = () => Migrator().MigrateAsync(db, "core", DROPS_ALLOWED, Ct);
+
+        await again.Should().ThrowAsync<MigrationException>();
+        (await db.FigureSets.AsNoTracking().CountAsync(Ct)).Should().Be(3);
+        (await db.FigureParts.AsNoTracking().CountAsync(Ct)).Should().Be(6);
     }
 }

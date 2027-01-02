@@ -71,8 +71,8 @@ Each deploy that has something new:
 
 A version that is only new to the panel or the site restarts nothing.
 
-Plugins, asset bundles, camera pictures and the [client's releases](client-releases.md) live in `.deploy/shared/` and
-are kept across releases.
+Plugins, [content packs](packs.md#on-the-server), asset bundles, camera pictures and the
+[client's releases](client-releases.md) live in `.deploy/shared/` and are kept across releases.
 
 The admin panel's [Updates page](admin-panel.md#updating-the-hotel) does all of this too, or has new versions go live by
 themselves. [*Updates*](../scripts/ploi/README.md#updates) in the scripts' guide has the settings, and the steps for a

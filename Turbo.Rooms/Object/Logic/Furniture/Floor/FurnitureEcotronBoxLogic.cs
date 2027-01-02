@@ -18,11 +18,12 @@ namespace Turbo.Rooms.Object.Logic.Furniture.Floor;
 /// <summary>
 /// A box holding a recycler prize (<see cref="EcotronBox"/>). A double-click opens the client's
 /// box card, which prints the box's legacy stuff data, the date it was wrapped, and offers Open
-/// only to the room's owner and to staff who control every room; Open sends the gifts'
-/// <c>PresentOpen</c>. The box opens at once, with no animation, for the player who owns it
-/// outright: the prize comes out into their inventory, the box is gone, and
-/// <c>PresentOpened</c> tells them what it was, which the card draws in place of the box. The card
-/// has no way to place what came out, so the prize stays in the inventory.
+/// only to the room's owner and to staff who control every room
+/// (<c>FurnitureEcotronBoxWidgetHandler</c>); Open sends the gifts' <c>PresentOpen</c>. The box
+/// opens at once, with no animation, for them and for the player whose box it is. The prize comes
+/// out into the inventory of the box's owner, whoever opened it, and <c>PresentOpened</c> tells the
+/// one who did what it was, which the card draws in place of the box. The card has no way to place
+/// what came out, so the prize stays in the inventory.
 /// </summary>
 [RoomObjectLogic(EcotronBox.LOGIC_NAME)]
 public class FurnitureEcotronBoxLogic(IStuffDataFactory stuffDataFactory, IRoomFloorItemContext ctx)
@@ -42,13 +43,16 @@ public class FurnitureEcotronBoxLogic(IStuffDataFactory stuffDataFactory, IRoomF
         if (interaction is not OpenPresentInteraction)
             return false;
 
-        if (!IsOwnedOutrightBy(ctx))
-            return Reject(ctx, interaction, "not the owner, or borrowed or temporary");
+        if (IsBorrowedOrTemporary)
+            return Reject(ctx, interaction, "borrowed or temporary");
+
+        if (!await IsItemOrRoomOwnerAsync(ctx))
+            return Reject(ctx, interaction, "neither the box's owner nor the room's");
 
         // Released before the box goes: deleting a box that still holds its prize would drop the
         // prize back to whoever it was first given to, behind this inventory's back.
         var prize = await GrainFactory
-            .GetInventoryGrain(ctx.PlayerId)
+            .GetInventoryGrain(_ctx.RoomObject.OwnerId)
             .UnwrapPresentAsync(
                 _ctx.ObjectId,
                 MovementCause.New(

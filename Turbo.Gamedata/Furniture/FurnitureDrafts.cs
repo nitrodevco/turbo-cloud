@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Turbo.Assets.Furniture;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Furniture;
+using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Gamedata.Habbo;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
@@ -74,23 +75,27 @@ internal static class FurnitureDrafts
             : ProductType.Floor;
 
     /// <summary>
-    /// The server logic a bundle's definition gets, as <see cref="LogicOf(FurnitureDefinitionEntity, string?, IReadOnlySet{string})"/>
+    /// The server logic a bundle's definition gets, as <see cref="LogicOf(FurnitureDefinitionEntity, string?, IReadOnlySet{string}, FurnitureBehaviourSet)"/>
     /// for a definition of its classname with nothing but what its asset data says.
     /// </summary>
     public static string LogicOf(
         ProductType type,
         string className,
         FurnitureAssetInfo info,
-        IReadOnlySet<string> logics
+        IReadOnlySet<string> logics,
+        FurnitureBehaviourSet behaviours
     ) =>
         LogicOf(
             FurnitureRecords.Blank(type, 0, className, DefaultFurnitureLogic.For(type)),
             info.Logic,
-            logics
+            logics,
+            behaviours
         );
 
     /// <summary>
     /// The server logic a definition gets: the one registered under its classname, else the one
+    /// of the behaviour a pack or the server has for it (<paramref name="behaviours"/>: a crackable,
+    /// a vending furni, a crafting table), else the one
     /// the server knows it by (<see cref="StockFurnitureLogics"/>: by its classname, its custom
     /// params or its special type), else the one of the client logic its asset file names
     /// (<c>furniture_*</c>, or an alias of it the server spells otherwise), else the one its
@@ -102,7 +107,8 @@ internal static class FurnitureDrafts
     public static string LogicOf(
         FurnitureDefinitionEntity definition,
         string? clientLogic,
-        IReadOnlySet<string> logics
+        IReadOnlySet<string> logics,
+        FurnitureBehaviourSet behaviours
     )
     {
         var type = definition.ProductType;
@@ -110,6 +116,13 @@ internal static class FurnitureDrafts
 
         if (!DefaultFurnitureLogic.IsDefault(logic))
             return logic;
+
+        if (
+            type == ProductType.Floor
+            && behaviours.LogicOf(definition.Name) is { } behaviour
+            && logics.Contains(behaviour)
+        )
+            return behaviour;
 
         if (
             StockFurnitureLogics.LogicOf(

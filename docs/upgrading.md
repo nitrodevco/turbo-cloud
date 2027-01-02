@@ -1,6 +1,15 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
+- [Uploads go through Import (2027-01-01)](#uploads-go-through-import-2027-01-01)
+- [Uploading over Habbo's files (2027-01-01)](#uploading-over-habbos-files-2027-01-01)
+- [Content packs (2027-01-01)](#content-packs-2027-01-01)
+- [Chat styles come in packs (2027-01-01)](#chat-styles-come-in-packs-2027-01-01)
+- [Rooms are exported as packs (2027-01-01)](#rooms-are-exported-as-packs-2027-01-01)
+- [The recycler's prizes are rows (2027-01-01)](#the-recyclers-prizes-are-rows-2027-01-01)
+- [Achievements come from packs (2027-01-01)](#achievements-come-from-packs-2027-01-01)
+- [Effects and pet types are rows (2027-01-01)](#effects-and-pet-types-are-rows-2027-01-01)
+- [Figure data is rows (2027-01-01)](#figure-data-is-rows-2027-01-01)
 - [Catalog pictures and badges (2027-01-01)](#catalog-pictures-and-badges-2027-01-01)
 - [Chat bubble flags (2027-01-01)](#chat-bubble-flags-2027-01-01)
 - [Unused gamedata methods (2027-01-01)](#unused-gamedata-methods-2027-01-01)
@@ -37,6 +46,241 @@ What a plugin author does when Turbo changes what plugins are. Each change, with
 whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per change in
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
+
+## Uploads go through Import (2027-01-01)
+
+Only a script that uploads through the admin API, or a plugin that calls
+`IAssetBundleService.UploadAsync` or `IGamedataFurnitureService.DraftFromBundleAsync`, has anything to do.
+
+| Removed | In its place |
+| --- | --- |
+| `POST /api/admin/assets/bundles` (`file`, `kind`, `name`) | `POST /api/admin/assets/upload` (`file`, `name`, `replaceHabbo`), which finds the kind itself and answers `{ type, bundle }` |
+| `POST /api/admin/catalog/images` (`file`, `name`) | `POST /api/admin/import/files` with `path` `c_images/catalogue/<name>.gif` |
+| `POST /api/admin/catalog/icons` (`file`, `number`) | the same with `path` `c_images/catalogue/icon_<number>.png` |
+| `POST /api/admin/assets/broken/badge-picture` (`file`, `code`) | the same with `path` `c_images/album1584/<code>.gif` |
+| `POST /api/admin/media` (`files`, `folder`) | the same, once a file, with `path` `c_images/<folder>/<name>` |
+| `GET /api/admin/gamedata/furniture/draft/{bundle}` | `POST /api/admin/import/read` with the bundle's file, whose `bundle.furniture` is the draft |
+| `IAssetBundleService.UploadAsync` | `UploadFileAsync` |
+| `IGamedataFurnitureService.DraftFromBundleAsync` | `DraftFromFileAsync` with the bundle's file |
+
+1. `POST /api/admin/import/files` answers 204. It refuses a path that has one of Habbo's files unless
+   the form's `replaceHabbo` is `true`.
+2. `GET /api/admin/packs` no longer answers `maxUploadBytes`.
+3. The panel's `/rooms/import`, `/catalog/import` and `/reward-tracks/import` are gone: bookmark `/import`.
+
+## Uploading over Habbo's files (2027-01-01)
+
+Only a plugin that calls `IAssetBundleService.UploadFileAsync`, or a script that posts to
+`/api/admin/assets/upload`, has anything to do.
+
+1. Pass `replaceHabbo` (the form field of that name for the route): `true` where a bundle of a Habbo
+   library's name is to replace Habbo's, else `false`. Without it such a file is refused, with why.
+2. `ReadFileAsync` (`/api/admin/import/read`) says beforehand what a file is and whether its name is
+   Habbo's (`IsHabbo`), with nothing kept.
+
+## Content packs (2027-01-01)
+
+A content pack is a zip of data for the hotel's own tables, installed on the panel's **Packs** page
+(`docs/packs.md`). It is not a plugin, and nothing is installed by itself.
+
+**The hotel:**
+
+1. The server keeps each installed pack's files in `packs/` (`Turbo:Packs:Directory`). A deploy that
+   replaces the server's folder must keep it: the Ploi scripts do (`.deploy/shared/packs`, or
+   `TURBO_PACKS_PATH`); with a script of your own, set the path to a folder outside the release.
+2. The server takes a pack up to 256 MB (`Turbo:Packs:MaxUploadBytes`). The panel's shipped nginx config
+   lets that through; one whose `client_max_body_size` was lowered refuses a larger zip first.
+3. The tables `content_packs` and `content_pack_items` are added by the migration at startup.
+4. The room model import and export are removed (`/api/admin/content/room-models/export` and
+   `/import`, `Turbo:Admin:RoomModelsImportMax`). Models move between hotels in a pack.
+
+## Chat styles come in packs (2027-01-01)
+
+A plugin brings no chat bubbles any more: its `chatstyles/` folder is not read. Bubbles are a section
+of a content pack (`docs/packs.md`, *Chat styles*).
+
+**A plugin or theme with a `chatstyles/` folder:**
+
+1. Make a folder with a `pack.json` (`{ "key", "name", "version", "author" }`). Move
+   `chatstyles/chatstyles.json` to its `content/chat-styles.json`; the list and its fields are the
+   same, and `system` may now be given too.
+2. Move each `chatstyles/<assetId>/` folder to `content/chat-styles/<assetId>/`.
+3. Zip it and install it on the Packs page. The bubbles the hotel has from the old folder, still as
+   the plugin drew them, are adopted. One staff changed stays the hotel's unless they tick the pack's.
+4. Installing it needs `content.manage`, as saving a bubble on the panel does.
+
+**The hotel:**
+
+5. The bubbles a plugin gave stay, with or without the plugin.
+6. A style whose look came from Habbo's client is never written over by a pack.
+
+## Rooms are exported as packs (2027-01-01)
+
+A room is a file in a pack's `content/rooms/` folder (`docs/packs.md`, *Rooms*), and a room's
+Export makes a pack of it. The panel's **Import** page still takes one file.
+
+**The hotel:**
+
+1. **Exporting a room** is its Export button as before, which now opens Make a pack with the
+   room chosen and downloads a zip. It needs `admin.content.view` beside `admin.rooms.export`.
+   The hotel's own furni, clothing, effects and pets in the room go into the pack with it, and need
+   the node that packing them does (`admin.gamedata.view` for furni; `docs/packs.md`, *Who may install what*).
+2. **Importing one** is installing that pack on the Packs page, or dropping on the **Import** page the file
+   in its `content/rooms/` folder. A room file saved before still reads there, and so does one the QX
+   script **Room Copy** wrote.
+3. A room built from a pack keeps the name its file has, and goes into the navigator category its
+   file names when the hotel has one of that name. Installing the pack again builds no second room.
+4. `GET /api/admin/rooms/{id}/copy` is removed. A script that called it uses
+   `POST /api/admin/packs/make` (`{ "key", "name", "version", "content": [{ "section": "rooms",
+   "keys": ["<room id>"] }] }`).
+
+**A plugin's code:**
+
+5. `IRoomCopyService.PlanAsync` has an overload that takes the `RoomCopyTarget` and refuses
+   what `BuildAsync` would before making anything. A `RoomCopyTarget` with an empty `Name`
+   builds the room under the copy's own name, and `RoomCopyRoom` has `CategoryName`, the room's
+   navigator category by name.
+
+## The recycler's prizes are rows (2027-01-01)
+
+The recycler's prize table is two tables, `recycler_levels` and `recycler_prizes`, filled by
+`recycler.sql`, by a pack or on the panel (`docs/packs.md`, *The recycler*). Nothing of it is in
+the server or its config any more.
+
+**The hotel:**
+
+1. After the upgrade both tables are empty, so **the recycler is closed** until the hotel has a
+   table. Run `scripts/sql/fresh-start/recycler.sql` with the server stopped (`docs/database.md`,
+   *A new hotel's rows*; `dotnet Turbo.Main.dll setup --data recycler --no-owner` does it too): it is
+   the table the server used to fall back on, the Eco furni in five levels.
+2. A hotel that set `Turbo:Catalog:Recycler:PrizeLevels` enters those levels on the **Recycler**
+   tab of the Catalog page instead, and takes the key out of its settings: nothing reads it.
+   `Enabled`, `NumberOfSlots`, `DucketCost`, `CooldownSeconds` and `PrizeBox` stay where they
+   are.
+3. The table the server shipped named `eco_mushroom1` and `eco_mushroom2`, which Habbo calls
+   `eco_mush1` and `eco_mush2`, so no recycle gave them. The file has Habbo's names.
+4. A level is numbered 1 to 8, the stars the client draws. A config table could name any
+   number.
+
+**A plugin's code:**
+
+5. `RecyclerConfig.PrizeLevels`, `RecyclerConfig.EffectivePrizeLevels()`,
+   `RecyclerPrizeLevelConfig` and `RecyclerPrizeDefaults` are removed. The table is read through
+   `IRecyclerPrizeProvider.GetPrizeLevels()` (`Turbo.Primitives.Catalog.Providers`).
+6. Furni are added to the recycler by a content pack, in its `recycler-prizes.json`, and
+   `recycler-levels.json` for a level the hotel may not have.
+
+## Achievements come from packs (2027-01-01)
+
+Achievement definitions reach a hotel in a content pack (`content/achievements.json`), installed
+by staff on the Packs page. The server installs none as it starts, the definitions compiled into it are gone, and
+an achievement's ID is the hotel's own (`docs/achievements.md`). Habbo's are in
+`scripts/sql/fresh-start/achievements.sql`, for a hotel that has none.
+
+**A plugin's code:**
+
+1. `IAchievementPack` and `IAchievementPackRegistry` are removed. Delete the pack class and its
+   registration, and move its definitions into a content pack's `content/achievements.json`: one
+   item per achievement, with camel-case fields, no `Id` and no `Revision`, and each wallet
+   reward's currency as a key (`"currency": "activity_points:0"`) instead of a currency type and
+   an activity point type (`docs/achievements.md`, *What an item holds*).
+2. `AchievementIds` and `AchievementIdRange` are removed, and no ID is reserved. Code that named
+   an achievement by number names it by key: read `IAchievementCatalog.Current` and match `Key`.
+   An ID is stable within one hotel and differs between hotels.
+3. A definition on a source the plugin registers waits until the plugin is loaded. Install the
+   plugin first, then the pack; or install the pack again afterwards.
+
+**The hotel:**
+
+4. Achievements a hotel already has stay, with their IDs, their progress and what players were
+   awarded. No migration runs.
+5. `Turbo:Achievements:InstallDefaults` is read by nothing: remove it. A hotel that had it off and has
+   no achievements can run `achievements.sql`. One that has Habbo's already, from a server that
+   installed them, needs nothing; if it lacks some, a pack made on a new hotel gives it those
+   (`docs/achievements.md`, *Habbo's achievements*).
+6. The console's `achievement export`, `defaults`, `import` and `sync` are gone. A file written
+   for `achievement sync` becomes a pack as in step 1; to keep a copy of the catalog, make a pack
+   of it (`docs/packs.md`, *Making a pack from a hotel*). `retire`, `unretire`, `disable`,
+   `enable`, `offseason` and `reload` stay.
+7. A currency an achievement pays in can't be deleted or given another kind on the Content page.
+   Turn it off, or publish the achievement without that reward first.
+
+## Effects and pet types are rows (2027-01-01)
+
+An avatar effect and a pet type are rows (`avatar_effects`, `pet_types`), each named for the
+library that draws it, and `asset_bundles.ids` is gone. Every effect and every pet type kept its
+number (`docs/gamedata.md`, *Effect and pet numbers*).
+
+**A plugin's code:**
+
+1. `AssetBundleIds` is gone. A bundle's numbers are still on its snapshot
+   (`AssetBundleSnapshot.Ids`), now read from the rows.
+2. Whether an effect may be used is no longer a range. Ask `IAvatarEffectProvider.Has` for an
+   effect the hotel has, or `IGivableEffects.CanGive` for one a player may own. A wired box that
+   takes an effect checks it with `WiredEffectParamRule`.
+3. `EffectConfig.MaxEffectId`, `EffectConfig.DurationOverrides` and `WiredConfig.MaxEffectId` are
+   gone. An effect's own length is `IAvatarEffectProvider.DurationSecondsOf`.
+
+**A plugin's data, and anything that held a number:**
+
+4. One of Habbo's effects or pet types that arrives after the hotel took its number has another
+   number here. Read an effect's number from the hotel (its bundle's `Ids`), not from Habbo's
+   effect map.
+5. An effect can be given, sold or saved in a wired box only once the hotel has its library. A
+   plugin that gives an effect of its own ships the library, uploaded under **Assets**.
+
+**The hotel:**
+
+6. The migration (`MoveEffectAndPetNumbersToRows`) drops a column, so the server stops and asks
+   before it runs: back the database up, then `Turbo.Main migrate --allow-destructive`
+   (`docs/database.md`). It is in the same release as `MoveFigureDataToRows`, so one backup and
+   one run cover both.
+7. An effect's own length moved from `Turbo:Effects:DurationOverrides` to its row. Lengths saved
+   on the panel's Settings page are moved by the migration; lengths written in an `appsettings`
+   file are not, so enter those on the effect's bundle page under **Assets** and remove the key.
+   `Turbo:Effects:MaxEffectId` and `Turbo:Wired:MaxEffectId` are read by nothing: remove them.
+8. A hotel that sold an effect it has no library of syncs it from Habbo or uploads it: until
+   then the catalogue editor and a purchase refuse it. Effects players already own stay theirs.
+9. An effect library uploaded before this release is given its row as the server first starts.
+   One drawn under a number another effect has gets one of the hotel's own, and is stored renamed.
+10. An effect library uploaded from now on is numbered from 500, and a pet from 100, whatever number
+   its file is drawn for (`docs/gamedata.md`, *The hotel's own numbers*).
+
+## Figure data is rows (2027-01-01)
+
+The hotel's colours, kinds of clothing, pieces and parts are rows of their own
+(`figure_palettes`, `figure_colors`, `figure_set_types`, `figure_sets`, `figure_set_parts`,
+`figure_parts`), and `gamedata_figure_records` is gone. Every colour, piece and part kept its
+number (`docs/gamedata.md`, *Numbers*).
+
+**A plugin's code:**
+
+1. `IGamedataFigureService.GetPalettesAsync` returns a `FigurePalettesSnapshot`: the palettes are
+   its `Palettes`, with the next free colour and palette numbers beside them.
+2. `FigureImportItem` has `HotelKey`: the key the record has in the hotel, when the hotel had taken
+   Habbo's number.
+3. A plugin that read `gamedata_figure_records` reads the figure data through
+   `IGamedataFigureService` (records, as before) or `IFigureDataProvider`.
+
+**A plugin's data, and anything that held a number:**
+
+4. A piece or a colour of Habbo's that arrives after the hotel took its number has another number
+   here. Read a piece's number from the hotel (a search by its fields), not from Habbo's file.
+
+**The hotel:**
+
+5. The migration (`MoveFigureDataToRows`) drops a table, so the server stops and asks before it
+   runs: back the database up, then `Turbo.Main migrate --allow-destructive`
+   (`docs/database.md`).
+6. A colour whose number a colour of another palette had too gets a new number, from 5000. Habbo's figure
+   data has none, so this is a hotel's own colours only; a saved look that wore one loses that
+   colour at its next fitting.
+7. A clothing library the hotel uploaded is given the parts its file holds as the server first
+   starts. One that redrew a part another library also draws no longer takes that part over:
+   upload it again under the other library's name to replace it.
+8. The parts of a clothing library uploaded from now on are numbered from 20000, and the panel
+   offers 20000 and up for a new piece and 5000 and up for a new colour (`docs/gamedata.md`, *The
+   hotel's own numbers*). What the hotel has keeps its numbers.
 
 ## Catalog pictures and badges (2027-01-01)
 

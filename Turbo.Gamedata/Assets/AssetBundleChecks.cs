@@ -90,28 +90,31 @@ internal sealed class AssetBundleChecks(
             .Where(x => x > 0)
             .ToHashSet();
         var petTypes = await AssetBundleUsage.PetTypesAsync(dbCtx, ct).ConfigureAwait(false);
+        var numbers = await AssetBundleNumbers.LoadAsync(dbCtx, null, ct).ConfigureAwait(false);
         var looked = new Looked(
             await BundlesStamp.ReadAsync(dbCtx.AssetBundles, ct).ConfigureAwait(false),
             await RowsStamp.ReadAsync(dbCtx, dbCtx.FurnitureDefinitions, ct).ConfigureAwait(false),
             string.Join(',', soldEffects.Order()),
             string.Join(',', petTypes.Order()),
+            numbers.Text,
             string.Join('\n', KINDS.Select(store.FolderStamp))
         );
 
         return await _found
-            .GetAsync(looked, () => LookAsync(dbCtx, soldEffects, ct), ct)
+            .GetAsync(looked, () => LookAsync(dbCtx, soldEffects, numbers, ct), ct)
             .ConfigureAwait(false);
     }
 
     private async Task<List<CheckRun>> LookAsync(
         TurboDbContext dbCtx,
         HashSet<int> soldEffects,
+        AssetBundleNumbers numbers,
         CancellationToken ct
     )
     {
         var rows = await dbCtx
             .AssetBundles.AsNoTracking()
-            .Select(x => new Row(x.Kind, x.Name, x.Hash != null, x.Error, x.Ids))
+            .Select(x => new Row(x.Kind, x.Name, x.Hash != null, x.Error))
             .ToListAsync(ct)
             .ConfigureAwait(false);
         // By kind and name, so each check lists what it found in that order.
@@ -130,8 +133,8 @@ internal sealed class AssetBundleChecks(
             .Select(x => x.Name)
             .ToHashSet(StringComparer.Ordinal);
         var hasPosters = furnitureWithFile.Any(FurnitureAssetNames.IsPoster);
-        var effectIds = IdsOf(withFile, AssetBundleKind.Effect);
-        var petTypes = IdsOf(withFile, AssetBundleKind.Pet);
+        var effectIds = NumbersOf(withFile, AssetBundleKind.Effect, numbers);
+        var petTypes = NumbersOf(withFile, AssetBundleKind.Pet, numbers);
 
         return
         [
@@ -223,7 +226,7 @@ internal sealed class AssetBundleChecks(
                     .. bundles
                         .Where(x =>
                             x.Kind == AssetBundleKind.Furniture
-                            && !usage.IsUsed(x.Kind, x.Name, x.Ids)
+                            && !usage.IsUsed(x.Kind, x.Name, numbers)
                         )
                         .Select(x => new Finding(x.Name, x.Kind, x.Name)),
                 ],
@@ -259,21 +262,25 @@ internal sealed class AssetBundleChecks(
         };
     }
 
-    private static HashSet<int> IdsOf(IEnumerable<Row> rows, AssetBundleKind kind) =>
-        [.. rows.Where(x => x.Kind == kind).SelectMany(x => AssetBundleIds.Parse(x.Ids))];
+    private static HashSet<int> NumbersOf(
+        IEnumerable<Row> rows,
+        AssetBundleKind kind,
+        AssetBundleNumbers numbers
+    ) => numbers.OfAll(kind, rows.Where(x => x.Kind == kind).Select(x => x.Name));
 
     private static string Label(AssetBundleKind kind, string name) =>
         $"{kind.ToString().ToLowerInvariant()}/{name}";
 
     /// <summary>
     /// What the checks look at, as cheaply as it can be told: the bundles' rows, the definitions,
-    /// the effects the catalog sells, the pet types with breeds, and the folders the files are in.
+    /// the effects the catalog sells, the pet types with breeds, the numbers that load each bundle, and the folders the files are in.
     /// </summary>
     private sealed record Looked(
         BundlesStamp Bundles,
         RowsStamp Definitions,
         string SoldEffects,
         string PetTypes,
+        string Numbers,
         string Folders
     );
 
@@ -295,11 +302,5 @@ internal sealed class AssetBundleChecks(
         AssetBundleStatusFilter? Status = null
     );
 
-    private sealed record Row(
-        AssetBundleKind Kind,
-        string Name,
-        bool HasFile,
-        string? Error,
-        string? Ids
-    );
+    private sealed record Row(AssetBundleKind Kind, string Name, bool HasFile, string? Error);
 }

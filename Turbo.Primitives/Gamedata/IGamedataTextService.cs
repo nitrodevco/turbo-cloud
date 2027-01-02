@@ -56,6 +56,20 @@ public interface IGamedataTextService
     /// </summary>
     public Task<bool> DeleteAsync(string key, PlayerId player, CancellationToken ct);
 
+    /// <summary>
+    /// Gives each text its value, adding one the hotel has not, and removes each whose value is
+    /// null: the texts of something the hotel names as a whole. One change set with
+    /// <paramref name="summary"/>, by nobody for what the hotel gives by itself; null when
+    /// nothing changed. Throws <see cref="System.ArgumentException"/>, and changes nothing, for
+    /// one the file can't hold (<see cref="SaveAsync"/>).
+    /// </summary>
+    public Task<GamedataChangeSetSnapshot?> SetAsync(
+        IReadOnlyDictionary<string, string?> values,
+        string summary,
+        PlayerId? player,
+        CancellationToken ct
+    );
+
     /// <summary>The hotel's values of the keys it has.</summary>
     public Task<IReadOnlyDictionary<string, string>> GetValuesAsync(
         IReadOnlyCollection<string> keys,
