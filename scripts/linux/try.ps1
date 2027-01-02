@@ -69,8 +69,10 @@ function Save-Snapshot([string]$repo, [string]$root) {
 
     Push-Location $root
     try {
-        # What this checkout alone leaves out, beside .gitignore.
+        # What this checkout alone leaves out, beside .gitignore. Windows cleans the temporary folder up, of
+        # empty folders and of files with an old date, as a copied one has: the folder may be gone.
         $exclude = git rev-parse --git-path info/exclude
+        New-Item -ItemType Directory -Force (Join-Path $repo 'info') | Out-Null
         if (Test-Path $exclude) { Copy-Item $exclude (Join-Path $repo 'info/exclude') }
 
         Invoke-Checked 'Copying this folder' { git @git add --all }
