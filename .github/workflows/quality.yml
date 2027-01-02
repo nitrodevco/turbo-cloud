@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
   merge_group:
-  # Windows and macOS once a day, beside every main push (see platform).
+  # Windows and macOS, once a day (see the quality job).
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
@@ -44,10 +44,6 @@ jobs:
       - name: Classify changes and check documentation
         id: scope
         run: python scripts/ci_scope.py
-
-      - name: Check CI scripts
-        if: steps.scope.outputs.docs_only != 'true'
-        run: python -m unittest discover -s scripts/tests -v
 
       - name: Check architecture boundaries
         if: steps.scope.outputs.docs_only != 'true'
@@ -171,23 +167,30 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  # Windows and macOS on main pushes, the nightly run and a manual run (workflow_dispatch, also on
-  # a PR branch). In the 1000 runs from 2026-08-28 to 2026-10-24 they failed alone 29 times, each
-  # a timing-sensitive test that failed on Linux too or a runner timeout, never a platform bug; on
-  # PRs they made every push wait for the slowest runner.
-  platform:
-    name: quality-${{ matrix.os }}
-    if: github.event_name == 'push' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platforms)
+  # Windows and macOS in the nightly run and a manual run (workflow_dispatch, also on a PR branch), not on
+  # pushes: no hotel waits for them (see stable), and they took two to three times as long as Linux.
+  # No name: skipped, a job with a matrix in its name is listed with the expression itself.
+  quality:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.platforms)
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
+        shard: [1, 2, 3, 4]
+        # Whole: few macOS runners are free at a time, so shards would wait for each other.
+        include:
+          - os: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Select tests
+        id: shard
+        if: matrix.shard
+        run: python scripts/ci_test_shards.py ${{ matrix.shard }}
 
       - name: Setup .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -207,7 +210,7 @@ jobs:
         run: dotnet build Turbo.Tests/Turbo.Tests.csproj -p:TurboAIPolicyPhase=1 -p:RunAnalyzers=false -p:EnforceCodeStyleInBuild=false
 
       - name: Test
-        run: dotnet test Turbo.Tests/Turbo.Tests.csproj --no-build
+        run: dotnet test Turbo.Tests/Turbo.Tests.csproj --no-build ${{ matrix.shard && format('--filter "{0}"', steps.shard.outputs.filter) }}
 
   # Platform-independent checks, beside the build and the tests.
   lint:
@@ -223,6 +226,10 @@ jobs:
       - name: Classify changes and check documentation
         id: scope
         run: python scripts/ci_scope.py
+
+      - name: Check CI scripts
+        if: steps.scope.outputs.docs_only != 'true'
+        run: python -m unittest discover -s scripts/tests -v
 
       - name: Setup .NET
         if: steps.scope.outputs.docs_only != 'true'

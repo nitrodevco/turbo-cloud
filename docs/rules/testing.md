@@ -52,7 +52,7 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   earnings vault's status, read 100 ms after an earning, met a test's own read on `SqliteDb`'s one
   connection, and the test failed now and then with "database is locked".
 - A temp folder git has written in is deleted with `ClientGitHost.DeleteFolder`: git's objects are
-  read-only, and `Directory.Delete` refuses them on Windows, where CI runs the tests on `main` and not on a PR.
+  read-only, and `Directory.Delete` refuses them on Windows, where CI runs the tests at night and not on a push or a PR.
 - `TestWallet.CreateAsync(...)` is the real wallet over the test's database (`Credits`,
   `DiamondCount`, `OpenCharges()`), `TestInventory.Create(...)` an inventory grain with its real
   furniture, pet and bot sections, and `FailingCall.Over(grain, method)` makes one method of a real

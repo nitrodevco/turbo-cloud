@@ -3,17 +3,18 @@
 import os
 import sys
 
-# One list of name prefixes per shard, balanced by the test durations CI measured (the shards'
-# TRX files). A test belongs to the shard with the longest prefix it starts with; a test no
-# prefix matches runs in the last shard, so a new namespace is never left out.
+# One list of name prefixes per shard, balanced by test durations. A test belongs to the shard with the
+# longest prefix it starts with; a test no prefix matches runs in the last shard, so a new namespace is
+# never left out.
 #
-# Summed test seconds on ubuntu-latest, 2026-10-24 (1344 s in all, run about three at a time):
-# Plugins 292, Admin 437 (A* and C* classes 226), Catalog 107, Achievements 75, Rooms 73,
-# Players 61, Commands 51, Assets 43, Database 43, Gamedata 40, Web 39, the rest under 35 each.
+# Summed test seconds in a run of scripts/run_tests.py, 2027-01-02 (947 s in all): Plugins 376 (classes
+# named Plugin* 248), Rooms 173, Admin 74, Web 52, Gamedata 44, Database 31, Catalog 29, Assets 25, the
+# rest 16 or less each. The plugin tests are in two shards because waiting for a plugin to unload collects
+# garbage, which stops every other test of the process.
 SHARDS = (
+    ("Turbo.Tests.Plugins.Plugin",),
     ("Turbo.Tests.Plugins.", "Turbo.Tests.Web.", "Turbo.Tests.Gamedata."),
-    ("Turbo.Tests.Admin.A", "Turbo.Tests.Admin.C", "Turbo.Tests.Catalog."),
-    ("Turbo.Tests.Admin.", "Turbo.Tests.Achievements.", "Turbo.Tests.Database."),
+    ("Turbo.Tests.Rooms.", "Turbo.Tests.Admin."),
     (),
 )
 
