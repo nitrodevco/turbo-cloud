@@ -147,15 +147,13 @@ public sealed class AchievementBadgeAssetsTests : IDisposable
     }
 
     [Fact]
-    public async Task WhatAnAchievementLacksNamesTheUrlOfEachMissingBadge()
+    public async Task WhatAnAchievementLacksNamesEachMissingBadgesPicture()
     {
         var catalog = New(WithTexts("ACH_Online"));
 
         var lacking = await catalog.LackingAsync([Enabled(100500, "online")], Ct);
 
-        lacking["online"]
-            .Should()
-            .Equal("badge image https://images.example.com/badges/ACH_Online1.gif");
+        lacking["online"].Should().Equal("badge picture ACH_Online1");
     }
 
     private AchievementBadgeAssets NewAssets() =>

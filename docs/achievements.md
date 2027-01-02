@@ -168,10 +168,10 @@ An achievement **waits** while it names something the hotel lacks, and the plan 
 | --- | --- |
 | `currency activity_points:0` | That currency, on the Content page or from a pack (a new hotel [starts with](database.md) duckets) |
 | `source myplugin.heist-completed (version 1)` | The plugin that registers the source, loaded |
-| `badge image ACH_ChristmasRooms1.png`, or its URL when `BadgeAssetUrl` is set | The image, where the hotel's badges are; only an enabled achievement needs it |
+| `badge picture ACH_ChristmasRooms1` | The badge's picture, from a pack or uploaded in the panel; only an enabled achievement needs it |
 | `text badge_name_ACH_ChristmasRooms` | The badge's name text; only an enabled achievement needs it. A description is not waited for: one the hotel lacks shows blank |
 
-Then choose **Install again** on the pack's row. A badge image, a source or a currency staff add is not noticed on its own: the achievement waits until the pack is installed again.
+A badge's picture that arrives, in another pack or as an upload, gives the achievement by itself. A source, a text or a currency staff add is not noticed on its own: choose **Install again** on the pack's row.
 
 A pack brings its texts itself, in `content/texts.json` ([Texts](packs.md#texts)):
 
@@ -185,13 +185,13 @@ A pack brings its texts itself, in `content/texts.json` ([Texts](packs.md#texts)
 
 One badge name and description under the badge's base covers every level; a text for an exact level code overrides it. A new category needs nothing but its name text: the client builds its categories from whatever the server sends, and has no category icon. The texts and the currencies of a pack are written before its achievements, and its plan counts them in.
 
-Badge images are not part of a pack. Put `<badge code>.png` for every level in `Turbo:Achievements:BadgeAssetDirectory` (or on the host `BadgeAssetUrl` names), and serve the same files to Nitro.
+A pack brings its badges' pictures too, each as `content/c_images/album1584/<badge code>.gif` ([Pictures and sounds](packs.md#pictures-and-sounds)), one for every level. They reach players with the next asset publish. A hotel that serves badges from elsewhere can have them there instead: `<badge code>.png` in `Turbo:Achievements:BadgeAssetDirectory`, or on the host `BadgeAssetUrl` names.
 
 ### Example: log in on 12 days of Christmas
 
 [`examples/achievements`](examples/achievements/content/achievements.json) is a complete pack: a `pack.json`, two achievements and [their texts](examples/achievements/content/texts.json). `twelve-days-of-christmas` listens to logins, counts the distinct UTC days (`"match": { "valueFrom": "UtcDate" }`, so two logins on one day count once), awards at 3, 6, 9 and 12 days, and is only live from 25 December to 6 January. `visit-the-christmas-rooms` counts how many of three named rooms a player has entered (`"match": { "values": ["1001", "1002", "1003"] }`).
 
-Zip the folder's contents and install the zip on the Packs page; add the six badge images first, or the two achievements wait for them. The test suite installs the pack exactly as written, so it stays correct.
+Its six badges have no pictures yet: draw them and add each as `content/c_images/album1584/<badge code>.gif`, or the two achievements wait for them. Then zip the folder's contents and install the zip on the Packs page. The test suite installs the pack exactly as written, so it stays correct.
 
 ### What a definition can count
 

@@ -55,6 +55,12 @@ public sealed class BrokenAssetsTests : IDisposable
                 TimeProvider.System,
                 NullLogger<AdminCatalogImages>.Instance
             ),
+            new AssetFiles(
+                _hotel.Db,
+                _hotel.Store,
+                TimeProvider.System,
+                NullLogger<AssetFiles>.Instance
+            ),
             _fakes.Create<IPluginAdministration>(),
             TimeProvider.System,
             NullLogger<AdminBrokenAssets>.Instance
@@ -226,13 +232,7 @@ public sealed class BrokenAssetsTests : IDisposable
             dbCtx.AssetBrokenReports.Should().BeEmpty();
 
         var upload = () =>
-            _broken.UploadBadgeAsync(
-                "CA1_HHCA",
-                "a.gif",
-                "GIF89a"u8.ToArray(),
-                PlayerId.Parse(1),
-                Ct
-            );
+            _broken.UploadBadgeAsync("CA1_HHCA", "GIF89a"u8.ToArray(), PlayerId.Parse(1), Ct);
 
         await upload.Should().ThrowAsync<ArgumentException>();
 
@@ -246,18 +246,12 @@ public sealed class BrokenAssetsTests : IDisposable
         Badge(1, 1, "ACH_Lost1");
         var staff = new PlayerId(7);
         var notPicture = () =>
-            _broken.UploadBadgeAsync("ACH_Lost1", "a.txt", "hello"u8.ToArray(), staff, Ct);
+            _broken.UploadBadgeAsync("ACH_Lost1", "hello"u8.ToArray(), staff, Ct);
 
         await notPicture.Should().ThrowAsync<ArgumentException>();
         (await ListAsync()).Items.Should().Contain(x => x.Source == AdminBrokenAssets.BADGE);
 
-        await _broken.UploadBadgeAsync(
-            "ACH_Lost1",
-            "lost.gif",
-            "GIF89a...."u8.ToArray(),
-            staff,
-            Ct
-        );
+        await _broken.UploadBadgeAsync("ACH_Lost1", "GIF89a...."u8.ToArray(), staff, Ct);
 
         (await ListAsync()).Items.Should().NotContain(x => x.Source == AdminBrokenAssets.BADGE);
         (await _hotel.Store.ListFilesAsync(Ct))

@@ -14,7 +14,7 @@ using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Assets;
 using Turbo.Admin.Catalog;
 using Turbo.Database.Context;
-using Turbo.Database.Entities.Assets;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Catalog;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Furniture;
@@ -580,7 +580,14 @@ public sealed class MediaLibrary(
         return MediaEditOutcome.Done(null);
     }
 
-    private static string? Problem(string name, byte[] data)
+    /// <summary>Reads the folders and records again for the next that asks: an image changed elsewhere.</summary>
+    internal void Changed() => _index = null;
+
+    /// <summary>
+    /// Why <paramref name="data"/>, the file called <paramref name="name"/>, can't be an image of
+    /// the library: it is none of its name's type, or too large; null when it can.
+    /// </summary>
+    internal static string? Problem(string name, byte[] data)
     {
         if (data.Length == 0)
             return "The file is empty.";
@@ -611,31 +618,15 @@ public sealed class MediaLibrary(
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
-        // What a publish sends: the files recorded with their hash.
-        var row = await db
-            .AssetBundles.FirstOrDefaultAsync(x => x.Kind == kind && x.Name == name, ct)
+        await db.KeepUploadAsync(
+                kind,
+                name,
+                hash,
+                data.LongLength,
+                time.GetUtcNow().UtcDateTime,
+                ct
+            )
             .ConfigureAwait(false);
-
-        if (row is null)
-        {
-            row = new AssetBundleEntity
-            {
-                Kind = kind,
-                Name = name,
-                Source = AssetBundleSource.Upload,
-            };
-            db.AssetBundles.Add(row);
-        }
-
-        row.Source = AssetBundleSource.Upload;
-        row.Revision = null;
-        row.Hash = hash;
-        row.Size = data.LongLength;
-        row.Error = null;
-        row.Retry = false;
-        row.UpdatedAt = time.GetUtcNow().UtcDateTime;
-
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 
     private async Task ForgetAsync(AssetBundleKind kind, string name, CancellationToken ct)

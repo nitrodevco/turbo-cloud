@@ -237,7 +237,11 @@ internal sealed class PackService(
             return new PackResult(false, ex.Message);
         }
 
-        var contents = new PackContents(manifest, PackInstaller.SectionsIn(folder));
+        var contents = new PackContents(
+            manifest,
+            PackInstaller.SectionsIn(folder),
+            installer.NeedsOf(folder)
+        );
 
         if (refuse(contents) is { } refused)
             return new PackResult(false, refused, manifest);

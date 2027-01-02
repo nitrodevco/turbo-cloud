@@ -17,6 +17,9 @@ public static class ContentNames
     /// <summary>A catalog page, by its internal name.</summary>
     public static string CatalogPage(string name) => $"catalog page {name}";
 
+    /// <summary>A badge's picture, by the badge's code.</summary>
+    public static string BadgePicture(string code) => $"badge picture {code}";
+
     /// <summary>One of the external texts, by its key.</summary>
     public static string Text(string key) => $"text {key}";
 }

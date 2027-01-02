@@ -22,8 +22,8 @@ namespace Turbo.Admin.Api;
 
 /// <summary>
 /// The hotel's content packs (<c>docs/packs.md</c>), for staff with <c>admin.content.view</c>.
-/// Installing one needs the node of each section it brings, which is what changing that data on
-/// its own page needs (<see cref="IContentSection.InstallNode"/>); so does its plan, which shows
+/// Installing one needs the nodes of each section it brings, which are what changing that data on
+/// its own page needs (<see cref="IContentSection.InstallNodesOf"/>); so does its plan, which shows
 /// the hotel's rows beside the pack's. Making one of the hotel's rows needs the node that seeing
 /// each section's data does (<see cref="IContentSection.ExportNode"/>). Installs, made packs and
 /// everything refused go to the command log (<see cref="AdminActionLog.PACK"/>).
@@ -88,7 +88,7 @@ internal sealed class PackEndpoints(
     private async Task<IResult> ListAsync(HttpContext http, CancellationToken ct)
     {
         var installed = await packs.ListAsync(ct).ConfigureAwait(false);
-        var held = await HeldAsync(http, packs.Sections.Select(x => x.InstallNode), ct)
+        var held = await HeldAsync(http, packs.Sections.SelectMany(x => x.InstallNodes), ct)
             .ConfigureAwait(false);
 
         return Results.Ok(
@@ -109,7 +109,7 @@ internal sealed class PackEndpoints(
         var sections = packs.Sections;
         var held = await HeldAsync(
                 http,
-                sections.SelectMany(x => new[] { x.InstallNode, x.ExportNode }),
+                sections.SelectMany(x => x.InstallNodes.Append(x.ExportNode)),
                 ct
             )
             .ConfigureAwait(false);
@@ -118,7 +118,7 @@ internal sealed class PackEndpoints(
             sections.Select(x => new PackSectionInfoView(
                 x.Name,
                 x.Title,
-                held.Contains(x.InstallNode),
+                x.InstallNodes.Any(held.Contains),
                 held.Contains(x.ExportNode),
                 x.Listed
             ))
@@ -156,7 +156,7 @@ internal sealed class PackEndpoints(
     private async Task<IResult> UploadAsync(HttpContext http, bool plan, CancellationToken ct)
     {
         var verb = plan ? "plan" : "install";
-        var held = await HeldAsync(http, packs.Sections.Select(x => x.InstallNode), ct)
+        var held = await HeldAsync(http, packs.Sections.SelectMany(x => x.InstallNodes), ct)
             .ConfigureAwait(false);
 
         // Before the upload is read: someone who can install no section can install no pack.
@@ -229,7 +229,7 @@ internal sealed class PackEndpoints(
         CancellationToken ct
     )
     {
-        var held = await HeldAsync(http, packs.Sections.Select(x => x.InstallNode), ct)
+        var held = await HeldAsync(http, packs.Sections.SelectMany(x => x.InstallNodes), ct)
             .ConfigureAwait(false);
         var options = request.ToOptions(AdminIdentity.Of(http).PlayerId);
         var refused = false;
@@ -326,12 +326,9 @@ internal sealed class PackEndpoints(
     /// Why staff who hold only these nodes may not install the pack; null when they may. A
     /// section this server has not is installed by nobody, and the report says so.
     /// </summary>
-    private string? Refusal(PackContents pack, HashSet<string> held) =>
-        packs.Sections.FirstOrDefault(x =>
-            pack.Sections.Contains(x.Name) && !held.Contains(x.InstallNode)
-        )
-            is { } section
-            ? $"{pack.Manifest.Name} brings {section.Title.ToLowerInvariant()}: installing it needs {section.InstallNode}."
+    private static string? Refusal(PackContents pack, HashSet<string> held) =>
+        pack.Needs.FirstOrDefault(x => !held.Contains(x.Node)) is { } need
+            ? $"{pack.Manifest.Name} brings {need.Title.ToLowerInvariant()}: installing it needs {need.Node}."
             : null;
 
     private async Task<IResult> AnswerAsync(

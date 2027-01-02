@@ -17,11 +17,12 @@ namespace Turbo.Gamedata.Assets;
 
 /// <summary>
 /// Asset bundles as pack content (<c>docs/packs.md</c>): the <c>.nitro</c> files a pack's
-/// furniture is drawn from, each in the folder of its kind
+/// furniture is drawn from, and the room's own, each in the folder of its kind
 /// (<c>content/bundles/furniture/&lt;name&gt;.nitro</c>) and keyed by that path without the file
 /// type (<c>furniture/throne</c>). A pack's bundle is kept as an upload is, so a sync of Habbo's
-/// libraries leaves it alone. Habbo's libraries come with Habbo's releases: a pack adds
-/// bundles, and is never written over one of those.
+/// libraries leaves it alone. Habbo's furni come with Habbo's releases: a pack adds furni, and is
+/// never written over one of those. The room's libraries are few and have the client's names, so
+/// the hotel's is kept until staff choose the pack's over it.
 /// </summary>
 internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAssetBundleStore store)
     : FileContentSection
@@ -32,7 +33,7 @@ internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAss
     private const char KEY_MARK = '/';
     private const string GONE = "The bundle it was is gone.";
     private const string HABBOS =
-        "It is Habbo's library: a pack adds bundles and never replaces Habbo's.";
+        "It is Habbo's furni: a pack adds furni and never replaces Habbo's.";
 
     /// <summary>The kinds a pack brings bundles of, by the folder each is in.</summary>
     private static readonly FrozenDictionary<string, AssetBundleKind> KINDS = new Dictionary<
@@ -41,6 +42,8 @@ internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAss
     >(StringComparer.Ordinal)
     {
         ["furniture"] = AssetBundleKind.Furniture,
+        ["room"] = AssetBundleKind.Room,
+        ["template"] = AssetBundleKind.Template,
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     private static readonly FrozenDictionary<AssetBundleKind, string> FOLDERS =
@@ -130,7 +133,7 @@ internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAss
             if (row is null)
                 return ContentWritten.Refused(write.Key, GONE);
 
-            if (row.Source != AssetBundleSource.Upload)
+            if (kind == AssetBundleKind.Furniture && row.Source != AssetBundleSource.Upload)
                 return ContentWritten.Refused(write.Key, HABBOS);
         }
 

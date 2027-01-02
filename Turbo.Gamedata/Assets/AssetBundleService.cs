@@ -557,30 +557,9 @@ internal sealed partial class AssetBundleService(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var row = await FindAsync(dbCtx.AssetBundles, kind, name, ct).ConfigureAwait(false);
-
-        if (row is null)
-        {
-            row = new AssetBundleEntity
-            {
-                Kind = kind,
-                Name = name,
-                Source = AssetBundleSource.Upload,
-            };
-            dbCtx.AssetBundles.Add(row);
-        }
-
-        // An upload keeps what a Habbo library of the name is: its effect or pet type (their rows),
-        // its parts (theirs), and what Habbo's effect map lists a dance library with.
-        row.Source = AssetBundleSource.Upload;
-        row.Revision = null;
-        row.Hash = hash;
-        row.Size = bundle.LongLength;
-        row.Error = null;
-        row.Retry = false;
-        row.UpdatedAt = time.GetUtcNow().UtcDateTime;
-
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        var row = await dbCtx
+            .KeepUploadAsync(kind, name, hash, bundle.LongLength, time.GetUtcNow().UtcDateTime, ct)
+            .ConfigureAwait(false);
 
         if (kind == AssetBundleKind.Effect)
             await effectLibraries.ChangedAsync(ct).ConfigureAwait(false);

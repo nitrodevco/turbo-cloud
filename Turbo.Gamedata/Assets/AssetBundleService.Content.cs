@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turbo.Assets;
 using Turbo.Assets.Nitro;
 using Turbo.Database.Entities.Assets;
+using Turbo.Database.Extensions;
 using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Packs;
@@ -21,12 +21,7 @@ namespace Turbo.Gamedata.Assets;
 /// </summary>
 internal sealed partial class AssetBundleService
 {
-    /// <summary>
-    /// The bundles of <paramref name="kinds"/> a pack may hold: those of one of
-    /// <paramref name="named"/> or numbered one of <paramref name="ids"/>, and, when both are
-    /// null, the hotel's own: every one staff uploaded. Habbo's libraries are Habbo's releases'
-    /// to bring.
-    /// </summary>
+    /// <summary>The bundles a pack may hold (<see cref="AssetBundleEntityExtensions.HeldAsync"/>).</summary>
     internal async Task<List<AssetBundleEntity>> HeldAsync(
         IReadOnlyCollection<AssetBundleKind> kinds,
         IReadOnlyCollection<(AssetBundleKind Kind, string Name)>? named,
@@ -37,32 +32,7 @@ internal sealed partial class AssetBundleService
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var query = dbCtx.AssetBundles.AsNoTracking().Where(x => kinds.Contains(x.Kind));
-
-        if (named is null && ids is null)
-            return await query
-                .Where(x => x.Source == AssetBundleSource.Upload && x.Hash != null)
-                .OrderBy(x => x.Kind)
-                .ThenBy(x => x.Name)
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-
-        var wanted = (named ?? []).ToHashSet();
-        var names = wanted.Select(x => x.Name).Distinct(StringComparer.Ordinal).ToArray();
-        var numbered = (ids ?? []).ToHashSet();
-
-        return
-        [
-            .. (
-                await query
-                    .Where(x => names.Contains(x.Name) || numbered.Contains(x.Id))
-                    .OrderBy(x => x.Id)
-                    .ToListAsync(ct)
-                    .ConfigureAwait(false)
-            )
-            // The database's collation folds case; a bundle's name is told apart exactly.
-            .Where(x => numbered.Contains(x.Id) || wanted.Contains((x.Kind, x.Name))),
-        ];
+        return await dbCtx.HeldAsync(kinds, named, ids, ct).ConfigureAwait(false);
     }
 
     /// <summary>

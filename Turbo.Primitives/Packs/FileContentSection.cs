@@ -31,6 +31,10 @@ public abstract class FileContentSection : IContentSection
 
     public abstract string InstallNode { get; }
 
+    public virtual ImmutableArray<string> InstallNodes => [InstallNode];
+
+    public virtual ImmutableArray<string> InstallNodesOf(string folder) => InstallNodes;
+
     public abstract string ExportNode { get; }
 
     /// <summary>A file follows its pack: a changed file is a changed item.</summary>
@@ -73,8 +77,8 @@ public abstract class FileContentSection : IContentSection
         CancellationToken ct
     );
 
-    /// <summary>A file names nothing another section's items wait for.</summary>
-    public ImmutableArray<string> Brings(ContentItem item) => [];
+    /// <summary>Most files are nothing another section's items wait for.</summary>
+    public virtual ImmutableArray<string> Brings(ContentItem item) => [];
 
     /// <summary>A file needs nothing of the hotel.</summary>
     public Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
@@ -86,20 +90,11 @@ public abstract class FileContentSection : IContentSection
     public async Task<PackItems> ReadPackAsync(string folder, CancellationToken ct)
     {
         var root = Path.Combine(folder, Name);
-
-        if (!Directory.Exists(root))
-            return PackItems.Empty;
-
         var items = ImmutableArray.CreateBuilder<ContentItem>();
         var faults = ImmutableArray.CreateBuilder<ContentFault>();
         var keys = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (
-            var path in Directory
-                .EnumerateFiles(root, "*", SearchOption.AllDirectories)
-                .Select(x => Path.GetRelativePath(root, x).Replace('\\', PATH_MARK))
-                .Order(StringComparer.Ordinal)
-        )
+        foreach (var path in PathsIn(folder))
         {
             var (key, fault) = KeyOf(path);
 
@@ -182,6 +177,22 @@ public abstract class FileContentSection : IContentSection
                 files[$"{Name}{PATH_MARK}{path}"] = data;
 
         return files;
+    }
+
+    /// <summary>
+    /// The path of every file the pack whose <c>content/</c> folder is <paramref name="folder"/>
+    /// has in the section's folder, as <see cref="KeyOf"/> is given it; none for a pack without it.
+    /// </summary>
+    protected IEnumerable<string> PathsIn(string folder)
+    {
+        var root = Path.Combine(folder, Name);
+
+        return Directory.Exists(root)
+            ? Directory
+                .EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                .Select(x => Path.GetRelativePath(root, x).Replace('\\', PATH_MARK))
+                .Order(StringComparer.Ordinal)
+            : [];
     }
 
     /// <summary>One of the hotel's files as a pack would hold it: under its key, with the hash the hotel keeps of it.</summary>

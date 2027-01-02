@@ -94,7 +94,9 @@ Sections are installed in this order, so one whose items name another's comes af
 | `navigator-tabs.json` | `searchCode` | `visible` (true), `order` (0) |
 | `navigator-categories.json` | `name` | `visible` (true), `staffOnly` (false), `minRank` (1), `requiredNode`, `order` (0), `automatic` (false), `automaticCategory`, `globalCategory` |
 | `event-categories.json` | `number` | `name`, `visible` (true) |
-| `bundles/furniture/<name>.nitro` | The file's path without its type: `furniture/throne` | The file itself: the library furni are drawn from ([Furniture](#furniture)) |
+| `bundles/<kind>/<name>.nitro` | The file's path without its type: `furniture/throne` | The file itself: the library furni are drawn from (`furniture`, [Furniture](#furniture)), or one of the room's own (`room`, `template`) |
+| `c_images/<path>` | The file's path under the client's image library: `album1584/PCK1.gif` | The file itself: a badge, a catalog picture or icon, or any other picture ([Pictures and sounds](#pictures-and-sounds)) |
+| `sounds/<name>.mp3` | The file's name | The file itself: one of the client's trax samples |
 | `furniture.json` | The kind and the classname: `floor:throne`, `wall:poster` | `type` (`floor`), `classname`, and any field of the Furniture page by its furnidata name (`name`, `description`, `xdim`, `ydim`, `cansiton`, `height`, `logic`...), each a plain furni's when left out; `extradata`, an object of its sections |
 | `chat-styles.json` | `clientStyleId`, the number the client knows the bubble by | `assetId`, `regPoints`, who may speak with it (`clubOnly`, `staffOnly`, `ambassadorOnly`, `purchasable`, `system`, `staffOverrideable`, `allowHtml`, `notification`; false), and the bitmaps in `chat-styles/<assetId>/` |
 | `achievements.json` | `key` | `category`, `source`, `reducer`, `state` (`Enabled`), `levels` (each a `requirement`, a `badgeCode`, a `score` (10) and `rewards`), and the rest of [what an achievement holds](achievements.md#what-an-item-holds) |
@@ -103,7 +105,6 @@ Sections are installed in this order, so one whose items name another's comes af
 | `recycler-levels.json` | `level`, its number, 1 to 8 | `odds`: one recycle in how many gives a prize of the level |
 | `recycler-prizes.json` | The level and the furni: `2:eco_chair1` | `level`, `furni` (the classname) |
 | `catalog-root.json` | Always `root`: a catalog has one | `title`, `name`, `icon` (0), `layout` |
-| `catalog-images/<name>.gif` | The picture's name: `mypack_header` | The file itself: a header or teaser a page shows, under the name the client asks for ([Catalog pages](#catalog-pages)) |
 | `catalog-pages.json` | `name`, the page's link key | A whole page: `parent`, `title`, `layout` (`default_3x3`), `icon` (0), `images`, `texts`, `display` (`Regular`), `folderOnly` (false), `minRank` (1), `requiredNode`, and its `offers` ([Catalog pages](#catalog-pages)) |
 | `catalog-front-page.json` | Always `front-page`: a catalog has one | `featured`: the front page's featured items, each a `title`, an `image`, an `expires` and what it opens ([The front page](#the-front-page)) |
 | `rooms/<key>.json` | The file's name: a folder, with one file a room | A whole room, as a [room copy](#rooms) |
@@ -117,7 +118,7 @@ ships the text for its number in `texts.json`. A room category with a
 
 An achievement names no number: the hotel gives a new one its next free ID, from 50,000. It is never changed
 in place either. A change is published as the achievement's next revision, through the catalog's
-own audited import, and one that names a currency, a source, a badge image or a badge text the
+own audited import, and one that names a currency, a source, a badge's picture or a badge text the
 hotel lacks waits for it ([Achievements](achievements.md#adding-your-own-achievements-without-code)).
 
 A reward track is written whole, through the save the panel's Reward tracks page makes. It names
@@ -313,6 +314,38 @@ A new hotel is offered a table of Habbo's Eco furni as it is set up
 (`scripts/sql/fresh-start/recycler.sql`, [Database](database.md#a-new-hotels-rows)), and staff change
 it on the panel's Recycler page, under Catalog.
 
+### Pictures and sounds
+
+A pack brings any file the client loads from its image library, and its sounds.
+
+```
+content/
+  c_images/
+    album1584/
+      PCK1.gif
+    catalogue/
+      mypack_header.gif
+      icon_9001.png
+    Quests/
+      mypack_quest.png
+  sounds/
+    sound_machine_sample_90001.mp3
+```
+
+- **A file's path is its key.** `content/c_images/` is laid out as the client's `c_images/` is,
+  so a file goes where the client asks for it: badges in `album1584/`, the catalog's pictures and
+  icons in `catalogue/`, and any other folder, Habbo's or one of the pack's own.
+- **A file is what its name says.** A PNG, GIF, JPEG or WebP under its own ending, 4 MB at most.
+  A badge and a catalog picture are asked for as `.gif` and may be a GIF or a PNG. The
+  Habbicons' list (`habbicons/*.json`) is the one file that is no picture. Any other is refused,
+  with why, and the rest of the pack goes in.
+- **A file the hotel has is kept unless staff choose the pack's**, Habbo's as well as the
+  hotel's own, as any row. So a pack can replace a picture of Habbo's, if staff say so.
+- **What players see comes with a publish.** A file is kept as an upload, so the next asset
+  publish sends it and a sync from Habbo leaves it alone.
+- **A badge's picture gives what waited for it.** An achievement is not enabled without the
+  picture of each badge it awards, and goes in once the pack, another one or staff bring it.
+
 ### Catalog pages
 
 A pack sells what it brings on pages of its own. Three sections make them: the pictures the
@@ -320,8 +353,9 @@ pages show, the pages with their offers, and, for a whole catalogue, the front p
 
 ```
 content/
-  catalog-images/
-    mypack_header.gif
+  c_images/
+    catalogue/
+      mypack_header.gif
   catalog-pages.json
   catalog-pages/
     mypack_thrones/
@@ -372,10 +406,8 @@ content/
   it would be a tab.
 - **A limited series is the hotel's to start.** A pack's offer has none: Make a pack writes an
   offer that sells one as a plain offer.
-- **Pictures are files.** `catalog-images/<name>.gif` is the header or teaser a page names
-  `<name>` in its `images`: a GIF or a PNG, under the one name the client asks for. It is kept
-  as the Images tab's upload is, and goes to players with the next asset publish. One Habbo's
-  sync brought is Habbo's and is never written over.
+- **Pictures are files.** `c_images/catalogue/<name>.gif` is the header or teaser a page names
+  `<name>` in its `images` ([Pictures and sounds](#pictures-and-sounds)).
 - **An icon is a number or a file.** `icon` names one of the client's `icon_<n>.png` by its
   number. A page with an icon of its own brings it as `catalog-pages/<name>/icon.png` and says
   no number: the hotel gives the file its next free one, and uses that number again for another
@@ -551,8 +583,9 @@ putting the hotel's own into a new pack:
 | --- | --- | --- |
 | Currencies, room models, navigator tabs, room categories, event categories, chat styles, achievements | `content.manage` | `admin.content.view` |
 | Reward tracks | `admin.rewardtracks.manage` | `admin.rewardtracks.manage` |
-| Texts, asset bundles, furniture, furniture behaviours | `gamedata.manage` | `admin.gamedata.view` |
-| Recycler levels, recycler prizes, catalog root, catalog pictures, catalog pages, catalog front page | `catalog.manage` | `admin.catalog.view` |
+| Texts, asset bundles, furniture, furniture behaviours, sounds | `gamedata.manage` | `admin.gamedata.view` |
+| Pictures (`c_images`) | `catalog.manage` for the files in `catalogue/`, `gamedata.manage` for the rest | `admin.gamedata.view` |
+| Recycler levels, recycler prizes, catalog root, catalog pages, catalog front page | `catalog.manage` | `admin.catalog.view` |
 | Rooms | `admin.rooms.import` | `admin.rooms.export` |
 
 A room's furni, bots and pets are made out of nothing, so `admin.rooms.import` is worth as much
@@ -660,7 +693,7 @@ hotel reads and saves its rows.
   furni's value: every colour of the furni is drawn from it, and a changed file would read as
   so many changed furni. It has its own section and ledger rows, installed before the rows that
   use it. A section whose items are files alone extends `FileContentSection`
-  (`AssetBundleContentSection`, `CatalogImageContentSection`): it says the key a path has and
+  (`AssetBundleContentSection`, `ImageContentSection`): it says the key a path has and
   how a file is hashed, and reads and keeps the files.
 - **What staff arrange is left out of what is compared** (`Compared`). A catalog page's parent
   is where it is first put, not what it is: the section hashes the value without it, so a page
@@ -698,7 +731,7 @@ hotel reads and saves its rows.
 hotel packs, an empty hotel installs and then holds the same. Add a new section to it. A
 section that needs more than an editor around it has that round trip in a class of its own
 (`FurnitureContentTests` and `FurnitureBehaviourContentTests`, over the furni library and the
-bundle store; `ChatStyleContentTests`, over the chat style service and its bundle;
+bundle store; `AssetFileContentTests`, over the asset folder; `ChatStyleContentTests`, over the chat style service and its bundle;
 `RoomContentSectionTests`, over the room copy service; `CatalogPageContentTests`, over the
 catalog's editor and its picture store).
 

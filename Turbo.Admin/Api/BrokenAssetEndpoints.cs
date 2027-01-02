@@ -100,7 +100,6 @@ internal sealed class BrokenAssetEndpoints(IGrainFactory grainFactory, AdminBrok
             await broken
                 .UploadBadgeAsync(
                     form["code"].ToString(),
-                    file.FileName,
                     data,
                     AdminIdentity.Of(http).PlayerId,
                     ct

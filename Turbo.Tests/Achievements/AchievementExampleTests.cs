@@ -37,19 +37,19 @@ public sealed class AchievementExampleTests : IDisposable
             .Items[0]
             .Missing.Should()
             .Equal(
-                "badge image ACH_TwelveDaysOfChristmas1.png",
+                "badge picture ACH_TwelveDaysOfChristmas1",
                 "text badge_name_ACH_TwelveDaysOfChristmas",
-                "badge image ACH_TwelveDaysOfChristmas2.png",
-                "badge image ACH_TwelveDaysOfChristmas3.png",
-                "badge image ACH_TwelveDaysOfChristmas4.png"
+                "badge picture ACH_TwelveDaysOfChristmas2",
+                "badge picture ACH_TwelveDaysOfChristmas3",
+                "badge picture ACH_TwelveDaysOfChristmas4"
             );
         section
             .Items[1]
             .Missing.Should()
             .Equal(
-                "badge image ACH_ChristmasRooms1.png",
+                "badge picture ACH_ChristmasRooms1",
                 "text badge_name_ACH_ChristmasRooms",
-                "badge image ACH_ChristmasRooms2.png"
+                "badge picture ACH_ChristmasRooms2"
             );
     }
 

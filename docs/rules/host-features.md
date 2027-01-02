@@ -359,6 +359,14 @@ only says what an item is and how the hotel reads and saves its rows.
   a later item whose every missing name is on its way as given, without asking its editor: the
   editor checks against rows a plan has not written. Before, a pack with a currency and an
   achievement that pays in it planned the achievement as waiting and installed it as given.
+- **A pack holds any file the hotel keeps.** The files section took catalog pictures alone at
+  first, so an achievement's badges had to be uploaded by hand before its pack. `ImageContentSection`
+  and `SoundContentSection` take a file by its path in the asset folder, whichever kind keeps it,
+  and what may be kept under a name is `AssetFiles.ProblemOf`, for a pack and an upload alike. A
+  new kind of asset gets its place in a section in the same change.
+- **A section whose rows are changed on more than one page says what each needs**
+  (`IContentSection.InstallNodesOf`): catalog pictures need the catalog's node and badges the
+  gamedata's, though both are `c_images`.
 - **An item names exactly one row.** A pack's furniture behaviour is for the classname it says and
   no colour variant of it. The server's own lists do match `fridge*2` by its base name, which a
   ledger can't follow: one item would stand for rows it does not list, and nothing could say
@@ -426,7 +434,7 @@ only says what an item is and how the hotel reads and saves its rows.
 - **A folder in `content/` is a section.** There is no list of folder names set aside for
   sections' files (`files`, `bundles`): an item's files lie in its own section's folder, and a
   folder no section has is reported.
-- **A section of files alone extends `FileContentSection`.** Bundles and catalog pictures
+- **A section of files alone extends `FileContentSection`.** Bundles and pictures
   differ in the key a path has, the hash and the store behind them; reading the folder, the
   faults, the ledger's value and the export are the base's.
 - **What staff arrange is not what the pack gave.** A catalog page's parent is where it is

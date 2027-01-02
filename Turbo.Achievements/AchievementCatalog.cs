@@ -185,7 +185,7 @@ public sealed class AchievementCatalog : IAchievementCatalog
                 foreach (var level in definition.Levels)
                 {
                     if (!_badgeAssets.Exists(level.BadgeCode))
-                        names.Add($"badge image {_badgeAssets.Describe(level.BadgeCode)}");
+                        names.Add(ContentNames.BadgePicture(level.BadgeCode));
 
                     if (!HasBadgeName(texts, level.BadgeCode))
                         names.Add(

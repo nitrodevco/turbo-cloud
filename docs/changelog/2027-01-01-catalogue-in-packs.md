@@ -8,7 +8,7 @@ who: "authors of packs with furni or catalog pages, and plugins that implement I
 
 **What**: a content pack may hold furni (`content/furniture.json`), the bundles they are
 drawn from (`content/bundles/furniture/<name>.nitro`), catalog pages with their offers
-(`content/catalog-pages.json`), the pictures those pages show (`content/catalog-images/`) and
+(`content/catalog-pages.json`), the pictures those pages show (`content/c_images/catalogue/`) and
 the front page's featured items (`content/catalog-front-page.json`); `docs/packs.md`,
 *Furniture* and *Catalog pages*. A furni or bundle Habbo has is never written by a pack. A
 page is found by its link key and saved whole with its offers; one that sells furni the hotel

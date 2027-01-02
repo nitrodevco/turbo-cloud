@@ -251,7 +251,7 @@ public sealed class FurnitureContentTests
             .Equal(("furniture/chair", Refused));
         Reasons(replaced, AssetBundleContentSection.NAME)
             .Should()
-            .Equal("It is Habbo's library: a pack adds bundles and never replaces Habbo's.");
+            .Equal("It is Habbo's furni: a pack adds furni and never replaces Habbo's.");
         Outcomes(replaced, FurnitureContentSection.NAME).Should().Contain(("floor:chair", Refused));
         (await hotel.DefinitionsAsync(ProductType.Floor))["chair"]
             .PublicName.Should()

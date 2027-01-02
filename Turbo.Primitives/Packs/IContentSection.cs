@@ -34,6 +34,19 @@ public interface IContentSection
     /// <summary>The permission node that installing a pack with this section needs.</summary>
     public string InstallNode { get; }
 
+    /// <summary>
+    /// Every node an install of this section may need: <see cref="InstallNode"/>, unless the
+    /// section holds data that staff change under several (the pictures of <c>c_images</c>, where
+    /// the catalog's are the catalog's).
+    /// </summary>
+    public ImmutableArray<string> InstallNodes => [InstallNode];
+
+    /// <summary>
+    /// The nodes, of <see cref="InstallNodes"/>, that installing what the pack whose
+    /// <c>content/</c> folder is <paramref name="folder"/> brings of this section needs.
+    /// </summary>
+    public ImmutableArray<string> InstallNodesOf(string folder) => InstallNodes;
+
     /// <summary>The permission node that putting this section's rows into a new pack needs.</summary>
     public string ExportNode { get; }
 

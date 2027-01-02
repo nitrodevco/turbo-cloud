@@ -1,10 +1,10 @@
-using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
+using Turbo.Admin.Assets;
 using Turbo.Admin.Catalog;
 using Turbo.Admin.Content.Sections;
 using Turbo.Admin.Media;
@@ -89,7 +89,9 @@ public sealed class CatalogPageContentTests
             Icon(THRONES)
         );
 
-        Outcomes(first, CatalogImageContentSection.NAME).Should().Equal(("pack_header", Given));
+        Outcomes(first, ImageContentSection.NAME)
+            .Should()
+            .Equal(("catalogue/pack_header.gif", Given));
         Outcomes(first, CatalogPageContentSection.NAME).Should().Equal((THRONES, Given));
 
         var page = (await hotel.PagesAsync())[THRONES];
@@ -123,7 +125,9 @@ public sealed class CatalogPageContentTests
             Icon(THRONES)
         );
 
-        Outcomes(again, CatalogImageContentSection.NAME).Should().Equal(("pack_header", Unchanged));
+        Outcomes(again, ImageContentSection.NAME)
+            .Should()
+            .Equal(("catalogue/pack_header.gif", Unchanged));
         Outcomes(again, CatalogPageContentSection.NAME).Should().Equal((THRONES, Unchanged));
         (await hotel.PagesAsync()).Keys.Count(x => x == THRONES).Should().Be(1);
         (await hotel.OffersAsync(page.Id)).Should().HaveCount(3);
@@ -651,7 +655,7 @@ public sealed class CatalogPageContentTests
 
         var files = await hotel.Packs.Installer.ExportAsync(
             [
-                new ContentSelection(CatalogImageContentSection.NAME, null),
+                new ContentSelection(ImageContentSection.NAME, null),
                 new ContentSelection(CatalogPageContentSection.NAME, [THRONES]),
             ],
             Ct
@@ -660,11 +664,11 @@ public sealed class CatalogPageContentTests
         files
             .Keys.Should()
             .BeEquivalentTo(
-                "content/catalog-images/pack_header.gif",
+                "content/c_images/catalogue/pack_header.gif",
                 PAGES,
                 "content/catalog-pages/pack_thrones/icon.png"
             );
-        files["content/catalog-pages/pack_thrones/icon.png"].Should().Equal(Png());
+        files["content/catalog-pages/pack_thrones/icon.png"].Should().Equal(TestPictures.Png());
 
         var made = JsonNode.Parse(files[PAGES])!.AsArray().Single()!;
 
@@ -680,7 +684,9 @@ public sealed class CatalogPageContentTests
 
         var there = await other.InstallAsync("1.0.0", exported);
 
-        Outcomes(there, CatalogImageContentSection.NAME).Should().Equal(("pack_header", Given));
+        Outcomes(there, ImageContentSection.NAME)
+            .Should()
+            .Equal(("catalogue/pack_header.gif", Given));
         Outcomes(there, CatalogPageContentSection.NAME).Should().Equal((THRONES, Given));
         (await other.OffersAsync((await other.PagesAsync())[THRONES].Id))
             .Should()
@@ -689,7 +695,9 @@ public sealed class CatalogPageContentTests
         // On the hotel it was made from, another pack with the same files finds all of it.
         var here = await hotel.InstallAsync("1.0.0", exported, "exported");
 
-        Outcomes(here, CatalogImageContentSection.NAME).Should().Equal(("pack_header", Adopted));
+        Outcomes(here, ImageContentSection.NAME)
+            .Should()
+            .Equal(("catalogue/pack_header.gif", Adopted));
         Outcomes(here, CatalogPageContentSection.NAME).Should().Equal((THRONES, Adopted));
     }
 
@@ -699,6 +707,7 @@ public sealed class CatalogPageContentTests
         using var hotel = new Hotel();
 
         hotel.HabboHasPicture("habbo_header");
+        hotel.HabboHasPicture("habbo_footer");
 
         var report = await hotel.InstallAsync(
             "1.0.0",
@@ -740,11 +749,12 @@ public sealed class CatalogPageContentTests
                 ),
                 Picture("pack_header"),
                 Picture("habbo_header"),
-                ("content/catalog-images/pack_fake.gif", "not a picture"u8.ToArray()),
-                ("content/catalog-images/pack_notes.txt", "notes"u8.ToArray()),
+                Picture("habbo_footer"),
+                ("content/c_images/catalogue/pack_fake.gif", "not a picture"u8.ToArray()),
+                ("content/c_images/catalogue/pack_notes.txt", "notes"u8.ToArray()),
             ],
             KEY,
-            PackHarness.Choose(CatalogImageContentSection.NAME, ("habbo_header", true))
+            PackHarness.Choose(ImageContentSection.NAME, ("catalogue/habbo_header.gif", true))
         );
 
         Outcomes(report, CatalogPageContentSection.NAME)
@@ -763,18 +773,27 @@ public sealed class CatalogPageContentTests
                 "The page's name is letters, digits, _ and - only."
             );
         Faults(report, CatalogPageContentSection.NAME).Should().Equal("item 1", "item 2", "item 3");
-        // Habbo's picture is never a pack's, whatever staff asked to be replaced.
-        Outcomes(report, CatalogImageContentSection.NAME)
-            .Should()
-            .Equal(("habbo_header", Refused), ("pack_fake", Refused), ("pack_header", Given));
-        Reasons(report, CatalogImageContentSection.NAME)
+        // Habbo's picture is the hotel's own until staff choose the pack's over it.
+        Outcomes(report, ImageContentSection.NAME)
             .Should()
             .Equal(
-                "It is Habbo's picture: a pack adds pictures and never replaces Habbo's.",
-                "pack_fake.gif is not a GIF or a PNG."
+                ("catalogue/habbo_footer.gif", Kept),
+                ("catalogue/habbo_header.gif", Updated),
+                ("catalogue/pack_fake.gif", Refused),
+                ("catalogue/pack_header.gif", Given),
+                ("catalogue/pack_notes.txt", Refused)
             );
-        Faults(report, CatalogImageContentSection.NAME).Should().Equal("pack_notes.txt");
-        hotel.PictureOf("habbo_header").Should().Equal("GIF89a-habbo"u8.ToArray());
+        Reasons(report, ImageContentSection.NAME)
+            .Should()
+            .Equal(
+                "pack_fake.gif is not a GIF or a PNG.",
+                "pack_notes.txt is not a PNG, GIF, JPEG or WebP."
+            );
+        hotel.PictureOf("habbo_footer").Should().Equal("GIF89a-habbo"u8.ToArray());
+        hotel
+            .PictureOf("habbo_header")
+            .Should()
+            .Equal(Encoding.UTF8.GetBytes("GIF89a-habbo_header-pack"));
         (await hotel.PagesAsync())
             .Keys.Where(x => x.StartsWith("pack", StringComparison.Ordinal))
             .Should()
@@ -788,23 +807,10 @@ public sealed class CatalogPageContentTests
         (FRONT_PAGE, Encoding.UTF8.GetBytes(items));
 
     private static (string Name, byte[] Data) Picture(string name) =>
-        ($"content/catalog-images/{name}.gif", Encoding.UTF8.GetBytes($"GIF89a-{name}-pack"));
+        ($"content/c_images/catalogue/{name}.gif", Encoding.UTF8.GetBytes($"GIF89a-{name}-pack"));
 
     private static (string Name, byte[] Data) Icon(string page) =>
-        ($"content/catalog-pages/{page}/icon.png", Png());
-
-    /// <summary>The start of a PNG: its signature and the header saying its size.</summary>
-    private static byte[] Png()
-    {
-        var png = new byte[33];
-
-        new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13 }.CopyTo(png, 0);
-        "IHDR"u8.CopyTo(png.AsSpan(12));
-        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), 16);
-        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), 16);
-
-        return png;
-    }
+        ($"content/catalog-pages/{page}/icon.png", TestPictures.Png());
 
     private static PackSectionReport SectionOf(PackResult result, string name) =>
         result.Report!.Sections.Single(x => x.Section == name);
@@ -852,12 +858,6 @@ public sealed class CatalogPageContentTests
             );
             _assets = new AssetFolder(Catalog.Db);
 
-            var images = new AdminCatalogImages(
-                Catalog.Db,
-                _assets.Store,
-                TimeProvider.System,
-                NullLogger<AdminCatalogImages>.Instance
-            );
             var media = new MediaLibrary(
                 Catalog.Db,
                 _assets.Store,
@@ -867,7 +867,16 @@ public sealed class CatalogPageContentTests
 
             Packs = new PackHarness(
                 Catalog.Db,
-                new CatalogImageContentSection(images, _assets.Store),
+                new ImageContentSection(
+                    new AssetFiles(
+                        Catalog.Db,
+                        _assets.Store,
+                        TimeProvider.System,
+                        NullLogger<AssetFiles>.Instance,
+                        media
+                    ),
+                    _assets.Store
+                ),
                 new CatalogPageContentSection(
                     Editor,
                     new CatalogPageContentRows(Catalog.Db, Catalog.Definitions, media),

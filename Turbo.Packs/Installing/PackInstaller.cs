@@ -55,7 +55,7 @@ internal sealed class PackInstaller(
             .. _sections.Value.Select(x => new ContentSectionInfo(
                 x.Name,
                 x.Title,
-                x.InstallNode,
+                x.InstallNodes,
                 x.ExportNode,
                 x.Listed
             )),
@@ -94,6 +94,25 @@ internal sealed class PackInstaller(
                 .Where(name => !name.StartsWith('.'))
                 .Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal),
+        ];
+    }
+
+    /// <summary>
+    /// What installing the pack in <paramref name="packFolder"/> needs: the nodes of each section
+    /// it brings that this server has. One it has not is installed by nobody.
+    /// </summary>
+    public ImmutableArray<ContentNeed> NeedsOf(string packFolder)
+    {
+        var folder = Path.Combine(packFolder, PackStore.CONTENT);
+
+        return
+        [
+            .. SectionsIn(packFolder)
+                .Select(Find)
+                .OfType<IContentSection>()
+                .SelectMany(x =>
+                    x.InstallNodesOf(folder).Select(node => new ContentNeed(x.Title, node))
+                ),
         ];
     }
 

@@ -58,8 +58,8 @@ name or a kind chosen for it (`AssetBundleService.UploadFileAsync`):
   `docs/gamedata.md`, furniture of the hotel's own): the upload offers it.
   A content pack's furniture bundles (`content/bundles/furniture/`, `docs/packs.md`) are kept the same
   way, as uploads, without converting: a pack holds `.nitro` files as this server keeps them.
-  Its catalog pictures (`content/catalog-images/`) are kept as the Catalog page's Images tab
-  keeps an upload.
+  Its pictures (`content/c_images/`) and sounds (`content/sounds/`) are kept at the same path
+  here, as uploads too.
 - **A gamedata file** (furniture data, product data, figure data, the figure or effect map, texts,
   variables or a client config, as JSON, XML or text; `GamedataFileDetector`) is recognised and
   not taken: the hotel builds its gamedata from the database. The panel points to where it is

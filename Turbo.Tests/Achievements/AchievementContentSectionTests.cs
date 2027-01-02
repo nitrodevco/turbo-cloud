@@ -86,9 +86,9 @@ public sealed class AchievementContentSectionTests : IDisposable
             item.Missing.Should()
                 .Equal(
                     "currency activity_points:0",
-                    "badge image ACH_Walker1.png",
+                    "badge picture ACH_Walker1",
                     "text badge_name_ACH_Walker",
-                    "badge image ACH_Walker2.png"
+                    "badge picture ACH_Walker2"
                 );
         }
 

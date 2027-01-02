@@ -92,7 +92,9 @@ public sealed class AdminModule : IHostPluginModule
         services.AddSingleton<IContentSection, RecyclerLevelContentSection>();
         services.AddSingleton<IContentSection, RecyclerPrizeContentSection>();
         services.AddSingleton<IContentSection, RewardTrackContentSection>();
-        services.AddSingleton<IContentSection, CatalogImageContentSection>();
+        services.AddSingleton<AssetFiles>();
+        services.AddSingleton<IContentSection, ImageContentSection>();
+        services.AddSingleton<IContentSection, SoundContentSection>();
         services.AddSingleton<CatalogPageContentRows>();
         services.AddSingleton<IContentSection, CatalogPageContentSection>();
         services.AddSingleton<IContentSection, CatalogFrontPageContentSection>();

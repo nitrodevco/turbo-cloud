@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Media;
 using Turbo.Database.Context;
-using Turbo.Database.Entities.Assets;
+using Turbo.Database.Extensions;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -167,31 +167,15 @@ public sealed class AdminCatalogImages(
         var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = db.ConfigureAwait(false);
 
-        // What a publish sends: the files recorded with their hash.
-        var row = await db
-            .AssetBundles.FirstOrDefaultAsync(x => x.Kind == KIND && x.Name == file, ct)
+        await db.KeepUploadAsync(
+                KIND,
+                file,
+                hash,
+                data.LongLength,
+                time.GetUtcNow().UtcDateTime,
+                ct
+            )
             .ConfigureAwait(false);
-
-        if (row is null)
-        {
-            row = new AssetBundleEntity
-            {
-                Kind = KIND,
-                Name = file,
-                Source = AssetBundleSource.Upload,
-            };
-            db.AssetBundles.Add(row);
-        }
-
-        row.Source = AssetBundleSource.Upload;
-        row.Revision = null;
-        row.Hash = hash;
-        row.Size = data.LongLength;
-        row.Error = null;
-        row.Retry = false;
-        row.UpdatedAt = time.GetUtcNow().UtcDateTime;
-
-        await db.SaveChangesAsync(ct).ConfigureAwait(false);
 
         logger.LogInformation(
             "Player {PlayerId} uploaded the catalog picture {File} ({Hash})",
@@ -205,64 +189,6 @@ public sealed class AdminCatalogImages(
             await UsageAsync(db, ct).ConfigureAwait(false),
             await ElsewhereAsync(ct).ConfigureAwait(false)
         );
-    }
-
-    /// <summary>
-    /// Why <paramref name="data"/> can't be the picture <paramref name="name"/>, as
-    /// <see cref="UploadAsync"/> would refuse it; null when it can. Nothing is written.
-    /// </summary>
-    public string? ProblemOf(string name, byte[] data)
-    {
-        try
-        {
-            Checked(name, FileOf(name), data);
-
-            return null;
-        }
-        catch (ArgumentException ex)
-        {
-            return ex.Message;
-        }
-    }
-
-    /// <summary>
-    /// The pictures a pack may hold, as the hotel records them: those of one of
-    /// <paramref name="names"/> or numbered one of <paramref name="ids"/>, and, when both are
-    /// null, the hotel's own: every one staff uploaded. Habbo's come with Habbo's releases.
-    /// </summary>
-    internal async Task<List<AssetBundleEntity>> HeldAsync(
-        IReadOnlyCollection<string>? names,
-        IReadOnlyCollection<int>? ids,
-        CancellationToken ct
-    )
-    {
-        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbScope = db.ConfigureAwait(false);
-
-        var query = db.AssetBundles.AsNoTracking().Where(x => x.Kind == KIND);
-
-        if (names is null && ids is null)
-            return await query
-                .Where(x => x.Source == AssetBundleSource.Upload && x.Hash != null)
-                .OrderBy(x => x.Name)
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-
-        var files = (names ?? []).Select(FileOf).ToHashSet(StringComparer.Ordinal);
-        var numbered = (ids ?? []).ToHashSet();
-
-        return
-        [
-            .. (
-                await query
-                    .Where(x => files.Contains(x.Name) || numbered.Contains(x.Id))
-                    .OrderBy(x => x.Id)
-                    .ToListAsync(ct)
-                    .ConfigureAwait(false)
-            )
-            // The database's collation folds case; a file's name is told apart exactly.
-            .Where(x => numbered.Contains(x.Id) || files.Contains(x.Name)),
-        ];
     }
 
     /// <summary>Deletes a picture's file, and its record when it has one; false when it had neither.</summary>
