@@ -149,7 +149,8 @@ public sealed class AssetBundleChecksTests : IDisposable
             var chair = await ctx.AssetBundles.SingleAsync(x => x.Name == "chair", Ct);
 
             chair.Error = "Habbo has no file at its address.";
-            chair.UpdatedAt = chair.UpdatedAt.AddSeconds(1);
+            // Later than every other bundle's, however long the steps before took.
+            chair.UpdatedAt = DateTime.UtcNow.AddSeconds(1);
             await ctx.SaveChangesAsync(Ct);
         }
 
