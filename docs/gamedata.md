@@ -143,6 +143,8 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   `flash-assets-<revision>` of `flash.client.url`). It then downloads `furnidata_json/0`. New
   furniture data is kept in `habbo_releases`, gzipped, by its SHA-1. Nothing is taken in until
   staff do it, except the first time on a hotel with [`FillNewHotel`](first-hotel.md#taking-habbos-data-in) on.
+  Each check deletes all but the newest `KeepHabboVersions` of each file: every version is the whole
+  file, Habbo changes some offer ids every few days, and only the newest is ever read.
 - **Habbo's hashes.** Each check first reads `www.habbo.<HabboDomain>/gamedata/hashes` (the same
   shape as the hotel's own, without the figure and effect maps the hotel builds itself), and each
   version it keeps of the furniture data, product data, texts, variables and figure data
@@ -254,7 +256,9 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   install as one change set and checked as an edit's. A classname Habbo has is refused: a
   pack adds furni and never replaces Habbo's.
 - **History.** Every import, edit and rollback is a change set in `gamedata_change_sets` and
-  `gamedata_changes`. Each change records the fields before and after.
+  `gamedata_changes`. Each change records the fields before and after, and only those that changed.
+  - A set older than `HistoryDetailDays` loses its changes, as the server starts and once a day after
+    that. It stays listed with how many there were, but can't be opened or rolled back.
   - Rolling a set back restores each field unless it has changed again since.
   - It removes each definition the set made, unless something uses it: a player's furni, an
     offer, a voucher, a marketplace sale, a prize, bound clothing, a pet's saddle or a Builders
@@ -900,6 +904,7 @@ loading the old build after a change.
 | `PublicUrl` | empty | Where clients find the files, whole: `https://example.com/gamedata` or `https://gamedata.example.com`. Every address the client is given starts with it, those `hashes` lists and those written into the external variables. Empty takes the address a request came to, and writes none into the variables. |
 | `HabboDomain` | `com` | The Habbo hotel updates come from. |
 | `ReleaseCheckMinutes` | `30` | How often Habbo is checked. `0` checks only when staff ask. |
+| `KeepHabboVersions` | `2` | Versions of each of Habbo's files (furniture data, texts, product data, figure data, variables) kept, newest first; at least one. |
 | `FillNewHotel` | `false` | Whether a hotel that never took in Habbo's furniture, texts, product data or figure data [takes in the first it finds by itself](first-hotel.md#taking-habbos-data-in). |
 | `HabboTimeoutSeconds` | `120` | How long a request to Habbo may take. |
 | `ClientEnvironment` | `auto` | Which environment's HTML client the client libraries are built from: `production`, `sandbox`, or `auto` (the first with a release). Live: the next build reads it. See `docs/asset-bundles.md`. |
@@ -915,6 +920,7 @@ loading the old build after a change.
 | `TextPageSize` | `50` | Texts per page of a search. |
 | `FurniturePageSize` | `60` | Furniture definitions per page of the panel's list. |
 | `HistoryPageSize` | `25` | Change sets per page of the history. |
+| `HistoryDetailDays` | `30` | How long a change set keeps the rows it changed, in days. Older sets stay in the history but can't be opened or rolled back. `0` keeps them for good. Live: the next daily cleanup reads it. |
 | `TextCacheSeconds` | `300` | How long a text the server read is kept before it is read again. |
 | `TextCacheSize` | `5000` | Texts kept at most; past it, what was kept is forgotten. |
 | `TextKeyDepth` | `8` | Steps a text that is only another's key is followed. |

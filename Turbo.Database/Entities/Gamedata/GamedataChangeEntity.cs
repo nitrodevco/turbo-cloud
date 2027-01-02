@@ -7,8 +7,10 @@ namespace Turbo.Database.Entities.Gamedata;
 
 /// <summary>
 /// One row a change set touched. For a definition, <see cref="Before"/> and <see cref="After"/> are
-/// JSON objects of the fields that changed, by furnidata key; for Habbo's furniture, its item
-/// whole. A row the set made has no <see cref="Before"/>, and a row it removed no <see cref="After"/>.
+/// JSON objects of the fields that changed, by furnidata key, and for Habbo's furniture too (an
+/// older set may have its item whole). A row the set made has no <see cref="Before"/>, and a row it
+/// removed no <see cref="After"/>. The changes go after <c>Turbo:Gamedata:HistoryDetailDays</c>;
+/// the set stays.
 /// </summary>
 [Table("gamedata_changes")]
 [Index(nameof(ChangeSetEntityId), nameof(RecordType))]

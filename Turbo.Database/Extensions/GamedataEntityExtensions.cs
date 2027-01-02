@@ -90,6 +90,7 @@ public static class GamedataEntityExtensions
         this IQueryable<HabboReleaseEntity> rows
     ) => rows.Select(RELEASE.Of);
 
+    /// <param name="changeCount">The changes the set has; what it had counts once they were deleted.</param>
     public static GamedataChangeSetSnapshot ToSnapshot(
         this GamedataChangeSetEntity entity,
         int changeCount
@@ -103,8 +104,9 @@ public static class GamedataEntityExtensions
             ReleaseId = entity.HabboReleaseEntityId,
             RevertsId = entity.RevertsEntityId,
             RolledBackById = entity.RolledBackByEntityId,
-            ChangeCount = changeCount,
+            ChangeCount = entity.TrimmedChangeCount ?? changeCount,
             CreatedAt = entity.CreatedAt,
+            DetailsDeleted = entity.TrimmedChangeCount is not null,
         };
 
     public static GamedataChangeSnapshot ToSnapshot(this GamedataChangeEntity entity) =>

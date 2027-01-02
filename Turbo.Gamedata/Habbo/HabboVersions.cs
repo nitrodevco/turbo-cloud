@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,4 +27,32 @@ internal static class HabboVersions
         id is { } wanted
             ? versions.FirstOrDefaultAsync(x => x.Id == wanted, ct)
             : versions.Latest(domain).FirstOrDefaultAsync(ct);
+
+    /// <summary>
+    /// Deletes every version but each domain's newest <paramref name="keep"/>, never the newest;
+    /// how many went. The files are megabytes each and only the newest is read.
+    /// </summary>
+    public static async Task<int> DeleteOldAsync<T>(
+        this IQueryable<T> versions,
+        int keep,
+        CancellationToken ct
+    )
+        where T : TurboEntity, IHabboVersionEntity
+    {
+        var kept = await versions
+            .Select(x => new { x.Id, x.Domain })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var old = kept.GroupBy(x => x.Domain)
+            .SelectMany(x => x.OrderByDescending(v => v.Id).Skip(Math.Max(1, keep)))
+            .Select(x => x.Id)
+            .ToList();
+
+        return old.Count == 0
+            ? 0
+            : await versions
+                .Where(x => old.Contains(x.Id))
+                .ExecuteDeleteAsync(ct)
+                .ConfigureAwait(false);
+    }
 }

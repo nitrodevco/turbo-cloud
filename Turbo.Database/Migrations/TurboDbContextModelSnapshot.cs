@@ -3476,6 +3476,14 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("varchar(255)")
                     .HasColumnName("summary");
 
+                b.Property<int?>("TrimmedChangeCount")
+                    .HasColumnType("int")
+                    .HasColumnName("trimmed_change_count");
+
+                b.Property<int?>("TrimmedRecordTypes")
+                    .HasColumnType("int")
+                    .HasColumnName("trimmed_record_types");
+
                 b.HasKey("Id");
 
                 b.ToTable("gamedata_change_sets");

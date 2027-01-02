@@ -38,4 +38,10 @@ public sealed record GamedataChangeSetSnapshot
 
     [Id(8)]
     public required DateTime CreatedAt { get; init; }
+
+    /// <summary>
+    /// Whether its changes were deleted for their age: it can't be opened or rolled back any more.
+    /// </summary>
+    [Id(9)]
+    public bool DetailsDeleted { get; init; }
 }

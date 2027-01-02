@@ -73,6 +73,13 @@ public sealed class GamedataConfig
     public int ReleaseCheckMinutes { get; init; } = 30;
 
     /// <summary>
+    /// Versions of each of Habbo's files (furniture data, texts, product data, figure data,
+    /// external variables) kept, newest first; at least one. Only the newest is read: the one
+    /// before it is for staff reviewing it as a check finds another.
+    /// </summary>
+    public int KeepHabboVersions { get; init; } = 2;
+
+    /// <summary>
     /// Whether a hotel that never took in Habbo's furniture, texts, product data or figure data
     /// takes in the first it finds by itself, and publishes the artwork once to each asset host.
     /// Updates after that wait for staff either way.
@@ -143,6 +150,13 @@ public sealed class GamedataConfig
 
     /// <summary>Change sets per page of the history.</summary>
     public int HistoryPageSize { get; init; } = 25;
+
+    /// <summary>
+    /// How long a change set keeps the rows it changed, in days. Older ones stay listed in the
+    /// history but can't be opened or rolled back. Zero keeps them for good.
+    /// </summary>
+    [LiveSetting]
+    public int HistoryDetailDays { get; init; } = 30;
 
     /// <summary>How long a text read from the database is kept before it is read again, in seconds.</summary>
     public int TextCacheSeconds { get; init; } = 300;

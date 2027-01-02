@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Database.Entities.Gamedata;
@@ -135,6 +136,83 @@ public sealed class HabboGamedataHashesTests : IDisposable
         (await releases.GetLatestProductsAsync(Ct))!.Id.Should().Be(first.Products.Id);
         (await releases.GetLatestFiguresAsync(Ct))!.Id.Should().Be(first.Figures.Id);
         (await releases.GetLatestVariablesAsync(Ct))!.Id.Should().Be(second.Variables!.Id);
+    }
+
+    // Each version is a whole file, megabytes of it, and nothing ever deleted one: a hotel had 90
+    // of them after three months.
+    [Fact]
+    public async Task A_check_deletes_all_but_the_newest_two_versions_of_each_file()
+    {
+        foreach (var id in new[] { 1, 2, 3 })
+            _db.Insert(
+                new HabboTextVersionEntity
+                {
+                    Id = id,
+                    Domain = "es",
+                    Hash = $"es-{id}",
+                    Content = [],
+                    CheckedAt = DateTime.UtcNow,
+                }
+            );
+
+        foreach (var n in new[] { 1, 2, 3, 4 })
+        {
+            HabboChangesEveryFile(n);
+            await Releases().CheckAsync(Ct);
+        }
+
+        await using var dbCtx = await _db.CreateDbContextAsync(Ct);
+
+        (await dbCtx.HabboReleases.Select(x => x.Revision).ToListAsync(Ct))
+            .Should()
+            .BeEquivalentTo("PRODUCTION-3", "PRODUCTION-4");
+        (await dbCtx.HabboProductVersions.Select(x => x.ProductCount).ToListAsync(Ct))
+            .Should()
+            .BeEquivalentTo([3, 4]);
+        (await dbCtx.HabboFigureVersions.Select(x => x.ColorCount).ToListAsync(Ct))
+            .Should()
+            .BeEquivalentTo([3, 4]);
+        (await dbCtx.HabboVariableVersions.Select(x => x.VariableCount).ToListAsync(Ct))
+            .Should()
+            .BeEquivalentTo([4, 5]);
+        // Another hotel's are its own: it keeps its newest two as well.
+        (
+            await dbCtx
+                .HabboTextVersions.OrderBy(x => x.Id)
+                .Select(x => $"{x.Domain} {x.TextCount}")
+                .ToListAsync(Ct)
+        )
+            .Should()
+            .Equal("es 0", "es 0", "com 3", "com 4");
+    }
+
+    /// <summary>Habbo's <paramref name="n"/>th version of every file, with that many things in each.</summary>
+    private void HabboChangesEveryFile(int n)
+    {
+        var all = Enumerable.Range(1, n).ToList();
+        var products = all.Select(x => $$"""{"code":"p{{x}}","name":"","description":""}""");
+        var colors = all.Select(x =>
+            $"""<color id="{x}" index="{x}" club="0" selectable="1">DDDDDD</color>"""
+        );
+
+        _habbo.Serve(
+            "external_variables/0",
+            $"flash.client.url=//images.habbo.com/gordon/flash-assets-PRODUCTION-{n}/\n"
+                + string.Concat(all.Select(x => $"v{x}=1\n"))
+        );
+        _habbo.Serve(
+            "furnidata_json/0",
+            $$$"""{"roomitemtypes":{"furnitype":[{"id":{{{n}}}}]},"wallitemtypes":{"furnitype":[]}}"""
+        );
+        _habbo.Serve("external_flash_texts/0", string.Concat(all.Select(x => $"t{x}=1\n")));
+        _habbo.Serve(
+            "productdata_json/0",
+            $$$"""{"productdata":{"product":[{{{string.Join(',', products)}}}]}}"""
+        );
+        _habbo.Serve(
+            "figuredata/0",
+            $"""<figuredata><colors><palette id="1">{string.Concat(colors)}</palette></colors><sets></sets></figuredata>"""
+        );
     }
 
     private void Hashes(string texts) =>

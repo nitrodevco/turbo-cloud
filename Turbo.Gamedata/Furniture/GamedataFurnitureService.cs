@@ -271,12 +271,18 @@ internal sealed partial class GamedataFurnitureService(
                 if (known.Data == data && known.SpriteId == item.SpriteId)
                     continue;
 
-                var change = Change(item.ClassName, GamedataRecordType.HabboFurniture);
+                var last = JsonNode.Parse(known.Data) as JsonObject ?? [];
 
-                change.RecordId = known.Id;
-                change.Before = known.Data;
-                change.After = data;
-                changes.Add((change, known));
+                // Only the fields that differ: one field of every item once wrote 20 MB of items.
+                if (FurnitureRecords.Difference(last, item.Habbo) is { } difference)
+                {
+                    var change = Change(item.ClassName, GamedataRecordType.HabboFurniture);
+
+                    change.RecordId = known.Id;
+                    change.Before = difference.Before.ToJsonString();
+                    change.After = difference.After.ToJsonString();
+                    changes.Add((change, known));
+                }
 
                 known.Data = data;
                 known.SpriteId = item.SpriteId;

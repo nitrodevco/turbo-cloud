@@ -31,7 +31,8 @@ namespace Turbo.Gamedata.Habbo;
 /// Asks Habbo (<see cref="GamedataConfig.HabboDomain"/>) for its external variables and furniture
 /// data, and keeps the furniture data when it is new: one row per furniture data, by its hash,
 /// with the revision its <c>flash.client.url</c> named when it was last seen. Its texts, product
-/// data, figure data and the external variables themselves are kept the same way, by hash.
+/// data, figure data and the external variables themselves are kept the same way, by hash. Each
+/// check deletes the versions past <see cref="GamedataConfig.KeepHabboVersions"/>.
 /// Nothing is taken in here; staff review an import first.
 /// </summary>
 internal sealed class HabboReleaseService(
@@ -111,6 +112,8 @@ internal sealed class HabboReleaseService(
             )
             .ConfigureAwait(false);
 
+        await DeleteOldVersionsAsync(ct).ConfigureAwait(false);
+
         return new HabboCheckResult
         {
             Release = release,
@@ -124,6 +127,38 @@ internal sealed class HabboReleaseService(
             Variables = variableVersion,
             VariablesAreNew = variablesAreNew,
         };
+    }
+
+    /// <summary>
+    /// Deletes the versions older than those kept, of every file and domain. The check has kept
+    /// what it found by then, so it goes on when this fails; the next one tries again.
+    /// </summary>
+    private async Task DeleteOldVersionsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+            await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+            var keep = _config.KeepHabboVersions;
+            var deleted =
+                await dbCtx.HabboReleases.DeleteOldAsync(keep, ct).ConfigureAwait(false)
+                + await dbCtx.HabboTextVersions.DeleteOldAsync(keep, ct).ConfigureAwait(false)
+                + await dbCtx.HabboProductVersions.DeleteOldAsync(keep, ct).ConfigureAwait(false)
+                + await dbCtx.HabboFigureVersions.DeleteOldAsync(keep, ct).ConfigureAwait(false)
+                + await dbCtx.HabboVariableVersions.DeleteOldAsync(keep, ct).ConfigureAwait(false);
+
+            if (deleted > 0)
+                logger.LogInformation(
+                    "Deleted {Count} old versions of Habbo's files; the newest {Kept} of each are kept",
+                    deleted,
+                    Math.Max(1, keep)
+                );
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(ex, "Deleting old versions of Habbo's files failed");
+        }
     }
 
     /// <summary>

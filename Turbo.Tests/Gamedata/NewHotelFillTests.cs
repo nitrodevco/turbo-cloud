@@ -138,6 +138,48 @@ public sealed class NewHotelFillTests : IDisposable
         Started().Should().BeEmpty();
     }
 
+    // The version an import came from is deleted once two newer ones are found. With the import
+    // rolled back Habbo's records are gone too, and the hotel must not be filled again over it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task what_staff_rolled_back_is_not_taken_in_again_once_its_version_is_gone(
+        bool detailsDeleted
+    )
+    {
+        GamedataRecordType[] files =
+        [
+            GamedataRecordType.HabboText,
+            GamedataRecordType.HabboProduct,
+            GamedataRecordType.HabboFigure,
+            GamedataRecordType.HabboFurniture,
+        ];
+
+        HabboIsChecked();
+        _published.Add(Publish(error: null));
+
+        await using var dbCtx = await _db.CreateDbContextAsync(Ct);
+
+        foreach (var type in files)
+            dbCtx.Add(
+                new GamedataChangeSetEntity
+                {
+                    Kind = GamedataChangeKind.Import,
+                    Summary = "Habbo's",
+                    TrimmedChangeCount = detailsDeleted ? 1 : null,
+                    TrimmedRecordTypes = detailsDeleted ? GamedataChangeSets.BitsOf([type]) : null,
+                    Changes = detailsDeleted
+                        ? []
+                        : [GamedataChangeSets.Change(type, "a", null, "{}", recordId: 1)],
+                }
+            );
+
+        await dbCtx.SaveChangesAsync(Ct);
+
+        (await StepAsync()).Should().BeTrue();
+        Started().Should().BeEmpty();
+    }
+
     [Fact]
     public async Task an_import_that_failed_is_tried_again_after_the_next_check()
     {

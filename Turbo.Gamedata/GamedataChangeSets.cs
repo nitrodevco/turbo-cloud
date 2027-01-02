@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Players;
@@ -43,4 +44,25 @@ internal static class GamedataChangeSets
             Before = before,
             After = after,
         };
+
+    /// <summary>
+    /// The sets that changed a record of one of the types, those whose changes were deleted
+    /// (<see cref="GamedataChangeSetEntity.TrimmedRecordTypes"/>) included.
+    /// </summary>
+    public static IQueryable<GamedataChangeSetEntity> Touching(
+        this IQueryable<GamedataChangeSetEntity> sets,
+        IReadOnlyCollection<GamedataRecordType> types
+    )
+    {
+        var bits = BitsOf(types);
+
+        // A seek on the (change set, record type) index for each set.
+        return sets.Where(x =>
+            x.Changes!.Any(c => types.Contains(c.RecordType)) || (x.TrimmedRecordTypes & bits) > 0
+        );
+    }
+
+    /// <summary>The types as <see cref="GamedataChangeSetEntity.TrimmedRecordTypes"/> has them.</summary>
+    public static int BitsOf(IEnumerable<GamedataRecordType> types) =>
+        types.Aggregate(0, (bits, type) => bits | (1 << (int)type));
 }

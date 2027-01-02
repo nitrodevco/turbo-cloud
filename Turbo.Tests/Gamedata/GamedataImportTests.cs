@@ -1063,6 +1063,99 @@ public sealed partial class GamedataImportTests : IDisposable
         await again.Should().ThrowAsync<InvalidOperationException>();
     }
 
+    // One field of all 18,000 items once changed in a release, and the history kept both whole
+    // versions of each: 20 MB of it for that import alone.
+    [Fact]
+    public async Task an_import_records_only_the_fields_of_habbos_items_that_changed()
+    {
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
+
+        var next = Chair(xdim: 2);
+
+        next.Remove("adurl");
+        next["canrelink"] = true;
+
+        var second = await _furniture.ImportAsync(Release(2, next), [], STAFF, Ct);
+        var change = (await _history.GetChangesAsync(second!.Id, Ct))!.Value.Single(x =>
+            x.RecordType == GamedataRecordType.HabboFurniture
+        );
+
+        // A field Habbo dropped is only before, and one it added only after.
+        Same(change.Before, new JsonObject { ["xdim"] = 1, ["adurl"] = "" });
+        Same(change.After, new JsonObject { ["xdim"] = 2, ["canrelink"] = true });
+
+        (await _history.RollbackAsync(second.Id, STAFF, Ct))!.Skipped.Should().BeEmpty();
+        Same(await HabboRecordAsync(), Chair(xdim: 1));
+    }
+
+    [Fact]
+    public async Task a_rollback_leaves_the_fields_of_habbos_items_a_later_import_took_in()
+    {
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1, name: "One")), [], STAFF, Ct);
+
+        var second = await _furniture.ImportAsync(
+            Release(2, Chair(xdim: 2, name: "Two")),
+            [],
+            STAFF,
+            Ct
+        );
+
+        await _furniture.ImportAsync(Release(3, Chair(xdim: 2, name: "Three")), [], STAFF, Ct);
+
+        var result = await _history.RollbackAsync(second!.Id, STAFF, Ct);
+
+        result!.Skipped.Should().Contain("chair_norja: Habbo's name was taken in again since.");
+
+        // The hotel's and Habbo's agree on each, so the next import offers Habbo's width again.
+        Same(await HabboRecordAsync(), Chair(xdim: 1, name: "Three"));
+        (await _furniture.PreviewImportAsync(null, Ct))!
+            .Items.Single()
+            .Fields.Should()
+            .ContainSingle()
+            .Which.Should()
+            .Match<Turbo.Primitives.Gamedata.Snapshots.FurnitureFieldChange>(x =>
+                x.Field == "xdim" && !x.Kept
+            );
+    }
+
+    [Fact]
+    public async Task a_set_recorded_with_habbos_items_whole_still_rolls_back()
+    {
+        await _furniture.ImportAsync(Release(1, Chair(xdim: 1)), [], STAFF, Ct);
+
+        var second = await _furniture.ImportAsync(Release(2, Chair(xdim: 2)), [], STAFF, Ct);
+
+        await using (var dbCtx = await _db.CreateDbContextAsync(Ct))
+            await dbCtx
+                .GamedataChanges.Where(x =>
+                    x.ChangeSetEntityId == second!.Id
+                    && x.RecordType == GamedataRecordType.HabboFurniture
+                )
+                .ExecuteUpdateAsync(
+                    x =>
+                        x.SetProperty(c => c.Before, Chair(1).ToJsonString())
+                            .SetProperty(c => c.After, Chair(2).ToJsonString()),
+                    Ct
+                );
+
+        (await _history.RollbackAsync(second!.Id, STAFF, Ct))!.Skipped.Should().BeEmpty();
+        Same(await HabboRecordAsync(), Chair(xdim: 1));
+    }
+
+    private static void Same(string? json, JsonObject expected) =>
+        JsonNode
+            .DeepEquals(JsonNode.Parse(json!), expected)
+            .Should()
+            .BeTrue("{0} is {1}", json, expected.ToJsonString());
+
+    /// <summary>Habbo's only item as the hotel last took it in.</summary>
+    private async Task<string> HabboRecordAsync()
+    {
+        await using var dbCtx = await _db.CreateDbContextAsync(Ct);
+
+        return (await dbCtx.HabboFurniture.AsNoTracking().SingleAsync(Ct)).Data;
+    }
+
     [Fact]
     public async Task habbos_values_can_be_put_back_over_the_hotels_and_rolled_back()
     {

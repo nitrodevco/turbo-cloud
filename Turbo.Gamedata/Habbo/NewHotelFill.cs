@@ -88,7 +88,13 @@ internal sealed class NewHotelFill(
                 return false;
         }
 
-        if (!await HasAsync<HabboTextVersionEntity, HabboTextEntity>(ct).ConfigureAwait(false))
+        if (
+            !await HasAsync<HabboTextVersionEntity, HabboTextEntity>(
+                    GamedataRecordType.HabboText,
+                    ct
+                )
+                .ConfigureAwait(false)
+        )
         {
             if (await releases.GetLatestTextsAsync(ct).ConfigureAwait(false) is { } texts)
                 await imports.StartTextsAsync(texts.Id, SERVER, ct).ConfigureAwait(false);
@@ -97,7 +103,11 @@ internal sealed class NewHotelFill(
         }
 
         if (
-            !await HasAsync<HabboProductVersionEntity, HabboProductEntity>(ct).ConfigureAwait(false)
+            !await HasAsync<HabboProductVersionEntity, HabboProductEntity>(
+                    GamedataRecordType.HabboProduct,
+                    ct
+                )
+                .ConfigureAwait(false)
         )
         {
             if (await releases.GetLatestProductsAsync(ct).ConfigureAwait(false) is { } products)
@@ -106,7 +116,13 @@ internal sealed class NewHotelFill(
             return false;
         }
 
-        if (!await HasAsync<HabboFigureVersionEntity, HabboFigureEntity>(ct).ConfigureAwait(false))
+        if (
+            !await HasAsync<HabboFigureVersionEntity, HabboFigureEntity>(
+                    GamedataRecordType.HabboFigure,
+                    ct
+                )
+                .ConfigureAwait(false)
+        )
         {
             if (await releases.GetLatestFiguresAsync(ct).ConfigureAwait(false) is { } figures)
                 await imports.StartFiguresAsync(figures.Id, SERVER, ct).ConfigureAwait(false);
@@ -114,7 +130,13 @@ internal sealed class NewHotelFill(
             return false;
         }
 
-        if (!await HasAsync<HabboReleaseEntity, HabboFurnitureEntity>(ct).ConfigureAwait(false))
+        if (
+            !await HasAsync<HabboReleaseEntity, HabboFurnitureEntity>(
+                    GamedataRecordType.HabboFurniture,
+                    ct
+                )
+                .ConfigureAwait(false)
+        )
         {
             if (await releases.GetLatestAsync(ct).ConfigureAwait(false) is { } furniture)
                 await imports.StartAsync(furniture.Id, [], SERVER, ct).ConfigureAwait(false);
@@ -127,9 +149,13 @@ internal sealed class NewHotelFill(
 
     /// <summary>
     /// Whether a version was ever taken in: one says so, or Habbo's records of it are here, which
-    /// they still are when that version is no longer kept.
+    /// they still are when that version is no longer kept, or the history says so, which is all
+    /// that does once staff rolled the import back and that version went too.
     /// </summary>
-    private async Task<bool> HasAsync<TVersion, TRecord>(CancellationToken ct)
+    private async Task<bool> HasAsync<TVersion, TRecord>(
+        GamedataRecordType type,
+        CancellationToken ct
+    )
         where TVersion : TurboEntity, IHabboVersionEntity
         where TRecord : TurboEntity
     {
@@ -140,7 +166,8 @@ internal sealed class NewHotelFill(
                 .Set<TVersion>()
                 .AnyAsync(x => x.ImportedAt != null, ct)
                 .ConfigureAwait(false)
-            || await dbCtx.Set<TRecord>().AnyAsync(ct).ConfigureAwait(false);
+            || await dbCtx.Set<TRecord>().AnyAsync(ct).ConfigureAwait(false)
+            || await dbCtx.GamedataChangeSets.Touching([type]).AnyAsync(ct).ConfigureAwait(false);
     }
 
     /// <summary>

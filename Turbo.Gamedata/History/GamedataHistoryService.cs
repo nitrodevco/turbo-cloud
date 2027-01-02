@@ -77,11 +77,7 @@ internal sealed class GamedataHistoryService(
     {
         var query = dbCtx.GamedataChangeSets.AsNoTracking();
 
-        // A seek on the (change set, record type) index for each set.
-        if (recordTypes.Count > 0)
-            query = query.Where(x => x.Changes!.Any(c => recordTypes.Contains(c.RecordType)));
-
-        return query;
+        return recordTypes.Count > 0 ? query.Touching(recordTypes) : query;
     }
 
     private async Task<ImmutableArray<GamedataChangeSetSnapshot>> SetsAsync(
@@ -157,6 +153,11 @@ internal sealed class GamedataHistoryService(
         if (set.RolledBackByEntityId is { } by)
             throw new InvalidOperationException(
                 $"Change set {set.Id} was rolled back already, by {by}."
+            );
+
+        if (set.TrimmedChangeCount is not null)
+            throw new InvalidOperationException(
+                $"Change set {set.Id} is too old to roll back: what it changed is no longer kept."
             );
 
         var changes = set.Changes!.OrderByDescending(x => x.Id).ToList();
@@ -984,26 +985,76 @@ internal sealed class GamedataHistoryService(
         if (!rows.TryGetValue(change.RecordId, out var row))
             return null;
 
-        // A later import took in a newer version of the item: that one stays the base.
-        if (row.Data != change.After)
+        if (change.Before is null)
         {
-            skipped.Add($"{change.Label}: Habbo's item was taken in again since.");
+            // A later import took in a newer version of the item: that one stays the base.
+            if (row.Data != change.After)
+            {
+                skipped.Add($"{change.Label}: Habbo's item was taken in again since.");
 
-            return null;
+                return null;
+            }
+
+            dbCtx.HabboFurniture.Remove(row);
+
+            return Reverted(change.After, null);
         }
 
-        if (change.Before is null)
-            dbCtx.HabboFurniture.Remove(row);
-        else
-            row.Data = change.Before;
+        // An older set may have the item whole: what it changed is what differs between the two.
+        if (FurnitureRecords.Difference(Item(change.Before), Item(change.After)) is not { } changed)
+            return null;
 
-        return new GamedataChangeEntity
+        var item = Item(row.Data);
+        var undone = new JsonObject();
+        var restored = new JsonObject();
+
+        foreach (
+            var key in changed.Before.Select(x => x.Key).Union(changed.After.Select(x => x.Key))
+        )
         {
-            RecordType = GamedataRecordType.HabboFurniture,
-            RecordId = row.Id,
-            Label = change.Label,
-            Before = change.After,
-            After = change.Before,
-        };
+            var has = item.TryGetPropertyValue(key, out var value);
+            var took = changed.After.TryGetPropertyValue(key, out var taken);
+
+            // A later import took in a newer value of the field: that one stays the base.
+            if (has != took || !JsonNode.DeepEquals(value, taken))
+            {
+                skipped.Add($"{change.Label}: Habbo's {key} was taken in again since.");
+
+                continue;
+            }
+
+            if (took)
+                undone[key] = taken?.DeepClone();
+
+            if (changed.Before.TryGetPropertyValue(key, out var earlier))
+            {
+                item[key] = earlier?.DeepClone();
+                restored[key] = earlier?.DeepClone();
+            }
+            else
+            {
+                item.Remove(key);
+            }
+        }
+
+        if (undone.Count == 0 && restored.Count == 0)
+            return null;
+
+        row.Data = item.ToJsonString();
+
+        return Reverted(undone.ToJsonString(), restored.ToJsonString());
+
+        static JsonObject Item(string? json) =>
+            json is null ? [] : JsonNode.Parse(json) as JsonObject ?? [];
+
+        GamedataChangeEntity Reverted(string? before, string? after) =>
+            new()
+            {
+                RecordType = GamedataRecordType.HabboFurniture,
+                RecordId = row.Id,
+                Label = change.Label,
+                Before = before,
+                After = after,
+            };
     }
 }

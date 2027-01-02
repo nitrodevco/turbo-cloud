@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Primitives.Furniture;
@@ -100,6 +101,36 @@ internal static class FurnitureRecords
             record[key] = FurnitureFields.ByKey[key].Read(definition);
 
         return record;
+    }
+
+    /// <summary>
+    /// The fields two versions of one of Habbo's items differ in, as each has them: a field only
+    /// one of them has is only in that one's. Null when they say the same.
+    /// </summary>
+    public static (JsonObject Before, JsonObject After)? Difference(
+        JsonObject before,
+        JsonObject after
+    )
+    {
+        var was = new JsonObject();
+        var now = new JsonObject();
+
+        foreach (var key in before.Select(x => x.Key).Union(after.Select(x => x.Key)))
+        {
+            var had = before.TryGetPropertyValue(key, out var old);
+            var has = after.TryGetPropertyValue(key, out var value);
+
+            if (had == has && JsonNode.DeepEquals(old, value))
+                continue;
+
+            if (had)
+                was[key] = old?.DeepClone();
+
+            if (has)
+                now[key] = value?.DeepClone();
+        }
+
+        return was.Count == 0 && now.Count == 0 ? null : (was, now);
     }
 
     /// <summary>A definition made, whole: what it was made as, and each of its fields.</summary>

@@ -108,6 +108,7 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<IContentSection, FurnitureContentSection>();
         services.AddSingleton<IContentSection, FurnitureBehaviourContentSection>();
         services.AddSingleton<IGamedataHistoryService, GamedataHistoryService>();
+        services.AddHostedService<GamedataHistoryCleanup>();
         services.AddSingleton<GamedataTextService>();
         services.AddSingleton<IGamedataTextService>(sp =>
             sp.GetRequiredService<GamedataTextService>()

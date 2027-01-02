@@ -36,5 +36,19 @@ public class GamedataChangeSetEntity : TurboEntity
     [Column("rolled_back_by_id")]
     public int? RolledBackByEntityId { get; set; }
 
+    /// <summary>
+    /// How many changes the set had when they were deleted for their age
+    /// (<c>Turbo:Gamedata:HistoryDetailDays</c>); null while it still has them.
+    /// </summary>
+    [Column("trimmed_change_count")]
+    public int? TrimmedChangeCount { get; set; }
+
+    /// <summary>
+    /// The types of record those changes were of, a bit for each by its number
+    /// (<see cref="GamedataRecordType"/>), so the set stays in the histories that list it.
+    /// </summary>
+    [Column("trimmed_record_types")]
+    public int? TrimmedRecordTypes { get; set; }
+
     public List<GamedataChangeEntity>? Changes { get; set; }
 }

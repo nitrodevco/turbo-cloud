@@ -127,6 +127,12 @@ themes, content packs, and AI continuations.
   one changed, only when it shows it (`useGamedataAndAssets`).
 - A version of Habbo's keeps its whole file in its row, so its line in the panel is read through
   `ToSnapshots()`, which leaves the file in the database.
+- A table that gets a row for each version or each change says when a row goes, in the change that
+  adds it: Habbo's versions past `KeepHabboVersions` go with each check, and a change set's rows after
+  `HistoryDetailDays` (`GamedataHistoryCleanup`), the set itself staying. Nothing deleted either, and
+  Habbo's files alone grew by over a megabyte a day. A change records the fields that changed, never
+  the record whole: one field of every furni once wrote 20 MB. What asks whether something ever
+  happened asks the sets (`GamedataChangeSets.Touching`), which outlast both.
 - A stored record is in the one shape Habbo's is read in, so an import compares the texts first and
   parses only a record that differs: reading all 4,000 figure records to find nothing changed took
   138 MB.
