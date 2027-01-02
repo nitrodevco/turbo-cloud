@@ -8,7 +8,6 @@ using System.Threading;
 using Microsoft.Extensions.Logging;
 using Turbo.Assets;
 using Turbo.Assets.Nitro;
-using Turbo.Gamedata.Habbo.Client;
 using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;

@@ -18,7 +18,6 @@ using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Furniture;
 using Turbo.Habbo.Files;
-using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata;

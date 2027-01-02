@@ -12,7 +12,6 @@ using Turbo.Assets;
 using Turbo.Assets.Conversion;
 using Turbo.Assets.Nitro;
 using Turbo.Database.Entities.Assets;
-using Turbo.Gamedata.Furniture;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Packs;

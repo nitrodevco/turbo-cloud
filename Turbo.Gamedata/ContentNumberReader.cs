@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
 using Turbo.Gamedata.Effects;
-using Turbo.Gamedata.Figures;
 using Turbo.Gamedata.Furniture;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Packs;

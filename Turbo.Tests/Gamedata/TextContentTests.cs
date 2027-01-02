@@ -12,7 +12,6 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Texts;
 using Turbo.Habbo.Files;
 using Turbo.Primitives.Gamedata;
-using Turbo.Primitives.Packs;
 using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Tests.Support;
