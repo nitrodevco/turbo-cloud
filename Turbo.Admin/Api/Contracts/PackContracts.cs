@@ -241,8 +241,18 @@ public sealed record PackSectionInfoView(
     bool Listed
 );
 
-/// <summary>The keys of the hotel's rows of one section, to choose from for a new pack.</summary>
-public sealed record PackKeysResponse(string Section, IReadOnlyList<string> Keys);
+/// <summary>The hotel's rows of one section, to choose from for a new pack.</summary>
+public sealed record PackableRowsResponse(string Section, IReadOnlyList<PackableRowView> Rows);
+
+/// <summary>
+/// One row to choose: its key, what it is called where the key does not say, and the key of the
+/// row it is under (a catalog page's parent).
+/// </summary>
+public sealed record PackableRowView(string Key, string? Name, string? Parent)
+{
+    public static PackableRowView From(PackableRow row) =>
+        new(row.Key, row.Label.Name, row.Label.Parent);
+}
 
 /// <summary>
 /// The hotel's rows of one section for a new pack: those of <see cref="Keys"/>, or all of them
@@ -250,7 +260,47 @@ public sealed record PackKeysResponse(string Section, IReadOnlyList<string> Keys
 /// </summary>
 public sealed record PackSelectionRequest(string Section, IReadOnlyList<string>? Keys = null);
 
-/// <summary>A new pack of the hotel's own rows, answered as its zip.</summary>
+/// <summary>What staff have chosen for a new pack so far, to see what the pack would hold.</summary>
+public sealed record PackDraftRequest(IReadOnlyList<PackSelectionRequest>? Content);
+
+/// <summary>
+/// What a new pack would hold: the rows chosen with the hotel's own they use, by section in
+/// install order, and what they use that the pack only names.
+/// </summary>
+public sealed record PackDraftResponse(
+    IReadOnlyList<PackDraftSectionView> Sections,
+    IReadOnlyList<string> Named
+)
+{
+    public static PackDraftResponse From(PackDraft draft) =>
+        new(
+            [
+                .. draft.Sections.Select(x => new PackDraftSectionView(
+                    x.Section.Name,
+                    x.Section.Title,
+                    [
+                        .. x.Rows.Select(row => new PackDraftRowView(
+                            row.Row.Key,
+                            row.Label.Name,
+                            row.For
+                        )),
+                    ]
+                )),
+            ],
+            draft.Named
+        );
+}
+
+public sealed record PackDraftSectionView(
+    string Name,
+    string Title,
+    IReadOnlyList<PackDraftRowView> Rows
+);
+
+/// <summary>One row of it; <see cref="For"/> is the row that uses it, null for one that was chosen.</summary>
+public sealed record PackDraftRowView(string Key, string? Name, string? For);
+
+/// <summary>A new pack of the hotel's own rows and what they use, answered as its zip.</summary>
 public sealed record PackMakeRequest(
     string? Key,
     string? Name,

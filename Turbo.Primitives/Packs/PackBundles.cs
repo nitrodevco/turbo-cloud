@@ -12,6 +12,7 @@ public static class PackBundles
 
     public const string CLOTHING = "clothing";
     public const string EFFECTS = "effects";
+    public const string FURNITURE = "furniture";
     public const string PETS = "pets";
 
     /// <summary>What separates the folder from the name.</summary>

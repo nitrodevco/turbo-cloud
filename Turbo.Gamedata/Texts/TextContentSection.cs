@@ -19,7 +19,7 @@ namespace Turbo.Gamedata.Texts;
 internal sealed class TextContentSection(GamedataTextService texts)
     : JsonContentSection<TextContentItem>
 {
-    public const string NAME = "texts";
+    public const string NAME = ContentSections.TEXTS;
 
     public override string Name => NAME;
 
@@ -33,6 +33,8 @@ internal sealed class TextContentSection(GamedataTextService texts)
     public override string ExportNode => PermissionNodes.Admin.GAMEDATA_VIEW;
 
     protected override string KeyOf(TextContentItem item) => item.Key!;
+
+    protected override ContentLabel LabelOf(TextContentItem item) => new(item.Value);
 
     protected override TextContentItem Normalize(TextContentItem item) =>
         new()

@@ -17,7 +17,7 @@ namespace Turbo.Admin.Content.Sections;
 /// </summary>
 internal sealed class PetContentSection(AdminPetEditor editor) : JsonContentSection<PetContentItem>
 {
-    public const string NAME = "pets";
+    public const string NAME = ContentSections.PETS;
 
     private const string HABBOS =
         "It is Habbo's pet: a pack brings pets of its own, and never changes Habbo's.";
@@ -38,6 +38,12 @@ internal sealed class PetContentSection(AdminPetEditor editor) : JsonContentSect
     public override string ExportNode => PermissionNodes.Admin.CONTENT_VIEW;
 
     protected override string KeyOf(PetContentItem item) => item.Library!;
+
+    /// <summary>The bundle that makes it.</summary>
+    protected override IEnumerable<ContentUse> Uses(PetContentItem item) =>
+        [ContentUse.Bundle(PackBundles.PETS, item.Library!)];
+
+    protected override ContentLabel LabelOf(PetContentItem item) => new(item.Name);
 
     protected override PetContentItem Normalize(PetContentItem item)
     {

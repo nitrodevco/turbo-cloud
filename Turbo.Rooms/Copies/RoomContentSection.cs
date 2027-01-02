@@ -14,6 +14,8 @@ using Orleans;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Packs;
 using Turbo.Database.Extensions;
+using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
@@ -38,6 +40,7 @@ namespace Turbo.Rooms.Copies;
 /// </summary>
 internal sealed class RoomContentSection(
     IRoomCopyService copies,
+    IFurnitureDefinitionProvider definitions,
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IGrainFactory grainFactory,
     TimeProvider time,
@@ -159,21 +162,59 @@ internal sealed class RoomContentSection(
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbScope = dbCtx.ConfigureAwait(false);
 
-        var found = (
-            await dbCtx
-                .Rooms.AsNoTracking()
-                .Where(x => ids.Contains(x.Id))
-                .Select(x => x.Id)
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-        ).ToHashSet();
+        var names = await dbCtx
+            .Rooms.AsNoTracking()
+            .Where(x => ids.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.Name, ct)
+            .ConfigureAwait(false);
 
         // Without a value: a room is never compared, and is written out only for a new pack.
         return
         [
-            .. ids.Where(found.Contains)
-                .Select(x => new ContentRow(TargetOf(x), TargetOf(x), string.Empty)),
+            .. ids.Where(names.ContainsKey)
+                .Select(x => new ContentRow(TargetOf(x), TargetOf(x), string.Empty)
+                {
+                    Name = names[x],
+                }),
         ];
+    }
+
+    public ContentLabel LabelOf(ContentRow row) => new(row.Name);
+
+    /// <summary>
+    /// The furni in each room, and the clothing, effects and pets in it. Not the category it is in
+    /// nor its plan: the first is found by name where a hotel has it, and the second is in the room.
+    /// </summary>
+    public async Task<ImmutableDictionary<string, ImmutableArray<ContentUse>>> UsesAsync(
+        ImmutableArray<ContentRow> rows,
+        CancellationToken ct
+    )
+    {
+        var uses = ImmutableDictionary.CreateBuilder<string, ImmutableArray<ContentUse>>(
+            StringComparer.Ordinal
+        );
+
+        foreach (var row in rows)
+            if (
+                IdOf(row.TargetId) is { } id
+                && await copies.ExportAsync(id, ct).ConfigureAwait(false) is { } copy
+            )
+                uses[row.Key] =
+                [
+                    .. FurniOf(copy.FloorItems.Select(x => x.Name), ProductType.Floor),
+                    .. FurniOf(copy.WallItems.Select(x => x.Name), ProductType.Wall),
+                    .. ContentUse.Numbered(numbers =>
+                        RoomCopyNumbers.Write(copy, numbers, definitions)
+                    ),
+                ];
+
+        return uses.ToImmutable();
+
+        static IEnumerable<ContentUse> FurniOf(IEnumerable<string?> names, ProductType type) =>
+            names
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .Select(x => ContentUse.Furni(x, type));
     }
 
     public async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(

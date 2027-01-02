@@ -18,7 +18,7 @@ namespace Turbo.Admin.Content.Sections;
 internal sealed class ImageContentSection(AssetFiles files, IAssetBundleStore store)
     : AssetFileContentSection(files, store)
 {
-    public const string NAME = "c_images";
+    public const string NAME = ContentSections.IMAGES;
 
     public override string Name => NAME;
 

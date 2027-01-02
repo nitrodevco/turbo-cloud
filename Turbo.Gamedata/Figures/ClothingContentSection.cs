@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -18,7 +19,7 @@ internal sealed class ClothingContentSection(GamedataClothingService clothing)
     : JsonContentSection<ClothingContentItem>,
         IPruningContentSection
 {
-    public const string NAME = "clothing";
+    public const string NAME = ContentSections.CLOTHING;
 
     private const string WORN = "Players may be wearing it.";
 
@@ -40,6 +41,14 @@ internal sealed class ClothingContentSection(GamedataClothingService clothing)
 
     protected override IEnumerable<string> Brings(ClothingContentItem item) =>
         [ContentNames.ClothingPiece(item.Key!)];
+
+    /// <summary>The bundles that draw its parts; Habbo's parts come with Habbo's releases.</summary>
+    protected override IEnumerable<ContentUse> Uses(ClothingContentItem item) =>
+        (item.Parts ?? [])
+            .Select(x => x.Bundle)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Select(x => ContentUse.Bundle(PackBundles.CLOTHING, x));
 
     public override Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,

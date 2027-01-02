@@ -94,6 +94,31 @@ public abstract class JsonContentSection<TItem> : IContentSection
         CancellationToken ct
     );
 
+    /// <summary>Every row it lists, unless some of them are on every hotel.</summary>
+    public virtual Task<ImmutableArray<ContentRow>> OwnAsync(CancellationToken ct) =>
+        ReadAsync(null, ct);
+
+    /// <summary>What each row's item names (<see cref="Uses"/>).</summary>
+    public Task<ImmutableDictionary<string, ImmutableArray<ContentUse>>> UsesAsync(
+        ImmutableArray<ContentRow> rows,
+        CancellationToken ct
+    ) =>
+        Task.FromResult(
+            rows.ToImmutableDictionary(
+                x => x.Key,
+                x => Uses(ItemOf(x.Value)).ToImmutableArray(),
+                StringComparer.Ordinal
+            )
+        );
+
+    /// <summary>Nothing: a section whose items name rows of their own overrides it.</summary>
+    protected virtual IEnumerable<ContentUse> Uses(TItem item) => [];
+
+    public ContentLabel LabelOf(ContentRow row) => LabelOf(ItemOf(row.Value));
+
+    /// <summary>Nothing beside the key: a section whose keys say little overrides it.</summary>
+    protected virtual ContentLabel LabelOf(TItem item) => ContentLabel.None;
+
     /// <summary>The whole value: a section whose rows staff may move or place overrides it.</summary>
     public virtual string Compared(string value) => value;
 

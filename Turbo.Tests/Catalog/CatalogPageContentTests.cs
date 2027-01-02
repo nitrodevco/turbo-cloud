@@ -506,9 +506,8 @@ public sealed class CatalogPageContentTests
         var made = JsonNode
             .Parse(
                 (
-                    await hotel.Packs.Installer.ExportAsync(
-                        [new ContentSelection(CatalogFrontPageContentSection.NAME, null)],
-                        Ct
+                    await hotel.Packs.ExportAsync(
+                        new ContentSelection(CatalogFrontPageContentSection.NAME, null)
                     )
                 )[FRONT_PAGE]
             )!
@@ -518,6 +517,20 @@ public sealed class CatalogPageContentTests
         made.Select(x => (x!["page"]?.GetValue<string>(), x["offer"]?.GetValue<string>()))
             .Should()
             .Equal((THRONES, null), (THRONES, "chair"), (null, null));
+
+        // It brings the page its items open, and that page its picture.
+        var (rows, named) = await hotel.Packs.DraftAsync(
+            CatalogFrontPageContentSection.NAME,
+            CatalogFrontPageContentSection.KEY
+        );
+
+        rows.Should()
+            .Equal(
+                "c_images catalogue/pack_header.gif",
+                $"{CatalogPageContentSection.NAME} {THRONES}",
+                $"{CatalogFrontPageContentSection.NAME} {CatalogFrontPageContentSection.KEY}"
+            );
+        named.Should().Contain(ContentNames.Picture("catalogue/thrones.png"));
 
         // Staff set a front page of their own, and keep it as they install a newer pack.
         (
@@ -656,12 +669,9 @@ public sealed class CatalogPageContentTests
 
         await hotel.InstallAsync("1.0.0", Pages(PACK), Picture("pack_header"), Icon(THRONES));
 
-        var files = await hotel.Packs.Installer.ExportAsync(
-            [
-                new ContentSelection(ImageContentSection.NAME, null),
-                new ContentSelection(CatalogPageContentSection.NAME, [THRONES]),
-            ],
-            Ct
+        var files = await hotel.Packs.ExportAsync(
+            new ContentSelection(ImageContentSection.NAME, null),
+            new ContentSelection(CatalogPageContentSection.NAME, [THRONES])
         );
 
         files
@@ -694,6 +704,23 @@ public sealed class CatalogPageContentTests
         (await other.OffersAsync((await other.PagesAsync())[THRONES].Id))
             .Should()
             .Equal(await hotel.OffersAsync((await hotel.PagesAsync())[THRONES].Id));
+
+        // The page alone brings the picture it shows. What it sells is Habbo's, and a badge's
+        // picture is one the hotel has not added; diamonds are every hotel's, and not worth a word.
+        var (rows, named) = await hotel.Packs.DraftAsync(CatalogPageContentSection.NAME, THRONES);
+
+        rows.Should()
+            .Equal(
+                "c_images catalogue/pack_header.gif",
+                $"{CatalogPageContentSection.NAME} {THRONES}"
+            );
+        named
+            .Should()
+            .BeEquivalentTo(
+                ContentNames.Furni("chair"),
+                ContentNames.Furni("poster"),
+                ContentNames.BadgePicture("PCK1")
+            );
 
         // On the hotel it was made from, another pack with the same files finds all of it.
         var here = await hotel.InstallAsync("1.0.0", exported, "exported");
@@ -845,9 +872,8 @@ public sealed class CatalogPageContentTests
             .Should()
             .Equal(("pack_neon", Unchanged));
 
-        var files = await hotel.Packs.Installer.ExportAsync(
-            [new ContentSelection(CatalogPageContentSection.NAME, ["pack_neon"])],
-            Ct
+        var files = await hotel.Packs.ExportAsync(
+            new ContentSelection(CatalogPageContentSection.NAME, ["pack_neon"])
         );
 
         await other.InstallAsync("1.0.0", [.. files.Select(x => (x.Key, x.Value))]);

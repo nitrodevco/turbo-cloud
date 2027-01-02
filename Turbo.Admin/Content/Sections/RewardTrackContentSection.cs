@@ -9,7 +9,9 @@ using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Packs;
+using Turbo.Primitives.Players.Enums.Wallet;
 using Turbo.Primitives.Players.Permissions;
+using Turbo.Primitives.Players.Wallet;
 using Turbo.Primitives.Quests.Enums;
 using Turbo.Primitives.Quests.RewardTracks;
 
@@ -51,6 +53,67 @@ internal sealed class RewardTrackContentSection(
     public override string ExportNode => PermissionNodes.Admin.REWARD_TRACKS_MANAGE;
 
     protected override string KeyOf(RewardTrackContentItem item) => item.Id!;
+
+    /// <summary>What its prizes give, and the texts the client names it, its tasks and its menu item by.</summary>
+    protected override IEnumerable<ContentUse> Uses(RewardTrackContentItem item)
+    {
+        var prizes = item.Prizes ?? [];
+
+        return prizes
+            .SelectMany(UsesOf)
+            .Concat(
+                ContentUse.Numbered(read =>
+                {
+                    foreach (var prize in prizes)
+                        Write(prize, read);
+                })
+            )
+            .Concat(TextKeysOf(item).Select(ContentUse.Text));
+    }
+
+    private static IEnumerable<ContentUse> UsesOf(RewardTrackContentPrize prize)
+    {
+        if (KindOf(prize.Type) is { } kind)
+            return new[] { prize.Reward, prize.Gives }
+                .Where(x => !string.IsNullOrEmpty(x))
+                .Select(x => ContentUse.Furni(x!, kind));
+
+        if (prize.Reward is not { Length: > 0 } reward)
+            return [];
+
+        return prize.Type switch
+        {
+            ProductDisplayType.Badge => ContentUse.Badge(reward),
+            ProductDisplayType.ChatStyle => [ContentUse.ChatStyle(reward)],
+            ProductDisplayType.ActivityPoints => ContentUse.Currency(
+                $"{CurrencyKeys.NameOf(CurrencyType.ActivityPoints)}:{reward}"
+            ),
+            _ => [],
+        };
+    }
+
+    /// <summary>
+    /// The texts the client has for a track (<c>RewardTrackHeaderView</c> and
+    /// <c>RewardTrackTaskDetailsView</c> in its own code) and for its item of the Progression menu.
+    /// </summary>
+    private static IEnumerable<string> TextKeysOf(RewardTrackContentItem item)
+    {
+        var track = $"reward_track.{item.Id}";
+
+        return new[]
+        {
+            $"{track}.name",
+            $"{track}.desc",
+            $"{track}.info",
+            $"widget.progmenu.rewardtrack.{item.Id}",
+        }.Concat(
+            (item.Tasks ?? []).SelectMany(x =>
+                new[] { "name", "desc", "hint.desc", "hint.button_text" }.Select(text =>
+                    $"{track}.task.{x.Id}.{text}"
+                )
+            )
+        );
+    }
 
     protected override RewardTrackContentItem Normalize(RewardTrackContentItem item)
     {

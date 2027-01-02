@@ -54,6 +54,19 @@ internal sealed class AchievementContentSection(AchievementCatalog catalog)
 
     protected override string KeyOf(AchievementContentItem item) => item.Key!;
 
+    /// <summary>The badge of each level, and the currencies they pay in.</summary>
+    protected override IEnumerable<ContentUse> Uses(AchievementContentItem item) =>
+        (item.Levels is { IsDefault: false } levels ? levels : []).SelectMany(level =>
+            ContentUse
+                .Badge(level.BadgeCode!)
+                .Concat(
+                    (level.Rewards is { IsDefault: false } rewards ? rewards : [])
+                        .Select(x => x.Currency)
+                        .OfType<string>()
+                        .SelectMany(ContentUse.Currency)
+                )
+        );
+
     protected override AchievementContentItem Normalize(AchievementContentItem item)
     {
         var key = (item.Key ?? string.Empty).Trim().ToLowerInvariant();

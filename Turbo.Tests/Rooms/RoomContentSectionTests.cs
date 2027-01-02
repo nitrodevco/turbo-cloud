@@ -7,6 +7,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Orleans;
 using Turbo.Database.Entities.Permissions;
 using Turbo.Database.Entities.Room;
+using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Packs;
 using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players;
@@ -71,15 +73,20 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
             }
         );
 
-        _packs = new PackHarness(
+        _packs = new PackHarness(world.Db, Section());
+    }
+
+    private RoomContentSection Section()
+    {
+        var world = _copies.World;
+
+        return new RoomContentSection(
+            _service,
+            world.Fakes.Create<IFurnitureDefinitionProvider>(),
             world.Db,
-            new RoomContentSection(
-                _service,
-                world.Db,
-                world.Fakes.Create<IGrainFactory>(),
-                TimeProvider.System,
-                NullLogger<RoomContentSection>.Instance
-            )
+            world.Fakes.Create<IGrainFactory>(),
+            TimeProvider.System,
+            NullLogger<RoomContentSection>.Instance
         );
     }
 
@@ -333,10 +340,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
                     Ct
                 );
 
-        var files = await _packs.Installer.ExportAsync(
-            [new ContentSelection(RoomContentSection.NAME, ["1"])],
-            Ct
-        );
+        var files = await _packs.ExportAsync(new ContentSelection(RoomContentSection.NAME, ["1"]));
         var (path, bytes) = files.Should().ContainSingle().Subject;
 
         path.Should().Be("content/rooms/1.json");
@@ -349,14 +353,14 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
         // Rooms are never listed, so none can be taken whole; nor one the hotel has not.
         (
             await Awaiting(() =>
-                _packs.Installer.ExportAsync([new(RoomContentSection.NAME, null)], Ct)
+                _packs.ExportAsync(new ContentSelection(RoomContentSection.NAME, null))
             )
         )
             .Should()
             .Contain("one by one");
         (
             await Awaiting(() =>
-                _packs.Installer.ExportAsync([new(RoomContentSection.NAME, ["999"])], Ct)
+                _packs.ExportAsync(new ContentSelection(RoomContentSection.NAME, ["999"]))
             )
         )
             .Should()
@@ -369,6 +373,30 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
         room.NavigatorCategoryEntityId.Should()
             .Be(RoomCopyWorld.CATEGORY, "the hotel has a category of that name");
         FurniOf(room.Id).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_room_brings_the_hotels_own_furni_in_it_to_a_new_pack()
+    {
+        // The hotel's furni, as far as the pack is told of it: the lamp is its own.
+        var furni = new NotesContentSection(PackFurniture.SECTION, "Furniture", 15);
+        using var packs = new PackHarness(_copies.World.Db, Section(), furni);
+
+        await FileAsync(LAMP);
+        furni.Put(PackFurniture.KeyOf(ProductType.Floor, LAMP), "Lamp");
+        furni.Put(PackFurniture.KeyOf(ProductType.Floor, "other"), "Not in the room");
+
+        var (rows, named) = await packs.DraftAsync(RoomContentSection.NAME, "1");
+
+        rows.Should()
+            .Equal($"{PackFurniture.SECTION} floor:{LAMP}", $"{RoomContentSection.NAME} 1");
+        named.Should().BeEmpty();
+
+        furni.Remove(PackFurniture.KeyOf(ProductType.Floor, LAMP));
+
+        (await packs.DraftAsync(RoomContentSection.NAME, "1"))
+            .Named.Should()
+            .Equal(ContentNames.Furni(LAMP));
     }
 
     /// <summary>

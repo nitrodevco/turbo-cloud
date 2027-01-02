@@ -618,8 +618,9 @@ A room moves between hotels in a [content pack](packs.md#rooms), whose `content/
 the room as a JSON file. One hotel makes the pack and another installs it on its [Import](#import) page.
 
 **Export.** Staff with `admin.rooms.export` and `admin.content.view` get an **Export** button on a
-room's page. It opens the Packs page's **Make a pack** with the room chosen, to add other rooms by
-id, or other data, before the zip is downloaded. The room's file has the whole room in it: plan, look
+room's page. It opens **Make a pack** with the room ticked, to add other rooms or other content
+before the zip is downloaded. The hotel's own furni and clothing in the room go into the pack too, so
+a room that has any needs their node as well ([Who may install what](packs.md#who-may-install-what)). The room's file has the whole room in it: plan, look
 and settings, every furni with its state and wired, bots and pets. It is read from the database once
 the room's waiting writes are made, so an empty room is not loaded for it; in a room somebody is in, a
 change of the last seconds may be missing. Each pack made is in the [command log](#command-log) as
@@ -2061,8 +2062,10 @@ The list shows each pack's version and when it was installed. Opening one shows 
 **Install again** plans it afresh from the files the server kept: for what waits or was refused, and to bring
 back what staff changed or deleted. A newer version is installed by importing its zip.
 
-**Make a pack** writes the hotel's own rows, chosen by section and by key (rooms by their id), into a zip
-another hotel installs.
+**Make a pack** writes the hotel's own content into a zip another hotel installs. Tick furni, clothing, catalog
+pages, chat bubbles, rooms or anything else a pack takes. Beside the list is what the pack would hold, with
+what each row brings along: a clothing furni its clothing and bundles, a page its furni and pictures
+([Making a pack from a hotel](packs.md#making-a-pack-from-a-hotel)).
 
 Installs and made packs are in the [command log](#command-log), refused ones included; a plan that goes
 through is not. The routes are in [Content packs](packs.md#routes).

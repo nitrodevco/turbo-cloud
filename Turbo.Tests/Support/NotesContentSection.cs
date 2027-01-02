@@ -9,7 +9,7 @@ namespace Turbo.Tests.Support;
 /// section: notes by name. It behaves as a hotel's editor would where a test needs it to: a note
 /// whose text is <see cref="REFUSED"/> is refused, and one that needs something
 /// <see cref="Has"/> lacks is missing it. A note brings its own name: what a note of a later
-/// section may need. <see cref="PruningNotesContentSection"/> is one whose notes may be deleted
+/// section may need, and what it needs is a note of <see cref="NeedsOf"/> as a new pack is made. <see cref="PruningNotesContentSection"/> is one whose notes may be deleted
 /// with their items.
 /// </summary>
 internal class NotesContentSection(string name = "notes", string title = "Notes", int order = 1)
@@ -30,6 +30,12 @@ internal class NotesContentSection(string name = "notes", string title = "Notes"
 
     /// <summary>What a note may need that the hotel has.</summary>
     public HashSet<string> Has { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The section whose note one needs; null for this one.</summary>
+    public string? NeedsOf { get; init; }
+
+    /// <summary>The notes that are on every hotel, which a pack names and never brings along.</summary>
+    public HashSet<string> EveryHotels { get; } = new(StringComparer.Ordinal);
 
     /// <summary>How the hotel stores a note's text: as it came, unless a test says otherwise.</summary>
     public Func<string, string> Stores { get; set; } = text => text;
@@ -57,13 +63,13 @@ internal class NotesContentSection(string name = "notes", string title = "Notes"
     public override string ExportNode => EXPORT_NODE;
 
     /// <summary>A note staff made, or what they changed one to; answers its id.</summary>
-    public int Put(string note, string text)
+    public int Put(string note, string text, string? needs = null)
     {
         var id = Rows.FirstOrDefault(x => x.Value.Name == note).Key is > 0 and var known
             ? known
             : _nextId++;
 
-        Rows[id] = new NoteContentItem(note, text, null);
+        Rows[id] = new NoteContentItem(note, text, needs);
 
         return id;
     }
@@ -85,6 +91,16 @@ internal class NotesContentSection(string name = "notes", string title = "Notes"
         );
 
     protected override IEnumerable<string> Brings(NoteContentItem item) => [item.Name!];
+
+    protected override IEnumerable<ContentUse> Uses(NoteContentItem item) =>
+        item.Needs is { } needs
+            ? [new ContentUse($"note {needs}", [(NeedsOf ?? Name, needs)])]
+            : [];
+
+    protected override ContentLabel LabelOf(NoteContentItem item) => new(item.Text);
+
+    public override async Task<ImmutableArray<ContentRow>> OwnAsync(CancellationToken ct) =>
+        [.. (await ReadAsync(null, ct)).Where(x => !EveryHotels.Contains(x.Key))];
 
     public override Task<ImmutableArray<ContentRow>> ReadAsync(
         ContentLookup? lookup,

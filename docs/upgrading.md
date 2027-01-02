@@ -123,6 +123,8 @@ Export makes a pack of it. The panel's **Import** page still takes one file.
 
 1. **Exporting a room** is its Export button as before, which now opens Make a pack with the
    room chosen and downloads a zip. It needs `admin.content.view` beside `admin.rooms.export`.
+   The hotel's own furni, clothing, effects and pets in the room go into the pack with it, and need
+   the node that packing them does (`admin.gamedata.view` for furni; `docs/packs.md`, *Who may install what*).
 2. **Importing one** is installing that pack on the Packs page, or dropping on the **Import** page the file
    in its `content/rooms/` folder. A room file saved before still reads there, and so does one the QX
    script **Room Copy** wrote.

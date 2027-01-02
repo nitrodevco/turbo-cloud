@@ -691,17 +691,43 @@ A refusal names the section and the node, and nothing of the pack is installed.
 
 ## Making a pack from a hotel
 
-**Make a pack**, on the Packs page, puts the hotel's own rows into a pack. Choose sections, and
-within a section the rows, by key; each section needs its node from the table above. The zip
-holds `pack.json` and the sections' files, written as an install reads them. Installed on the hotel it
-came from, every item is adopted.
+**Make a pack**, on the Packs page, puts the hotel's own rows into a pack. Tick what it holds: furni,
+clothing, catalog pages (a page with the pages under it), chat bubbles, rooms, or rows of any other
+section, one by one, all that a search finds, or every one. Each section needs its node from the table above.
+
+**What a row uses comes with it.** The page shows what the pack would hold before it is made, with
+what each row that was not ticked is there for:
+
+| A row of | Brings |
+| --- | --- |
+| Furniture | Its bundle, its behaviour, and the clothing, effect and pets it names |
+| Furniture behaviours | The furni it is, the furni inside (a crackable's rewards, a recipe's ingredients and product), and the effects it takes |
+| Clothing, effects, pets | Their bundles |
+| Catalog pages | The furni, currencies, effects, pets and clothing it sells, its badges, and its pictures. Not the page it is under |
+| The catalog's front page | The pages it opens, and its pictures |
+| Achievements | Each level's badge, and the currencies it pays |
+| Reward tracks | What its prizes give, and its texts |
+| Recycler prizes | The furni. Not its level: a hotel's levels and their odds are its own |
+| Event categories, navigator categories | The text that titles it |
+| Rooms | The furni in it, and the clothing, effects and pets |
+
+A badge brings its picture and the texts of its name and description. What those rows use comes along
+too: a page that sells a clothing furni brings the furni, its piece, and the bundles of both.
+
+Only the hotel's own rows come along. What a row uses that is Habbo's, or that every hotel has, is listed
+under **Uses … it doesn't bring** and is only named in the pack. The hotel that installs it has the same
+one, or the row [waits](#waiting-items) for it.
+
+Whoever makes a pack needs the node of every section in it, those that came along too. The zip holds
+`pack.json` and the sections' files, written as an install reads them. Installed on the hotel it came
+from, every item is adopted.
 
 To send an update to the hotels that have a pack, make it again with the same key and a higher version.
 
-Rooms are the exception. A hotel has too many to list, so they are named by their id, and none
-can be taken whole; each is written as `content/rooms/<id>.json`, read from the database once the
+Rooms are found by name, owner or id, since a hotel has too many to list, and can't be taken whole. Each
+is written as `content/rooms/<id>.json`, read from the database once the
 room's waiting writes are made. **Export** on a room's page opens Make a pack with that room
-chosen. Installed on the hotel it came from, a pack's room is built as a second room.
+ticked. Installed on the hotel it came from, a pack's room is built as a second room.
 
 A room's file never holds the room's password, the owner's name when the room hides it, the
 rights, bans and word filter, what reward boxes give, or what chests, presents and players'
@@ -761,6 +787,17 @@ hotel reads and saves its rows.
   writes nothing, so that is how it counts an earlier section's rows in. An item whose every
   missing name is on its way is planned as given without asking its editor, which would refuse
   it for the row that is not there yet.
+- **A section says what its rows use.** `Uses` names each row of another section that one stands
+  on, for a new pack to bring along: a furni its bundle, a piece of clothing its parts' bundles.
+  A use (`ContentUse`) is the row's section and key with the words for it (`ContentNames`), and the pack
+  maker follows it from there, so a section names only what its own rows say. Names in
+  braces are found by putting the row through the translation that writes its numbers
+  (`ContentUse.Numbered`). What a row may well be without, such as a badge's description, has no words, so
+  nobody is told that the pack lacks it.
+- **Only the hotel's own rows come along.** `OwnAsync` is every row the section lists, unless
+  some of those are on every hotel: Habbo's chat styles, and credits, duckets and diamonds. Staff may still tick one of them.
+- **A key that says little has a label.** `LabelOf` gives what staff know the row by and, where rows
+  lie under each other, its parent: a catalog page's title and the page above it.
 - **Wait only for what a row can't be written without.** A row that names another by a key the
   hotel resolves when it is used (a recycler prize, by its level's number and its furni's
   classname) is installed as it is and read when it is used. It then needs no retry, and deleting
@@ -842,8 +879,9 @@ Under `/api/admin/packs`, for staff with `admin.content.view`:
 | `GET /installed/{key}` | One pack and what the hotel holds of it |
 | `POST /installed/{key}/plan`, `/installed/{key}/install` (the install's options) | The same from the files the server keeps |
 | `GET /sections` | The sections this server installs, whether the caller may install and pack each, and whether its rows are `listed` |
-| `GET /sections/{name}` | The keys of the hotel's rows of one section, to choose from; none for a section that is not listed |
-| `POST /make` (`key`, `name`, `version`, `author`, `content`: sections, each with optional `keys`) | A pack of the hotel's rows, as its zip. Rooms take ids as their `keys`, and need them |
+| `GET /sections/{name}` | The hotel's rows of one section, to choose from: `key`, `name` and `parent`; none for a section that is not listed |
+| `POST /make/plan` (`content`: sections, each with optional `keys`) | What a pack of those rows would hold, with nothing made: `sections` with their rows, each `for` the row that uses it or null when it was chosen, and `named`, what they use that the pack only names |
+| `POST /make` (the same `content`, and `key`, `name`, `version`, `author`) | The pack, as its zip. Rooms take ids as their `keys`, and need them |
 
 An install's options, each of which may be left out:
 

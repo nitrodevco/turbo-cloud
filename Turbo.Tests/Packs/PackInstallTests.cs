@@ -803,7 +803,10 @@ public sealed class PackInstallTests : IDisposable
 
         var zip = await _packs.Packs.MakeAsync(
             PackManifest.Create("mine", "Mine", "1.0.0", null),
-            [new ContentSelection("notes", ["b"]), new ContentSelection("labels", null)],
+            await _packs.Packs.DraftAsync(
+                [new ContentSelection("notes", ["b"]), new ContentSelection("labels", null)],
+                Ct
+            ),
             Ct
         );
 
@@ -820,19 +823,17 @@ public sealed class PackInstallTests : IDisposable
 
         await _packs
             .Packs.Invoking(x =>
-                x.MakeAsync(PackManifest.Create("mine", "Mine", "1", null), [], Ct)
+                x.MakeAsync(
+                    PackManifest.Create("mine", "Mine", "1", null),
+                    new PackDraft([], []),
+                    Ct
+                )
             )
             .Should()
             .ThrowAsync<ArgumentException>()
             .WithMessage("Choose what of the hotel the pack holds.");
         await _packs
-            .Packs.Invoking(x =>
-                x.MakeAsync(
-                    PackManifest.Create("mine", "Mine", "1", null),
-                    [new ContentSelection("notes", ["nope"])],
-                    Ct
-                )
-            )
+            .Packs.Invoking(x => x.DraftAsync([new ContentSelection("notes", ["nope"])], Ct))
             .Should()
             .ThrowAsync<ArgumentException>()
             .WithMessage("Notes: the hotel has no nope.");

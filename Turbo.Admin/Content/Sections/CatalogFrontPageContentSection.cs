@@ -48,6 +48,20 @@ internal sealed class CatalogFrontPageContentSection(
 
     protected override string KeyOf(CatalogFrontPageContentItem item) => KEY;
 
+    /// <summary>The pages its items open and the pictures they show.</summary>
+    protected override IEnumerable<ContentUse> Uses(CatalogFrontPageContentItem item) =>
+        [
+            .. item.Featured!.Select(x => x.Page)
+                .OfType<string>()
+                .Distinct(StringComparer.Ordinal)
+                .Select(ContentUse.CatalogPage),
+            .. item.Featured!.Select(x => x.Image)
+                .OfType<string>()
+                .Where(x => x.Length > 0)
+                .Distinct(StringComparer.Ordinal)
+                .Select(ContentUse.Picture),
+        ];
+
     protected override CatalogFrontPageContentItem Normalize(CatalogFrontPageContentItem item) =>
         item.Featured is { Length: > 0 } featured
             ? new([.. featured.Select(Whole)])

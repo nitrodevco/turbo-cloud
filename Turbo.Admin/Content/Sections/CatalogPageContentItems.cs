@@ -188,6 +188,24 @@ internal static class CatalogPageContentItems
         }
     }
 
+    /// <summary>
+    /// What a product names that is a row of its own: the furni it gives, or the item its bot or pet
+    /// is named by, and the badge. Its effect, pet and outfit are names in braces
+    /// (<see cref="Write"/>).
+    /// </summary>
+    public static IEnumerable<ContentUse> UsesOf(CatalogPageContentProduct product)
+    {
+        if (product.Furni is { } furni)
+            yield return ContentUse.Furni(
+                furni,
+                product.Type is ProductType.Floor or ProductType.Wall ? product.Type : null
+            );
+
+        if (product is { Type: ProductType.Badge, Param: { } badge })
+            foreach (var use in ContentUse.Badge(badge))
+                yield return use;
+    }
+
     /// <summary>Whether two offers, each whole, are the same offer.</summary>
     public static bool Same(CatalogPageContentOffer a, CatalogPageContentOffer b) =>
         a with { Products = null } == b with { Products = null }

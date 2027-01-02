@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
@@ -28,7 +29,7 @@ internal sealed class FurnitureContentSection(
     IContentNumbers numbers
 ) : JsonContentSection<JsonObject>
 {
-    public const string NAME = "furniture";
+    public const string NAME = PackFurniture.SECTION;
 
     public override string Name => NAME;
 
@@ -42,7 +43,7 @@ internal sealed class FurnitureContentSection(
     public override string ExportNode => PermissionNodes.Admin.GAMEDATA_VIEW;
 
     protected override string KeyOf(JsonObject item) =>
-        FurnitureContentItems.KeyOf(
+        PackFurniture.KeyOf(
             FurnitureContentItems.TypeOf(item),
             FurnitureContentItems.ClassNameOf(item)
         );
@@ -56,6 +57,33 @@ internal sealed class FurnitureContentSection(
 
     protected override IEnumerable<string> Brings(JsonObject item) =>
         [ContentNames.Furni(FurnitureContentItems.ClassNameOf(item))];
+
+    /// <summary>The bundle that draws it, what it does, and the clothing, effect and pets it names.</summary>
+    protected override IEnumerable<ContentUse> Uses(JsonObject item)
+    {
+        var className = FurnitureContentItems.ClassNameOf(item);
+
+        yield return ContentUse.Bundle(
+            PackBundles.FURNITURE,
+            FurnitureAssetNames.BundleNameOf(className)
+        );
+
+        if (FurnitureContentItems.TypeOf(item) == ProductType.Floor)
+            yield return ContentUse.Behaviour(className);
+
+        foreach (
+            var use in ContentUse.Numbered(numbers => FurnitureContentNumbers.Write(item, numbers))
+        )
+            yield return use;
+    }
+
+    protected override ContentLabel LabelOf(JsonObject item) =>
+        new(
+            FurnitureValues.ToText(item[FurnitureRecords.NAME_KEY], FurnitureRecords.NAME_KEY)
+                is { Length: > 0 } name
+                ? name
+                : null
+        );
 
     public override async Task<ImmutableArray<ContentRow>> ReadAsync(
         ContentLookup? lookup,
@@ -74,7 +102,7 @@ internal sealed class FurnitureContentSection(
                             :
                             [
                                 .. lookup
-                                    .Keys.Select(FurnitureContentItems.Named)
+                                    .Keys.Select(PackFurniture.Named)
                                     .OfType<(ProductType, string)>(),
                             ],
                         lookup is null ? null : [.. lookup.TargetIds.Select(IdOf).OfType<int>()],

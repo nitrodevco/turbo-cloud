@@ -83,6 +83,26 @@ public interface IContentSection
     public Task<ImmutableArray<ContentRow>> ReadAsync(ContentLookup? lookup, CancellationToken ct);
 
     /// <summary>
+    /// The rows a new pack takes along when another of its rows names one
+    /// (<see cref="UsesAsync"/>): those the hotel made or changed. Every row it lists, unless the
+    /// section also lists what another hotel has anyway (Habbo's chat styles, duckets).
+    /// </summary>
+    public Task<ImmutableArray<ContentRow>> OwnAsync(CancellationToken ct) => ReadAsync(null, ct);
+
+    /// <summary>
+    /// What each of <paramref name="rows"/> names that is a row of its own, by the row's key, so a
+    /// new pack brings it along (<see cref="ContentUse"/>). It follows what each of those names in
+    /// turn, so a row says only what it names itself. Most sections' rows name nothing.
+    /// </summary>
+    public Task<ImmutableDictionary<string, ImmutableArray<ContentUse>>> UsesAsync(
+        ImmutableArray<ContentRow> rows,
+        CancellationToken ct
+    ) => Task.FromResult(ImmutableDictionary<string, ImmutableArray<ContentUse>>.Empty);
+
+    /// <summary>What staff choosing the rows of a new pack are shown of one; nothing for a row whose key says it.</summary>
+    public ContentLabel LabelOf(ContentRow row) => ContentLabel.None;
+
+    /// <summary>
     /// What each of <paramref name="items"/> names that the hotel lacks, by the item's key; a
     /// furni is named as <see cref="ContentNames.Furni"/> names it, so the item is given when
     /// that furni is made. An item with nothing missing is left out. Asked of the items that

@@ -7,6 +7,7 @@ using Turbo.Database.Entities.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Gamedata.Furniture;
 
@@ -23,27 +24,9 @@ internal static class FurnitureContentItems
     public const string TYPE_KEY = "type";
     public const string EXTRA_DATA_KEY = "extradata";
 
-    private const string FLOOR = "floor";
-    private const string WALL = "wall";
-    private const char KEY_MARK = ':';
-
-    /// <summary>An item's key: its kind and classname (<c>floor:throne</c>), since a floor and a wall item may share a classname.</summary>
-    public static string KeyOf(ProductType type, string className) =>
-        $"{NameOf(type)}{KEY_MARK}{className}";
-
-    /// <summary>The kind and classname a key names; null for a key of no furni.</summary>
-    public static (ProductType Type, string ClassName)? Named(string key)
-    {
-        var mark = key.IndexOf(KEY_MARK, StringComparison.Ordinal);
-
-        return mark > 0 && TypeOf(key[..mark]) is { } type && mark < key.Length - 1
-            ? (type, key[(mark + 1)..])
-            : null;
-    }
-
     /// <summary>The kind an item is of.</summary>
     public static ProductType TypeOf(JsonObject item) =>
-        TypeOf(item[TYPE_KEY]?.GetValue<string>()) ?? ProductType.Floor;
+        PackFurniture.TypeOf(item[TYPE_KEY]?.GetValue<string>()) ?? ProductType.Floor;
 
     /// <summary>The classname an item names.</summary>
     public static string ClassNameOf(JsonObject item) =>
@@ -56,7 +39,7 @@ internal static class FurnitureContentItems
         var plain = Plain(definition.ProductType, definition.Name);
         var item = new JsonObject
         {
-            [TYPE_KEY] = NameOf(definition.ProductType),
+            [TYPE_KEY] = PackFurniture.NameOf(definition.ProductType),
             [FurnitureRecords.CLASS_NAME_KEY] = definition.Name,
         };
 
@@ -99,8 +82,12 @@ internal static class FurnitureContentItems
 
         var type = kind is null
             ? ProductType.Floor
-            : TypeOf(kind.GetValueKind() == JsonValueKind.String ? kind.GetValue<string>() : null)
-                ?? throw new ArgumentException($"Its {TYPE_KEY} is {FLOOR} or {WALL}.");
+            : PackFurniture.TypeOf(
+                kind.GetValueKind() == JsonValueKind.String ? kind.GetValue<string>() : null
+            )
+                ?? throw new ArgumentException(
+                    $"Its {TYPE_KEY} is {PackFurniture.FLOOR} or {PackFurniture.WALL}."
+                );
 
         if (fields.ContainsKey(FurnitureRecords.SPRITE_ID_KEY))
             throw new ArgumentException(
@@ -198,16 +185,6 @@ internal static class FurnitureContentItems
                 .OrderBy(x => x.Key, StringComparer.Ordinal)
                 .Select(x => KeyValuePair.Create(x.Key, x.Value?.DeepClone()))
         );
-
-    private static string NameOf(ProductType type) => type == ProductType.Wall ? WALL : FLOOR;
-
-    private static ProductType? TypeOf(string? name) =>
-        name switch
-        {
-            FLOOR => ProductType.Floor,
-            WALL => ProductType.Wall,
-            _ => null,
-        };
 
     /// <summary>What an argument error says, without the parameter it names: an item has fields, not parameters.</summary>
     private static string MessageOf(ArgumentException ex)

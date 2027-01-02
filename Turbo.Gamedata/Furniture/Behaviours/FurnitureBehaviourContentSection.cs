@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
 
@@ -27,7 +29,7 @@ internal sealed class FurnitureBehaviourContentSection(
     IContentNumbers numbers
 ) : JsonContentSection<FurnitureBehaviourItem>
 {
-    public const string NAME = "furniture-behaviours";
+    public const string NAME = ContentSections.FURNITURE_BEHAVIOURS;
 
     public override string Name => NAME;
 
@@ -61,6 +63,30 @@ internal sealed class FurnitureBehaviourContentSection(
     /// <summary>Whole, and written as the hotel's own definition reads back: the defaults are the behaviour's.</summary>
     protected override FurnitureBehaviourItem Normalize(FurnitureBehaviourItem item) =>
         FurnitureBehaviourEffects.Whole(item);
+
+    /// <summary>The furni that does it, the furni it may give, take or make, and the effects it takes.</summary>
+    protected override IEnumerable<ContentUse> Uses(FurnitureBehaviourItem item) =>
+        [
+            ContentUse.Furni(item.Furni!, ProductType.Floor),
+            .. OthersOf(item).Select(x => ContentUse.Furni(x)),
+            .. ContentUse.Numbered(numbers => FurnitureBehaviourEffects.Write(item, numbers)),
+        ];
+
+    /// <summary>The furni the item names inside; none for a section its logic can't read, which the hotel may hold.</summary>
+    private static IEnumerable<string> OthersOf(FurnitureBehaviourItem item)
+    {
+        try
+        {
+            return FurnitureBehaviour
+                .Of(FurnitureBehaviourEffects.Write(item, NoneForAName))
+                .Others()
+                .Distinct(StringComparer.Ordinal);
+        }
+        catch (ArgumentException)
+        {
+            return [];
+        }
+    }
 
     /// <summary>A furni that does what the server knows Habbo's to do, with nothing of it changed.</summary>
     public override bool IsBuiltIn(ContentRow row) =>

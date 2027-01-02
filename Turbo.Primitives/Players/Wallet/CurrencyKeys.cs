@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Frozen;
 using System.Globalization;
 using Turbo.Primitives.Players.Enums.Wallet;
 
@@ -13,6 +15,17 @@ namespace Turbo.Primitives.Players.Wallet;
 public static class CurrencyKeys
 {
     private const char SEPARATOR = ':';
+
+    /// <summary>
+    /// The currencies every hotel has (<c>scripts/sql/fresh-start/currencies.sql</c>): credits,
+    /// duckets and diamonds.
+    /// </summary>
+    public static readonly FrozenSet<string> EVERY_HOTELS = new[]
+    {
+        "credits",
+        "activity_points:0",
+        "activity_points:5",
+    }.ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>A currency's type as data names it.</summary>
     public static string NameOf(CurrencyType type) =>

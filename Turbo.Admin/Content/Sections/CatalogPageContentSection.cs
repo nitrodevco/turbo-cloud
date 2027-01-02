@@ -5,10 +5,12 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Admin.Catalog;
 using Turbo.Admin.Media;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
+using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
@@ -38,7 +40,7 @@ internal sealed class CatalogPageContentSection(
     IContentNumbers numbers
 ) : JsonContentSection<CatalogPageContentItem>, IPruningContentSection
 {
-    public const string NAME = "catalog-pages";
+    public const string NAME = ContentSections.CATALOG_PAGES;
 
     private const string ICON_FILE = "icon.png";
     private const char PATH_MARK = '/';
@@ -63,6 +65,37 @@ internal sealed class CatalogPageContentSection(
     /// <summary>A page is what the front page's featured items open.</summary>
     protected override IEnumerable<string> Brings(CatalogPageContentItem item) =>
         [ContentNames.CatalogPage(item.Name!)];
+
+    /// <summary>
+    /// What it sells and in what, and the pictures it shows. Not the page it goes under: staff who
+    /// install a pack choose where its pages go.
+    /// </summary>
+    protected override IEnumerable<ContentUse> Uses(CatalogPageContentItem item)
+    {
+        var offers = item.Offers ?? [];
+
+        return offers
+            .SelectMany(x => x.Products ?? [])
+            .SelectMany(CatalogPageContentItems.UsesOf)
+            .Concat(offers.Select(x => x.Currency).OfType<string>().SelectMany(ContentUse.Currency))
+            .Concat(
+                ContentUse.Numbered(numbers =>
+                {
+                    foreach (var offer in offers)
+                        CatalogPageContentItems.Write(offer, numbers);
+                })
+            )
+            .Concat(
+                (item.Images ?? [])
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Select(AdminCatalogImages.FileOf)
+                    .Where(x => store.IsValidName(AssetBundleKind.CatalogImage, x))
+                    .Select(x => ContentUse.Picture(ImageLibraryPaths.CATALOGUE + x))
+            );
+    }
+
+    protected override ContentLabel LabelOf(CatalogPageContentItem item) =>
+        new(item.Title, item.Parent);
 
     /// <summary>What an icon's file says is read from the file, never from the list.</summary>
     protected override CatalogPageContentItem Normalize(CatalogPageContentItem item) =>

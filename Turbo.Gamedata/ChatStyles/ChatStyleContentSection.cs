@@ -27,7 +27,7 @@ namespace Turbo.Gamedata.ChatStyles;
 internal sealed class ChatStyleContentSection(ChatStyleService styles)
     : JsonContentSection<ChatStyleContentItem>
 {
-    public const string NAME = "chat-styles";
+    public const string NAME = ContentSections.CHAT_STYLES;
 
     private const string BITMAP_TYPE = ".png";
     private const string GONE = "The style it was is gone.";
@@ -132,6 +132,21 @@ internal sealed class ChatStyleContentSection(ChatStyleService styles)
                 .Where(x => lookup is not null || !string.IsNullOrEmpty(x.Name))
                 .Select(x => RowOf(Held(x), x.Id)),
         ];
+
+    protected override ContentLabel LabelOf(ChatStyleContentItem item) => new(item.AssetId);
+
+    /// <summary>Without those Habbo's client draws, which are on every hotel.</summary>
+    public override async Task<ImmutableArray<ContentRow>> OwnAsync(CancellationToken ct)
+    {
+        var habbo = await styles.HabboStyleIdsAsync(ct).ConfigureAwait(false);
+
+        return
+        [
+            .. (await ReadAsync(null, ct).ConfigureAwait(false)).Where(x =>
+                !habbo.Contains(ItemOf(x.Value).ClientStyleId!.Value)
+            ),
+        ];
+    }
 
     public override async Task<ImmutableArray<ContentWritten>> WriteAsync(
         ContentBatch batch,

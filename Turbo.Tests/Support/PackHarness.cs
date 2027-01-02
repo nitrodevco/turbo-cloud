@@ -187,6 +187,35 @@ internal sealed class PackHarness : IDisposable
         string key = KEY
     ) => Done(await Packs.PlanAsync(key, _ => null, options ?? new PackInstallOptions(STAFF), Ct));
 
+    /// <summary>The files of a new pack of these rows and what they use, as another hotel's install takes them.</summary>
+    public async Task<IReadOnlyDictionary<string, byte[]>> ExportAsync(
+        params ContentSelection[] selections
+    ) => await Installer.ExportAsync(await Installer.DraftAsync([.. selections], Ct), Ct);
+
+    /// <summary>
+    /// What a new pack of one row holds: each row's section and key, in install order, and what the
+    /// pack only names.
+    /// </summary>
+    public async Task<(string[] Rows, string[] Named)> DraftAsync(string section, string key)
+    {
+        var draft = await Packs.DraftAsync([new ContentSelection(section, [key])], Ct);
+
+        return (
+            [
+                .. draft.Sections.SelectMany(x =>
+                    x.Rows.Select(row => $"{x.Section.Name} {row.Row.Key}")
+                ),
+            ],
+            [.. draft.Named]
+        );
+    }
+
+    /// <summary>The keys of the hotel's rows of a section, as staff who make a pack are given them.</summary>
+    public async Task<string[]?> KeysAsync(string section) =>
+        (await Packs.PackableRowsAsync(section, Ct)) is { } rows
+            ? [.. rows.Select(x => x.Key)]
+            : null;
+
     /// <summary>What the hotel holds of a pack, each item of its one section under what it last became.</summary>
     public async Task<(string Key, PackOutcome Outcome)[]> LedgerAsync(string key = KEY) =>
         Outcomes((await Packs.FindAsync(key, Ct))!.Value.Ledger);

@@ -266,12 +266,9 @@ public sealed class ClothingContentTests
             Bundle("shirt_u_first", ("ch", 77), ("ls", 77))
         );
 
-        var files = await hotel.Packs.Installer.ExportAsync(
-            [
-                new ContentSelection(PackBundles.SECTION, null),
-                new ContentSelection(ClothingContentSection.NAME, null),
-            ],
-            Ct
+        var files = await hotel.Packs.ExportAsync(
+            new ContentSelection(PackBundles.SECTION, null),
+            new ContentSelection(ClothingContentSection.NAME, null)
         );
 
         await other.Packs.InstallAsync(
@@ -289,6 +286,28 @@ public sealed class ClothingContentTests
 
         packed.Should().Be("ch-{neon-shirt}-92");
         (await other.NumbersAsync()).ToHotel().Figure(packed).Should().Be($"ch-{there.Id}-92");
+    }
+
+    [Fact]
+    public async Task A_piece_and_an_effect_bring_the_bundles_that_draw_them_to_a_new_pack()
+    {
+        using var hotel = await Hotel.OpenAsync();
+
+        await hotel.InstallAsync(
+            "1.0.0",
+            Clothing(PIECE),
+            Shirt(),
+            ("content/bundles/effects/NeonGlow.nitro", EffectBundles.Effect("NeonGlow", 7)),
+            Json("effects", """{ "library": "NeonGlow", "name": "Neon glow" }""")
+        );
+
+        var piece = await hotel.Packs.DraftAsync(ClothingContentSection.NAME, "neon-shirt");
+        var effect = await hotel.Packs.DraftAsync(EffectContentSection.NAME, "NeonGlow");
+
+        piece.Rows.Should().Equal($"bundles clothing/{JACKET}", "clothing neon-shirt");
+        piece.Named.Should().BeEmpty();
+        effect.Rows.Should().Equal("bundles effects/NeonGlow", "effects NeonGlow");
+        effect.Named.Should().BeEmpty();
     }
 
     [Fact]

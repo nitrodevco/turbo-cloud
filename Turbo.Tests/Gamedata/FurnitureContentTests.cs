@@ -354,12 +354,9 @@ public sealed class FurnitureContentTests
         hotel.HabboHas("chair", "Habbo's chair");
         await hotel.InstallAsync("1.0.0", Furniture(PACK), Bundle("pack_throne"));
 
-        var files = await hotel.Packs.Installer.ExportAsync(
-            [
-                new ContentSelection(PackBundles.SECTION, null),
-                new ContentSelection(FurnitureContentSection.NAME, null),
-            ],
-            Ct
+        var files = await hotel.Packs.ExportAsync(
+            new ContentSelection(PackBundles.SECTION, null),
+            new ContentSelection(FurnitureContentSection.NAME, null)
         );
 
         // Habbo's chair and its library come with Habbo's releases, not with a pack.
@@ -526,9 +523,8 @@ public sealed class FurnitureContentTests
             .Should()
             .OnlyContain(x => x.Outcome == Unchanged);
 
-        var files = await hotel.Packs.Installer.ExportAsync(
-            [new ContentSelection(FurnitureContentSection.NAME, null)],
-            Ct
+        var files = await hotel.Packs.ExportAsync(
+            new ContentSelection(FurnitureContentSection.NAME, null)
         );
 
         await other.InstallAsync("1.0.0", [.. files.Select(x => (x.Key, x.Value))]);
@@ -539,6 +535,78 @@ public sealed class FurnitureContentTests
                 ("pack_glow", "507"),
                 ("pack_saddle", "107 4 9 0 507")
             );
+    }
+
+    /// <summary>
+    /// Staff choose a furni, not the files and furni it is no use without: the library it is drawn
+    /// from, what it does, and the furni inside. Habbo's are on every hotel, and only named.
+    /// </summary>
+    [Fact]
+    public async Task A_furni_brings_its_bundle_what_it_does_and_the_furni_it_gives_to_a_new_pack()
+    {
+        const string BEHAVIOUR = """
+            [{ "furni": "pack_pinata", "states": 3,
+               "crackable": { "target": 5, "rewards": [{ "furni": "pack_prize" }, { "furni": "throne" }] } }]
+            """;
+
+        using var hotel = new Hotel();
+        using var other = new Hotel();
+
+        hotel.HabboHas("throne");
+        other.HabboHas("throne");
+        hotel.HasOfItsOwn(piece: 20_001, effect: 501, pet: 101);
+        await hotel.InstallAsync(
+            "1.0.0",
+            Furniture(
+                """
+                [{ "classname": "pack_pinata", "name": "Pinata" }, { "classname": "pack_prize", "name": "Prize" },
+                 { "classname": "pack_other", "name": "Other" }, { "classname": "clothing_neon", "name": "Jacket",
+                   "specialtype": "figure_purchasable_set", "customparams": "{neon-jacket}" }]
+                """
+            ),
+            Bundle("pack_pinata"),
+            Bundle("pack_prize"),
+            Bundle("pack_other"),
+            (
+                $"content/{FurnitureBehaviourContentSection.NAME}.json",
+                Encoding.UTF8.GetBytes(BEHAVIOUR)
+            )
+        );
+
+        var (rows, named) = await hotel.Packs.DraftAsync(
+            FurnitureContentSection.NAME,
+            "floor:pack_pinata"
+        );
+
+        rows.Should()
+            .BeEquivalentTo(
+                "bundles furniture/pack_pinata",
+                "bundles furniture/pack_prize",
+                "furniture floor:pack_pinata",
+                "furniture floor:pack_prize",
+                "furniture-behaviours pack_pinata"
+            );
+        named.Should().Equal(ContentNames.Furni("throne"));
+
+        // The clothing a furni gives is a row of another section, which this hotel has no pack of.
+        (await hotel.Packs.DraftAsync(FurnitureContentSection.NAME, "floor:clothing_neon"))
+            .Named.Should()
+            .BeEquivalentTo(
+                ContentNames.ClothingPiece("neon-jacket"),
+                ContentNames.Bundle("furniture/clothing_neon")
+            );
+
+        // So a pack of the one furni leaves nothing waiting on another hotel.
+        var files = await hotel.Packs.ExportAsync(
+            new ContentSelection(FurnitureContentSection.NAME, ["floor:pack_pinata"])
+        );
+        var there = await other.InstallAsync("1.0.0", [.. files.Select(x => (x.Key, x.Value))]);
+
+        there
+            .Report!.Sections.SelectMany(x => x.Items)
+            .Should()
+            .HaveCount(5)
+            .And.OnlyContain(x => x.Outcome == Given);
     }
 
     /// <summary>A crackable takes an effect of a pack's own, which its definition holds the hotel's number of.</summary>

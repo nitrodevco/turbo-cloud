@@ -231,13 +231,20 @@ public sealed class RewardTrackContentTests : IDisposable
         HotelHas(Furni(7, CHAIR), Furni(12, DRAGON));
         await InstallAsync("1.0.0", Track());
 
-        var files = await _packs.Installer.ExportAsync(
-            [new ContentSelection(RewardTrackContentSection.NAME, null)],
-            Ct
+        var files = await _packs.ExportAsync(
+            new ContentSelection(RewardTrackContentSection.NAME, null)
         );
         var (path, bytes) = files.Should().ContainSingle().Subject;
 
         path.Should().Be("content/reward-tracks.json");
+        // What its prizes are is in none of this hotel's sections, so the pack says it needs it.
+        (await _packs.DraftAsync(RewardTrackContentSection.NAME, TRACK))
+            .Named.Should()
+            .BeEquivalentTo(
+                ContentNames.BadgePicture("DAD18"),
+                ContentNames.Furni(CHAIR),
+                ContentNames.Furni(DRAGON)
+            );
 
         var prizes = JsonDocument
             .Parse(bytes)

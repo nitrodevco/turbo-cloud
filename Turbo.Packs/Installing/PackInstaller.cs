@@ -50,16 +50,10 @@ internal sealed class PackInstaller(
 
     public long Revision => Interlocked.Read(ref _revision);
 
-    public ImmutableArray<ContentSectionInfo> Sections =>
-        [
-            .. _sections.Value.Select(x => new ContentSectionInfo(
-                x.Name,
-                x.Title,
-                x.InstallNodes,
-                x.ExportNode,
-                x.Listed
-            )),
-        ];
+    public ImmutableArray<ContentSectionInfo> Sections => [.. _sections.Value.Select(InfoOf)];
+
+    public static ContentSectionInfo InfoOf(IContentSection section) =>
+        new(section.Name, section.Title, section.InstallNodes, section.ExportNode, section.Listed);
 
     /// <summary>The section called <paramref name="name"/>; null when this server has none.</summary>
     public IContentSection? Find(string name) =>
@@ -350,63 +344,28 @@ internal sealed class PackInstaller(
         ];
     }
 
-    /// <summary>
-    /// The hotel's rows <paramref name="selections"/> name, as the files of a new pack: each by
-    /// its path from the pack's root. Throws <see cref="ArgumentException"/> for a section this
-    /// server has not, one chosen twice, a key the section has no row under, or a section that
-    /// does not list its rows chosen whole.
-    /// </summary>
-    public async Task<IReadOnlyDictionary<string, byte[]>> ExportAsync(
+    /// <summary>What a new pack of these rows holds (<see cref="IPacks.DraftAsync"/>).</summary>
+    public Task<PackDraft> DraftAsync(
         ImmutableArray<ContentSelection> selections,
+        CancellationToken ct
+    ) => new PackDrafter(_sections.Value).DraftAsync(selections, ct);
+
+    /// <summary>The files of the pack a draft is, each by its path from the pack's root.</summary>
+    public async Task<IReadOnlyDictionary<string, byte[]>> ExportAsync(
+        PackDraft draft,
         CancellationToken ct
     )
     {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        var chosen = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var selection in selections)
-        {
-            var section = Find(selection.Section)
-                ?? throw new ArgumentException(
-                    $"There is no content section called {selection.Section}."
-                );
-
-            if (!chosen.Add(section.Name))
-                throw new ArgumentException($"{section.Title} are chosen twice.");
-
-            if (!section.Listed && selection.Keys is null)
-                throw new ArgumentException($"{section.Title} are chosen one by one.");
-
-            // Rows that are not listed have no key of their own: they are named by their id.
-            var rows = await section
-                .ReadAsync(
-                    selection.Keys is not { } keys ? null
-                        : section.Listed ? new ContentLookup(keys, [])
-                        : new ContentLookup([], keys),
-                    ct
+        foreach (var part in draft.Sections)
+            if (Find(part.Section.Name) is { } section)
+                foreach (
+                    var (path, bytes) in await section
+                        .WritePackAsync([.. part.Rows.Select(x => x.Row)], ct)
+                        .ConfigureAwait(false)
                 )
-                .ConfigureAwait(false);
-
-            if (
-                selection.Keys is { } asked
-                && asked
-                    .Except(
-                        rows.Select(x => section.Listed ? x.Key : x.TargetId),
-                        StringComparer.Ordinal
-                    )
-                    .FirstOrDefault()
-                    is { } absent
-            )
-                throw new ArgumentException($"{section.Title}: the hotel has no {absent}.");
-
-            if (rows.IsEmpty)
-                continue;
-
-            foreach (
-                var (path, bytes) in await section.WritePackAsync(rows, ct).ConfigureAwait(false)
-            )
-                files[$"{PackStore.CONTENT}/{path}"] = bytes;
-        }
+                    files[$"{PackStore.CONTENT}/{path}"] = bytes;
 
         return files;
     }

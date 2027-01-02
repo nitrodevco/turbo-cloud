@@ -44,6 +44,15 @@ public static class ContentNames
     /// <summary>A pet of the hotel's own, by its bundle.</summary>
     public static string Pet(string bundle) => $"pet {bundle.ToLowerInvariant()}";
 
+    /// <summary>An asset bundle, by its key in a pack (<see cref="PackBundles.KeyOf"/>).</summary>
+    public static string Bundle(string key) => $"asset bundle {key}";
+
+    /// <summary>A chat style, by the id the client knows its bubble by.</summary>
+    public static string ChatStyle(string id) => $"chat style {id}";
+
+    /// <summary>A picture of the image library, by its path there.</summary>
+    public static string Picture(string path) => $"picture {path}";
+
     /// <summary>One of the external texts, by its key.</summary>
     public static string Text(string key) => $"text {key}";
 }

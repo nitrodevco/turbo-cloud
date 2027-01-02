@@ -143,13 +143,11 @@ public sealed class ContentSectionsTests : IDisposable
     {
         await _source.SeedAsync(Ct);
 
-        (await _source.Packs.Packs.KeysAsync("room-models", Ct))!
-            .Value.Should()
-            .Equal("model_a", "model_b");
-        (await _source.Packs.Packs.KeysAsync("currencies", Ct))!
-            .Value.Should()
+        (await _source.Packs.KeysAsync("room-models")).Should().Equal("model_a", "model_b");
+        (await _source.Packs.KeysAsync("currencies"))
+            .Should()
             .Equal("credits", "activity_points:0", "activity_points:5");
-        (await _source.Packs.Packs.KeysAsync("stickers", Ct)).HasValue.Should().BeFalse();
+        (await _source.Packs.KeysAsync("stickers")).Should().BeNull();
 
         var package = await PackageAsync([
             new ContentSelection("room-models", ["model_b"]),
@@ -255,13 +253,19 @@ public sealed class ContentSectionsTests : IDisposable
     }
 
     /// <summary>A pack made of the source hotel's rows: these, or every section whole.</summary>
-    private Task<byte[]> PackageAsync(ContentSelection[]? selections) =>
-        _source.Packs.Packs.MakeAsync(
+    private async Task<byte[]> PackageAsync(ContentSelection[]? selections) =>
+        await _source.Packs.Packs.MakeAsync(
             PackManifest.Create(PACK, "Starter", "1.0.0", null),
-            [
-                .. selections
-                    ?? _source.Packs.Packs.Sections.Select(x => new ContentSelection(x.Name, null)),
-            ],
+            await _source.Packs.Packs.DraftAsync(
+                [
+                    .. selections
+                        ?? _source.Packs.Packs.Sections.Select(x => new ContentSelection(
+                            x.Name,
+                            null
+                        )),
+                ],
+                Ct
+            ),
             Ct
         );
 

@@ -40,6 +40,10 @@ internal sealed class RecyclerPrizeContentSection(AdminRecyclerEditor editor)
     protected override string KeyOf(RecyclerPrizeContentItem item) =>
         string.Create(CultureInfo.InvariantCulture, $"{item.Level!.Value}:{item.Furni}");
 
+    /// <summary>The furni it is. Its level is not brought along: a hotel's levels and their odds are its own.</summary>
+    protected override IEnumerable<ContentUse> Uses(RecyclerPrizeContentItem item) =>
+        [ContentUse.Furni(item.Furni!)];
+
     protected override RecyclerPrizeContentItem Normalize(RecyclerPrizeContentItem item)
     {
         var furni = (item.Furni ?? string.Empty).Trim();

@@ -55,7 +55,7 @@ internal sealed class PackEndpoints(
 
         group.MapGet("/", ListAsync);
         group.MapGet("/sections", SectionsAsync);
-        group.MapGet("/sections/{name}", KeysAsync);
+        group.MapGet("/sections/{name}", PackableRowsAsync);
         group.MapPost("/plan", (HttpContext http, CancellationToken ct) =>
             UploadAsync(http, plan: true, ct)
         );
@@ -63,6 +63,7 @@ internal sealed class PackEndpoints(
             UploadAsync(http, plan: false, ct)
         );
         group.MapPost("/make", MakeAsync);
+        group.MapPost("/make/plan", DraftAsync);
         group.MapGet("/installed/{key}", async (string key, CancellationToken ct) =>
             await packs.FindAsync(key, ct).ConfigureAwait(false) is { } found
                 ? Results.Ok(
@@ -121,8 +122,12 @@ internal sealed class PackEndpoints(
         );
     }
 
-    /// <summary>The keys of the hotel's rows of one section, for staff who may see that content.</summary>
-    private async Task<IResult> KeysAsync(string name, HttpContext http, CancellationToken ct)
+    /// <summary>The hotel's rows of one section, for staff who may see that content.</summary>
+    private async Task<IResult> PackableRowsAsync(
+        string name,
+        HttpContext http,
+        CancellationToken ct
+    )
     {
         if (packs.Sections.FirstOrDefault(x => x.Name == name) is not { } section)
             return AdminResults.Error(
@@ -137,9 +142,13 @@ internal sealed class PackEndpoints(
             );
 
         return Results.Ok(
-            new PackKeysResponse(
+            new PackableRowsResponse(
                 section.Name,
-                [.. await packs.KeysAsync(name, ct).ConfigureAwait(false) ?? []]
+                [
+                    .. (await packs.PackableRowsAsync(name, ct).ConfigureAwait(false) ?? []).Select(
+                        PackableRowView.From
+                    ),
+                ]
             )
         );
     }
@@ -251,7 +260,20 @@ internal sealed class PackEndpoints(
                 .ConfigureAwait(false);
     }
 
-    /// <summary>The hotel's rows the request chooses, as the zip of a new pack.</summary>
+    /// <summary>What a pack of the rows the request chooses would hold; nothing is made.</summary>
+    private async Task<IResult> DraftAsync(
+        PackDraftRequest request,
+        HttpContext http,
+        CancellationToken ct
+    )
+    {
+        var (draft, refusal) = await DraftOfAsync(request.Content, "make plan", http, ct)
+            .ConfigureAwait(false);
+
+        return draft is null ? refusal! : Results.Ok(PackDraftResponse.From(draft));
+    }
+
+    /// <summary>The rows the request chooses and what they use, as the zip of a new pack.</summary>
     private async Task<IResult> MakeAsync(
         PackMakeRequest request,
         HttpContext http,
@@ -275,29 +297,55 @@ internal sealed class PackEndpoints(
         }
 
         var arguments = $"make {manifest.Key} {manifest.Version}";
-        var chosen = (request.Content ?? []).Where(x => x is not null).ToList();
-        // A section this server has not is refused as the pack is made, with why.
-        var sections = packs.Sections.Where(x => chosen.Any(c => c.Section == x.Name)).ToList();
-        var held = await HeldAsync(http, sections.Select(x => x.ExportNode), ct)
+        var (draft, refusal) = await DraftOfAsync(request.Content, arguments, http, ct)
             .ConfigureAwait(false);
 
-        if (sections.FirstOrDefault(x => !held.Contains(x.ExportNode)) is { } closed)
-        {
-            await WriteAsync(http, arguments, CommandOutcome.Refused).ConfigureAwait(false);
-
-            return AdminResults.Error(
-                StatusCodes.Status403Forbidden,
-                $"Packing the hotel's {closed.Title.ToLowerInvariant()} needs {closed.ExportNode}."
-            );
-        }
+        if (draft is null)
+            return refusal!;
 
         byte[] zip;
 
         try
         {
-            zip = await packs
-                .MakeAsync(
-                    manifest,
+            zip = await packs.MakeAsync(manifest, draft, ct).ConfigureAwait(false);
+        }
+        catch (ArgumentException ex)
+        {
+            return AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message);
+        }
+
+        await WriteAsync(http, arguments, CommandOutcome.Completed).ConfigureAwait(false);
+
+        return Results.File(zip, "application/zip", $"{manifest.Key}-{manifest.Version}.zip");
+    }
+
+    /// <summary>
+    /// What a pack of the chosen rows holds, or why the staff member gets none: whoever makes one
+    /// needs the node of every section in it, those its rows brought along too.
+    /// </summary>
+    private async Task<(PackDraft? Draft, IResult? Refusal)> DraftOfAsync(
+        IReadOnlyList<PackSelectionRequest>? content,
+        string arguments,
+        HttpContext http,
+        CancellationToken ct
+    )
+    {
+        var chosen = (content ?? []).Where(x => x is not null).ToList();
+
+        // Asked before anything is read. A section this server has not is refused below, with why.
+        if (
+            await ClosedAsync(packs.Sections.Where(x => chosen.Any(c => c.Section == x.Name)))
+                .ConfigureAwait(false) is
+            { } closed
+        )
+            return (null, closed);
+
+        PackDraft draft;
+
+        try
+        {
+            draft = await packs
+                .DraftAsync(
                     [
                         .. chosen.Select(x => new ContentSelection(
                             x.Section,
@@ -310,12 +358,31 @@ internal sealed class PackEndpoints(
         }
         catch (ArgumentException ex)
         {
-            return AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message);
+            return (null, AdminResults.Error(StatusCodes.Status400BadRequest, ex.Message));
         }
 
-        await WriteAsync(http, arguments, CommandOutcome.Completed).ConfigureAwait(false);
+        return
+            await ClosedAsync(draft.Sections.Select(x => x.Section)).ConfigureAwait(false)
+                is { } added
+            ? (null, added)
+            : (draft, null);
 
-        return Results.File(zip, "application/zip", $"{manifest.Key}-{manifest.Version}.zip");
+        async Task<IResult?> ClosedAsync(IEnumerable<ContentSectionInfo> sections)
+        {
+            var asked = sections.ToList();
+            var held = await HeldAsync(http, asked.Select(x => x.ExportNode), ct)
+                .ConfigureAwait(false);
+
+            if (asked.FirstOrDefault(x => !held.Contains(x.ExportNode)) is not { } closed)
+                return null;
+
+            await WriteAsync(http, arguments, CommandOutcome.Refused).ConfigureAwait(false);
+
+            return AdminResults.Error(
+                StatusCodes.Status403Forbidden,
+                $"Packing the hotel's {closed.Title.ToLowerInvariant()} needs {closed.ExportNode}."
+            );
+        }
     }
 
     /// <summary>

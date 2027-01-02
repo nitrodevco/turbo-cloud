@@ -248,6 +248,12 @@ public sealed class ChatStyleContentTests
             .Should()
             .Equal(("24", Kept), ("70", Kept));
 
+        // Of the two, only the hotel's own goes along with a row that gives it.
+        (await hotel.Packs.Installer.Find(ChatStyleContentSection.NAME)!.OwnAsync(Ct))
+            .Select(x => x.Key)
+            .Should()
+            .Equal("70");
+
         var replaced = await hotel.RetryAsync(
             PackHarness.Choose(ChatStyleContentSection.NAME, ("24", true), ("70", true))
         );

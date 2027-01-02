@@ -135,9 +135,8 @@ internal sealed class FurnitureBehaviourHotel : IDisposable
     /// <summary>The content file of a pack made of the hotel's own behaviours.</summary>
     public async Task<string> ExportAsync(CancellationToken ct)
     {
-        var files = await _packs.Installer.ExportAsync(
-            [new ContentSelection(FurnitureBehaviourContentSection.NAME, null)],
-            ct
+        var files = await _packs.ExportAsync(
+            new ContentSelection(FurnitureBehaviourContentSection.NAME, null)
         );
 
         return Encoding.UTF8.GetString(files.Values.Single());

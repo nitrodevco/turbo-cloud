@@ -93,12 +93,9 @@ public sealed class AssetFileContentTests : IDisposable
                 .BeEquivalentTo([.. Library.Select(x => x.Kind), AssetBundleKind.Sound]);
         }
 
-        var files = await _hotel.Packs.Installer.ExportAsync(
-            [
-                new ContentSelection(ImageContentSection.NAME, null),
-                new ContentSelection(SoundContentSection.NAME, null),
-            ],
-            Ct
+        var files = await _hotel.Packs.ExportAsync(
+            new ContentSelection(ImageContentSection.NAME, null),
+            new ContentSelection(SoundContentSection.NAME, null)
         );
 
         files

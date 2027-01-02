@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -188,6 +189,31 @@ internal sealed record FurnitureBehaviour(
             definition.Logic == FurnitureBehaviours.CRAFTING ? null : definition.UsagePolicy,
             definition.Logic == FurnitureBehaviours.CRACKABLE ? definition.TotalStates : null
         );
+    }
+
+    /// <summary>
+    /// The furni it names beside its own, by classname: what a crackable may hold, what a crafting
+    /// table takes and makes.
+    /// </summary>
+    public IEnumerable<string> Others()
+    {
+        if (Section == CrackableData.SECTION)
+        {
+            var crackable = Read<CrackableData>(Furni, Section, Data);
+
+            return Held(crackable.Rewards)
+                .Concat(Held(crackable.Draws).SelectMany(x => Held(x.Rewards)))
+                .SelectMany(x => Held(x.Also).Prepend(x.Furni))
+                .OfType<string>()
+                .Where(x => x.Length > 0);
+        }
+
+        return Section == CraftingData.SECTION
+            ? Held(Read<CraftingData>(Furni, Section, Data).Recipes)
+                .SelectMany(x => Held(x.Ingredients).Select(i => i.Furni).Prepend(x.Product))
+            : [];
+
+        static IEnumerable<T> Held<T>(ImmutableArray<T> list) => list.IsDefault ? [] : list;
     }
 
     /// <summary>The pack item that says this behaviour.</summary>

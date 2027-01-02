@@ -21,8 +21,14 @@ public interface IPacks
     /// <summary>The kinds of content this server installs, in install order.</summary>
     public ImmutableArray<ContentSectionInfo> Sections { get; }
 
-    /// <summary>The keys of the hotel's rows of one section; null when the server has no such section.</summary>
-    public Task<ImmutableArray<string>?> KeysAsync(string section, CancellationToken ct);
+    /// <summary>
+    /// The hotel's rows of one section that a new pack can take; null when the server has no such
+    /// section.
+    /// </summary>
+    public Task<ImmutableArray<PackableRow>?> PackableRowsAsync(
+        string section,
+        CancellationToken ct
+    );
 
     /// <summary>The packs the hotel has, by name.</summary>
     public Task<ImmutableArray<InstalledPack>> ListAsync(CancellationToken ct);
@@ -82,12 +88,19 @@ public interface IPacks
     );
 
     /// <summary>
-    /// A new pack of the hotel's own rows, as the zip another hotel installs. Throws
-    /// <see cref="ArgumentException"/> for nothing chosen, or a row the hotel has not.
+    /// What a new pack of these rows holds: them, and those of the hotel's own they name, so what
+    /// another hotel installs is whole. Throws <see cref="ArgumentException"/> for a section this
+    /// server has not or a row the hotel has not. Who makes the pack needs the
+    /// <see cref="ContentSectionInfo.ExportNode"/> of every section of the draft.
     /// </summary>
-    public Task<byte[]> MakeAsync(
-        PackManifest manifest,
+    public Task<PackDraft> DraftAsync(
         ImmutableArray<ContentSelection> selections,
         CancellationToken ct
     );
+
+    /// <summary>
+    /// The pack a draft is, as the zip another hotel installs. Throws
+    /// <see cref="ArgumentException"/> for a draft of nothing.
+    /// </summary>
+    public Task<byte[]> MakeAsync(PackManifest manifest, PackDraft draft, CancellationToken ct);
 }

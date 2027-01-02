@@ -35,9 +35,17 @@ internal sealed class PackService(
 
     public ImmutableArray<ContentSectionInfo> Sections => installer.Sections;
 
-    public async Task<ImmutableArray<string>?> KeysAsync(string section, CancellationToken ct) =>
+    public async Task<ImmutableArray<PackableRow>?> PackableRowsAsync(
+        string section,
+        CancellationToken ct
+    ) =>
         installer.Find(section) is { } found
-            ? [.. (await found.ReadAsync(null, ct).ConfigureAwait(false)).Select(x => x.Key)]
+            ?
+            [
+                .. (await found.ReadAsync(null, ct).ConfigureAwait(false)).Select(
+                    x => new PackableRow(x.Key, found.LabelOf(x))
+                ),
+            ]
             : null;
 
     public async Task<ImmutableArray<InstalledPack>> ListAsync(CancellationToken ct) =>
@@ -112,13 +120,18 @@ internal sealed class PackService(
         CancellationToken ct
     ) => KeptAsync(key, refuse, options, dryRun: false, ct);
 
+    public Task<PackDraft> DraftAsync(
+        ImmutableArray<ContentSelection> selections,
+        CancellationToken ct
+    ) => installer.DraftAsync(selections, ct);
+
     public async Task<byte[]> MakeAsync(
         PackManifest manifest,
-        ImmutableArray<ContentSelection> selections,
+        PackDraft draft,
         CancellationToken ct
     )
     {
-        var files = await installer.ExportAsync(selections, ct).ConfigureAwait(false);
+        var files = await installer.ExportAsync(draft, ct).ConfigureAwait(false);
 
         if (files.Count == 0)
             throw new ArgumentException("Choose what of the hotel the pack holds.");

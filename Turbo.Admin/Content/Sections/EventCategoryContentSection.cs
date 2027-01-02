@@ -32,6 +32,12 @@ internal sealed class EventCategoryContentSection(AdminNavigatorEditor editor)
     protected override string KeyOf(EventCategoryContentItem item) =>
         item.Number!.Value.ToString(CultureInfo.InvariantCulture);
 
+    /// <summary>The text the client titles it by.</summary>
+    protected override IEnumerable<ContentUse> Uses(EventCategoryContentItem item) =>
+        [ContentUse.Text($"navigator.searchcode.title.eventcategory__{KeyOf(item)}")];
+
+    protected override ContentLabel LabelOf(EventCategoryContentItem item) => new(item.Name);
+
     protected override EventCategoryContentItem Normalize(EventCategoryContentItem item) =>
         new(
             item.Number is >= 1 and var number

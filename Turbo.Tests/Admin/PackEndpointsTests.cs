@@ -318,11 +318,11 @@ public sealed class PackEndpointsTests : IAsyncDisposable
         };
 
         (await JsonAsync(await GetAsync("/sections/notes")))
-            .GetProperty("keys")
+            .GetProperty("rows")
             .EnumerateArray()
-            .Select(x => x.GetString())
+            .Select(x => (x.GetProperty("key").GetString(), x.GetProperty("name").GetString()))
             .Should()
-            .Equal("a", "b");
+            .Equal(("a", "one"), ("b", "one"));
 
         var made = await PostAsync("/make", body);
 
@@ -361,6 +361,92 @@ public sealed class PackEndpointsTests : IAsyncDisposable
 
         bad.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         Log().Should().Equal(("make mine 1.0.0", "completed"), ("make mine 1.0.0", "refused"));
+    }
+
+    /// <summary>
+    /// A row brings what it uses out of the hotel too, so whoever makes the pack needs the node of
+    /// that data as if they had chosen it.
+    /// </summary>
+    [Fact]
+    public async Task A_plan_of_a_new_pack_shows_what_its_rows_bring_and_needs_the_node_of_that_too()
+    {
+        using var db = new SqliteDb();
+        var notes = new NotesContentSection { NeedsOf = "other" };
+        var others = new OtherNode();
+        using var packs = new PackHarness(db, notes, others);
+        var url = $"http://127.0.0.1:{TestPorts.Free()}";
+        var (server, _, _) = AdminApiServerTests.Build(
+            url,
+            _fakes,
+            NullLoggerFactory.Instance,
+            configure: services => services.AddSingleton(packs.Packs)
+        );
+        var body = new
+        {
+            key = "mine",
+            name = "Mine",
+            version = "1.0.0",
+            content = new[] { new { section = "notes", keys = new[] { "a", "b" } } },
+        };
+
+        notes.Put("a", "one", needs: "x");
+        notes.Put("b", "two", needs: "habbo's");
+        others.Put("x", "brought");
+        others.Put("y", "left");
+
+        await server.StartAsync(Ct);
+
+        try
+        {
+            var draft = await JsonAsync(await PostAsync("/make/plan", body, url));
+
+            draft
+                .GetProperty("sections")
+                .EnumerateArray()
+                .SelectMany(x =>
+                    x.GetProperty("rows")
+                        .EnumerateArray()
+                        .Select(row =>
+                            (
+                                x.GetProperty("name").GetString(),
+                                row.GetProperty("key").GetString(),
+                                row.GetProperty("name").GetString(),
+                                row.GetProperty("for").GetString()
+                            )
+                        )
+                )
+                .Should()
+                .Equal(
+                    ("notes", "a", "one", null),
+                    ("notes", "b", "two", null),
+                    ("other", "x", "brought", "one")
+                );
+            draft
+                .GetProperty("named")
+                .EnumerateArray()
+                .Select(x => x.GetString())
+                .Should()
+                .Equal("note habbo's");
+
+            _holds = node => node != OtherNode.EXPORT;
+
+            foreach (var route in new[] { "/make/plan", "/make" })
+            {
+                var refused = await PostAsync(route, body, url);
+
+                refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+                (await MessageAsync(refused))
+                    .Should()
+                    .Be($"Packing the hotel's others needs {OtherNode.EXPORT}.");
+            }
+
+            // A plan that went through gave nothing away, so it is not on record.
+            Log().Should().Equal(("make plan", "refused"), ("make mine 1.0.0", "refused"));
+        }
+        finally
+        {
+            await server.StopAsync(CancellationToken.None);
+        }
     }
 
     [Fact]
@@ -410,8 +496,11 @@ public sealed class PackEndpointsTests : IAsyncDisposable
     private sealed class OtherNode() : NotesContentSection("other", "Others", 2)
     {
         public const string NODE = PermissionNodes.Gamedata.MANAGE;
+        public const string EXPORT = PermissionNodes.Catalog.MANAGE;
 
         public override string InstallNode => NODE;
+
+        public override string ExportNode => EXPORT;
     }
 
     /// <summary>The package with the first file's data overwritten: its list of files is whole.</summary>
@@ -493,10 +582,10 @@ public sealed class PackEndpointsTests : IAsyncDisposable
     private Task<HttpResponseMessage> GetAsync(string path) =>
         SendAsync(HttpMethod.Get, $"{_url}{PACKS}{path}");
 
-    private Task<HttpResponseMessage> PostAsync(string path, object body) =>
+    private Task<HttpResponseMessage> PostAsync(string path, object body, string? url = null) =>
         SendAsync(
             HttpMethod.Post,
-            $"{_url}{PACKS}{path}",
+            $"{url ?? _url}{PACKS}{path}",
             new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json")
         );
 

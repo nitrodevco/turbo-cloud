@@ -53,7 +53,7 @@ internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAss
     {
         [PackBundles.CLOTHING] = AssetBundleKind.Figure,
         [PackBundles.EFFECTS] = AssetBundleKind.Effect,
-        ["furniture"] = AssetBundleKind.Furniture,
+        [PackBundles.FURNITURE] = AssetBundleKind.Furniture,
         [PackBundles.PETS] = AssetBundleKind.Pet,
         ["room"] = AssetBundleKind.Room,
         ["template"] = AssetBundleKind.Template,

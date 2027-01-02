@@ -22,7 +22,7 @@ namespace Turbo.Gamedata.Effects;
 internal sealed class EffectContentSection(EffectLibraries effects, GamedataTextService texts)
     : JsonContentSection<EffectContentItem>
 {
-    public const string NAME = "effects";
+    public const string NAME = ContentSections.EFFECTS;
 
     private const string HABBOS =
         "It is Habbo's effect: a pack names effects of its own, and never Habbo's.";
@@ -40,6 +40,12 @@ internal sealed class EffectContentSection(EffectLibraries effects, GamedataText
     public override string ExportNode => PermissionNodes.Admin.GAMEDATA_VIEW;
 
     protected override string KeyOf(EffectContentItem item) => item.Library!;
+
+    /// <summary>The bundle that makes it.</summary>
+    protected override IEnumerable<ContentUse> Uses(EffectContentItem item) =>
+        [ContentUse.Bundle(PackBundles.EFFECTS, item.Library!)];
+
+    protected override ContentLabel LabelOf(EffectContentItem item) => new(item.Name);
 
     protected override EffectContentItem Normalize(EffectContentItem item)
     {

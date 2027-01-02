@@ -160,8 +160,8 @@ public sealed class TextContentTests : IDisposable
         await _texts.SaveAsync("catalog.note", "Buy", STAFF, Ct);
         await _texts.SaveAsync("hotel.own", "Ours", STAFF, Ct);
 
-        (await _packs.Packs.KeysAsync(TextContentSection.NAME, Ct))!
-            .Value.Should()
+        (await _packs.KeysAsync(TextContentSection.NAME))
+            .Should()
             .BeEquivalentTo("catalog.note", "hotel.own");
     }
 

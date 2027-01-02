@@ -24,6 +24,12 @@ internal sealed class NavigatorCategoryContentSection(AdminNavigatorEditor edito
 
     protected override string KeyOf(NavigatorCategoryContentItem item) => item.Name!;
 
+    /// <summary>The text that titles one with a global key.</summary>
+    protected override IEnumerable<ContentUse> Uses(NavigatorCategoryContentItem item) =>
+        item.GlobalCategory is { } key
+            ? [ContentUse.Text($"navigator.flatcategory.global.{key}")]
+            : [];
+
     protected override NavigatorCategoryContentItem Normalize(NavigatorCategoryContentItem item) =>
         new(
             (item.Name ?? string.Empty).Trim() is { Length: > 0 } name
