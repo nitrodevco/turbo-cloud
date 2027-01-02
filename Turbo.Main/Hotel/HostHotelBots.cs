@@ -5,6 +5,8 @@ using System.Threading.Tasks;
 using Orleans;
 using Turbo.Contracts.Hotel;
 using Turbo.Primitives.Bots;
+using Turbo.Primitives.Bots.Enums;
+using Turbo.Primitives.Bots.Snapshots;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms;
@@ -76,6 +78,27 @@ internal sealed class HostHotelBots(IGrainFactory grains) : IHotelBots
 
     public Task<bool> SignAsync(RoomId room, int botId, int sign, CancellationToken ct) =>
         OrderAsync(room, botId, new BotSignOrder(sign), ct);
+
+    public Task<bool> SetMenuAsync(
+        RoomId room,
+        int botId,
+        IReadOnlyList<HotelBotMenuItem> items,
+        CancellationToken ct
+    ) =>
+        items.All(x => x.IsValid)
+            ? OrderAsync(room, botId, new BotMenuOrder([.. items.Select(ToCommand)]), ct)
+            : Task.FromResult(false);
+
+    private static BotSkillSnapshot ToCommand(HotelBotMenuItem item) =>
+        new()
+        {
+            Skill = item.Action switch
+            {
+                HotelBotMenuAction.NavigatorSearch => BotSkillType.NavigatorSearch,
+                _ => BotSkillType.ClientLink,
+            },
+            Data = $"{item.Label},{item.Target}",
+        };
 
     internal static AvatarExpressionType ToExpression(HotelBotGesture gesture) =>
         gesture switch

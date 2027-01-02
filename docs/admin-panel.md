@@ -2206,8 +2206,8 @@ The **Settings** page lists every option of every config section: its value, whe
 from (its default, `appsettings.json`, the panel, or the environment) and whether a restart is
 waiting on it. Staff with `settings.manage` override a value there. Most apply after a restart,
 those marked **applies now** at once; the environment always wins over the panel; secrets can be
-replaced but are never shown; what the panel stands on (its own address, the database) is changed
-only in the files and the environment. `docs/settings.md` has the details.
+replaced but are never shown; what the panel stands on (its own address, the database) and what
+names a program, a file or a folder of the server is changed only in the files and the environment. `docs/settings.md` has the details.
 
 ## The client
 

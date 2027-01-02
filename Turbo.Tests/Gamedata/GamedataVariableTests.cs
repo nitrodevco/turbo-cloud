@@ -372,11 +372,41 @@ public sealed class GamedataVariableTests : IAsyncDisposable
     [InlineData("", "true")]
     [InlineData("socket.url", "wss://not-quoted")]
     [InlineData("socket.url", "")]
+    [InlineData("theme.session.url", "\"https://elsewhere.test\"")]
     public async Task a_variable_the_file_cant_hold_is_refused(string key, string value)
     {
         var save = () => Hotel().Variables.SaveAsync(key, value, STAFF, Ct);
 
         await save.Should().ThrowAsync<ArgumentException>();
+    }
+
+    /// <summary>
+    /// The client posts its login ticket to <c>theme.session.url</c> before it connects, so staff
+    /// who keep the variables could have every player's sent to them.
+    /// </summary>
+    [Fact]
+    public async Task where_login_tickets_are_sent_is_never_a_stored_address()
+    {
+        const string KEY = "theme.session.url";
+        var hotel = Hotel(PUBLIC_URL);
+
+        var link = () => hotel.Variables.LinkAsync(KEY, "Test:Hotel:Name", null, STAFF, Ct);
+        await link.Should().ThrowAsync<ArgumentException>();
+
+        await hotel.Variables.ImportAsync(
+            """{ "theme.session.url": "https://elsewhere.test", "socket.url": "wss://y" }""",
+            false,
+            STAFF,
+            Ct
+        );
+        (await hotel.Variables.SearchAsync(KEY, 0, Ct)).Total.Should().Be(0);
+
+        // One from before it was refused, or that an undo brought back.
+        _catalog.Db.Insert(
+            new GamedataVariableEntity { Key = KEY, Value = "\"https://elsewhere.test\"" }
+        );
+
+        (await VariablesAsync(Hotel(PUBLIC_URL))).Variables.ContainsKey(KEY).Should().BeFalse();
     }
 
     [Fact]

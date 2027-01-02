@@ -136,6 +136,53 @@ public sealed class LoginTicketTests : IDisposable
         (await _login.GetPlayerIdFromTicketAsync(issued.Ticket, Ct)).Should().Be(ALICE);
     }
 
+    /// <summary>
+    /// The hotel's database compares text without its case, so <c>SHA256:AB..</c> found the row
+    /// that holds <c>sha256:ab..</c>: it is not shaped like a stored hash, and was looked up as it
+    /// was written. SQLite tells the two apart, so the column is made to ignore case here.
+    /// </summary>
+    [Fact]
+    public async Task AStoredHashInAnotherCase_DoesNotLogIn()
+    {
+        await IgnoreTheCaseOfTicketsAsync();
+
+        var issued = await _tickets.IssueAsync(ALICE, null, true, "", Ct);
+
+        string stored;
+        await using (var db = await _db.CreateDbContextAsync(Ct))
+            stored = (await db.SecurityTickets.SingleAsync(Ct)).Ticket;
+
+        var replayed = stored.ToUpperInvariant();
+
+        (await _login.FindPlayerIdFromTicketAsync(replayed, Ct)).Should().Be(0);
+        (await _login.GetPlayerIdFromTicketAsync(replayed, Ct)).Should().Be(0);
+        (await _login.FindPlayerIdFromTicketAsync(issued.Ticket, Ct)).Should().Be(ALICE);
+        (await _login.GetPlayerIdFromTicketAsync(issued.Ticket, Ct)).Should().Be(ALICE);
+    }
+
+    private async Task IgnoreTheCaseOfTicketsAsync()
+    {
+        await using var db = await _db.CreateDbContextAsync(Ct);
+
+        var table = (
+            await db
+                .Database.SqlQueryRaw<string>(
+                    "SELECT sql AS Value FROM sqlite_master WHERE type = 'table' AND name = 'security_tickets'"
+                )
+                .ToListAsync(Ct)
+        ).Single();
+        var ignoring = table.Replace(
+            "\"ticket\" TEXT",
+            "\"ticket\" TEXT COLLATE NOCASE",
+            StringComparison.Ordinal
+        );
+
+        ignoring.Should().NotBe(table);
+
+        await db.Database.ExecuteSqlRawAsync("DROP TABLE security_tickets", Ct);
+        await db.Database.ExecuteSqlRawAsync(ignoring, Ct);
+    }
+
     [Fact]
     public async Task ATicketWrittenBeforeTicketsCouldExpire_WorksAsBefore()
     {

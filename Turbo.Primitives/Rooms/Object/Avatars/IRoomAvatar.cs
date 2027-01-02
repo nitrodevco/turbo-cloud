@@ -49,6 +49,9 @@ public interface IRoomAvatar : IRoomObject
     /// <summary>The hand item (drink, snack) the avatar carries, 0 for none.</summary>
     public int HandItemId { get; }
 
+    /// <summary>When the sip it was told to take of the hand item ends (room clock), 0 for none.</summary>
+    public long HandItemUseEndsAtMs { get; set; }
+
     /// <summary>
     /// The dance the avatar is doing, none for standing still. Every avatar carries one because
     /// wired reads and writes it on any of them, but only an avatar the client draws as a user

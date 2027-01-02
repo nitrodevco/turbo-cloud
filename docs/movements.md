@@ -245,7 +245,9 @@ placement, a pickup and a use-up are written through the furniture custody when 
 the room's persistence grain (`WritePlacementAsync`, `WritePickupAsync`, `WriteUseAsync`), so
 they wait for a flush under way and nothing older of that room lands after them. A pickup drops
 the room's queued update of the item, and the flush writes no owner or room. A write that fails
-stays queued, ahead of the next flush's updates, and is written again with its movements.
+stays queued, ahead of the next flush's updates, and is written again with its movements. A
+placement of an item its player no longer holds is refused instead, and the room takes the item
+out again; a use-up of an item with no row in the room throws, and nothing is granted for it.
 
 | Transition | Movement | Called by |
 | --- | --- | --- |

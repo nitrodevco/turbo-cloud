@@ -111,6 +111,7 @@ public sealed class AdminConfig
     /// <c>turbo-backups</c> folder in the system's temporary folder; a relative path is under the
     /// server's own folder. Point it at a disk with room for the tables backed up.
     /// </summary>
+    [StartupSetting]
     public string DatabaseBackupDirectory { get; init; } = "";
 
     /// <summary>How long a database backup built in the panel is kept to download, then deleted.</summary>

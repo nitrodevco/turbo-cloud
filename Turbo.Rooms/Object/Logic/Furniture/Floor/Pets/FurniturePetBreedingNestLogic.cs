@@ -30,9 +30,15 @@ public class FurniturePetBreedingNestLogic(
 
     public override bool CanWalk() => true;
 
-    /// <summary>Whether the nest has room for this pet, and any pet already in it is of the same type.</summary>
+    /// <summary>
+    /// Whether the nest has room for this pet, and any pet already in it is of the same type. A
+    /// borrowed or temporary nest takes none: breeding uses the nest up for a pet to keep.
+    /// </summary>
     public bool CanAccept(IRoomPet pet)
     {
+        if (IsBorrowedOrTemporary)
+            return false;
+
         if (_occupantPetIds.Contains(pet.PetId))
             return true;
 

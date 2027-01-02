@@ -145,7 +145,8 @@ internal static class ExternalVariablesFile
     /// <summary>
     /// Where a client asks, with the ticket it logs in with, for the theme its player draws and that
     /// theme's merged variables (<see cref="Plugins.ThemeChains"/>): written while a player may draw
-    /// another theme than the default.
+    /// another theme than the default. Only ever the hotel's own address: whoever could name another
+    /// would be sent every player's login ticket, so a stored value is not written.
     /// </summary>
     public const string THEME_SESSION_URL = "theme.session.url";
 

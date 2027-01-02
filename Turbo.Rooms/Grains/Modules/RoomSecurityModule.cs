@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -382,42 +383,46 @@ public sealed class RoomSecurityModule(
         )
             return false;
 
-        await RevokeRightsAsync(playerId, State.RoomSnapshot.OwnerId, ct);
+        await RevokeRightsAsync([playerId], State.RoomSnapshot.OwnerId, ct);
 
         return true;
     }
 
     /// <summary>
-    /// Takes one player's rights away and tells <paramref name="toldPlayerId"/>, whose open
-    /// rights list drops the entry: the owner when a player gives their rights up, the actor
-    /// when the owner takes them. Giving up and taking away were two copies of this.
+    /// Takes these players' rights away and tells <paramref name="toldPlayerId"/>, whose open
+    /// rights list drops the entries: the owner when a player gives their rights up, the actor
+    /// when the owner takes them.
     /// </summary>
     private async Task RevokeRightsAsync(
-        PlayerId playerId,
+        List<PlayerId> playerIds,
         PlayerId toldPlayerId,
         CancellationToken ct
     )
     {
+        if (playerIds.Count == 0)
+            return;
+
+        var ids = playerIds.ConvertAll(x => x.Value);
+
         await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
 
         await dbCtx
             .Set<RoomRightEntity>()
-            .Where(x =>
-                x.RoomEntityId == _roomGrain.RoomId.Value && x.PlayerEntityId == playerId.Value
-            )
+            .Where(x => x.RoomEntityId == _roomGrain.RoomId.Value && ids.Contains(x.PlayerEntityId))
             .ExecuteDeleteAsync(ct);
 
-        State.PlayerIdsWithRights.Remove(playerId);
+        State.PlayerIdsWithRights.ExceptWith(playerIds);
 
-        await PublishRightsChangedAsync([playerId], ct);
+        await PublishRightsChangedAsync(playerIds, ct);
 
-        await RefreshControllerLevelForPlayerAsync(playerId, ct);
+        foreach (var playerId in playerIds)
+            await RefreshControllerLevelForPlayerAsync(playerId, ct);
 
-        await GrainFactory.SendComposerToPlayerAsync(
-            toldPlayerId,
-            RightsRemovedComposer(playerId),
-            ct
-        );
+        // One entry per player for the open rights list, as one batch to one player: the
+        // list overload is the sanctioned direct presence call (see AGENTS.md), and it keeps order.
+        await _roomGrain
+            ._grainFactory.GetPlayerPresenceGrain(toldPlayerId)
+            .SendComposerAsync([.. playerIds.Select(RightsRemovedComposer)], ct);
     }
 
     private FlatControllerRemovedEventMessageComposer RightsRemovedComposer(PlayerId playerId) =>
@@ -434,16 +439,13 @@ public sealed class RoomSecurityModule(
         CancellationToken ct
     )
     {
-        var isGroupRoom = await _roomGrain.GetIsGroupRoomAsync(ct);
-        var ctxIsOwner = await GetIsRoomOwnerAsync(ctx);
-        var playerIsOwner = await GetIsRoomOwnerAsync(playerId);
-        var playerControllerLevel = await GetControllerLevelAsync(playerId);
+        // Who is asking first: what the target may do is another grain's to say.
+        if (!await GetIsRoomOwnerAsync(ctx) || await _roomGrain.GetIsGroupRoomAsync(ct))
+            return;
 
         if (
-            !ctxIsOwner
-            || playerIsOwner
-            || playerControllerLevel >= RoomControllerType.Rights
-            || isGroupRoom
+            await GetIsRoomOwnerAsync(playerId)
+            || await GetControllerLevelAsync(playerId) >= RoomControllerType.Rights
         )
             return;
 
@@ -481,61 +483,36 @@ public sealed class RoomSecurityModule(
         );
     }
 
-    public async Task RemoveRightsFromPlayerAsync(
+    /// <summary>
+    /// Takes away the rights of those of <paramref name="playerIds"/> who have them. The ids are
+    /// the client's, as many as its packet holds, so nothing is asked about one that has none.
+    /// </summary>
+    public async Task RemoveRightsFromPlayersAsync(
         ActionContext ctx,
-        PlayerId playerId,
+        ImmutableArray<PlayerId> playerIds,
         CancellationToken ct
     )
     {
-        var isGroupRoom = await _roomGrain.GetIsGroupRoomAsync(ct);
-        var ctxIsOwner = await GetIsRoomOwnerAsync(ctx);
-        var playerIsOwner = await GetIsRoomOwnerAsync(playerId);
-        var playerControllerLevel = await GetControllerLevelAsync(playerId);
-
-        if (
-            !ctxIsOwner
-            || playerIsOwner
-            || playerControllerLevel != RoomControllerType.Rights
-            || isGroupRoom
-        )
+        if (!await GetIsRoomOwnerAsync(ctx) || await _roomGrain.GetIsGroupRoomAsync(ct))
             return;
 
-        await RevokeRightsAsync(playerId, ctx.PlayerId, ct);
+        await EnsureRightsLoadedAsync(ct);
+
+        await RevokeRightsAsync(
+            [.. playerIds.Distinct().Where(State.PlayerIdsWithRights.Contains)],
+            ctx.PlayerId,
+            ct
+        );
     }
 
     public async Task RemoveAllRightsAsync(ActionContext ctx, CancellationToken ct)
     {
+        if (!await GetIsRoomOwnerAsync(ctx) || await _roomGrain.GetIsGroupRoomAsync(ct))
+            return;
+
         await EnsureRightsLoadedAsync(ct);
 
-        var isGroupRoom = await _roomGrain.GetIsGroupRoomAsync(ct);
-
-        if (!await GetIsRoomOwnerAsync(ctx) || isGroupRoom)
-            return;
-
-        var playerIds = State.PlayerIdsWithRights.ToList();
-
-        if (playerIds.Count == 0)
-            return;
-
-        await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
-
-        await dbCtx
-            .Set<RoomRightEntity>()
-            .Where(x => x.RoomEntityId == _roomGrain.RoomId.Value)
-            .ExecuteDeleteAsync(ct);
-
-        State.PlayerIdsWithRights.Clear();
-
-        await PublishRightsChangedAsync(playerIds, ct);
-
-        foreach (var playerId in playerIds)
-            await RefreshControllerLevelForPlayerAsync(playerId, ct);
-
-        // One entry per player for the actor's open rights list, as one batch to one player: the
-        // list overload is the sanctioned direct presence call (see AGENTS.md), and it keeps order.
-        await _roomGrain
-            ._grainFactory.GetPlayerPresenceGrain(ctx.PlayerId)
-            .SendComposerAsync([.. playerIds.Select(RightsRemovedComposer)], ct);
+        await RevokeRightsAsync([.. State.PlayerIdsWithRights], ctx.PlayerId, ct);
     }
 
     internal async Task EnsureRightsLoadedAsync(CancellationToken ct)

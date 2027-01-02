@@ -109,6 +109,30 @@ public sealed class WiredPerformsActionPostureTests
         firedOn.Should().Equal(fired);
     }
 
+    // The editor's action 67 has no label; the client does its own "67" gesture under that number.
+    // Ours took it for the jump.
+    [Fact]
+    public async Task Action_67_is_the_67_gesture_and_not_the_jump()
+    {
+        var trigger = _room.AddBox<WiredTriggerHabboPerformsAction>(
+            BOX,
+            0,
+            0,
+            "wf_trg_user_performs_action"
+        );
+        (await _room.SaveAsync<UpdateTriggerMessage>(BOX, intParams: [67])).Should().BeTrue();
+        await StartAsync();
+        var before = trigger.GetState();
+
+        await ExpressAsync(AvatarExpressionType.Jump);
+        await TickAsync(2);
+        trigger.GetState().Should().Be(before);
+
+        await ExpressAsync(AvatarExpressionType.Expression67);
+        await TickAsync(2);
+        trigger.GetState().Should().NotBe(before);
+    }
+
     // Bot Moves To Furni walked bot Robbie onto a chair, into a bed, onto another chair and back
     // to the first, the box set to the step's action: each flashed with the bot's posture update.
     [Theory]

@@ -98,12 +98,43 @@ public sealed partial class RoomActionModule
 
         text = WordFilter.FilterAndTruncate(text, config.StickieTextMaxLength);
 
-        return await StickPostItSheetAsync(
+        var stuck = await StickPostItSheetAsync(
             ctx,
             GrainFactory.GetInventoryGrain(ctx.PlayerId),
             padId,
             position,
             StickieColors.Compose(color.ToUpperInvariant(), text),
+            ct
+        );
+
+        if (stuck)
+            await TellOwnerOfNoteAsync(ctx, ct);
+
+        return stuck;
+    }
+
+    /// <summary>
+    /// Tells the room's owner, online and somewhere else, how many notes were left here since they
+    /// were last in. When Habbo says this is not known: that it is for a post-it wall's notes is
+    /// inferred from the packet, which names a room and a count and sits among the wall's own.
+    /// </summary>
+    private async Task TellOwnerOfNoteAsync(ActionContext ctx, CancellationToken ct)
+    {
+        var room = State.RoomSnapshot;
+
+        if (ctx.PlayerId == room.OwnerId || AvatarModule.TryGetPlayer(room.OwnerId, out _))
+            return;
+
+        State.NotesSinceOwnerLeft++;
+
+        await GrainFactory.TrySendComposerToPlayerAsync(
+            room.OwnerId,
+            new RoomMessageNotificationMessageComposer
+            {
+                RoomId = _roomGrain.RoomId,
+                RoomName = room.Name,
+                MessageCount = State.NotesSinceOwnerLeft,
+            },
             ct
         );
     }

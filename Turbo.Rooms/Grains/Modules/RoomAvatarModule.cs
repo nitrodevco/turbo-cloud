@@ -11,6 +11,7 @@ using Turbo.Primitives.Guilds;
 using Turbo.Primitives.Guilds.Enums;
 using Turbo.Primitives.Guilds.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Room.Action;
+using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Messages.Outgoing.Users;
 using Turbo.Primitives.Orleans;
@@ -1609,6 +1610,17 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
             }
         );
 
+        // That the gesture's bubble comes with every one of them is inferred: the client only names
+        // the bubble's type after it.
+        if (expressionType == AvatarExpressionType.Expression67)
+            _roomGrain.SendComposerToRoomAndForget(
+                new SpecialSystemChatMessageComposer
+                {
+                    ObjectId = avatar.ObjectId,
+                    ChatType = SpecialSystemChatType.Expression67,
+                }
+            );
+
         PublishAction(avatar, AvatarActionType.Expression, (int)expressionType);
 
         return Task.FromResult(true);
@@ -1863,6 +1875,45 @@ public sealed partial class RoomAvatarModule(RoomGrain roomGrain) : RoomGrainCom
 
         return _roomGrain.SendComposerToRoomAsync(
             new CarryObjectMessageComposer { UserId = avatar.ObjectId, ItemType = handItemId },
+            ct
+        );
+    }
+
+    /// <summary>
+    /// The avatar takes one sip (or bite) of what it carries, which the client otherwise plays by
+    /// itself every ten seconds. False when it carries nothing, or a thing it can only hold.
+    /// </summary>
+    public async Task<bool> UseHandItemAsync(IRoomAvatar avatar, CancellationToken ct)
+    {
+        if (!HandItems.IsConsumable(avatar.HandItemId))
+            return false;
+
+        avatar.HandItemUseEndsAtMs = NowMs() + (long)HandItems.USE_DURATION.TotalMilliseconds;
+
+        // Five seconds after an item is taken the client's own loop undoes a use it is sent;
+        // carrying the item anew starts those five seconds over.
+        await _roomGrain.SendComposerToRoomAsync(
+            new CarryObjectMessageComposer
+            {
+                UserId = avatar.ObjectId,
+                ItemType = avatar.HandItemId,
+            },
+            ct
+        );
+        await _roomGrain.SendComposerToRoomAsync(
+            new UseObjectMessageComposer { UserId = avatar.ObjectId, ItemType = avatar.HandItemId },
+            ct
+        );
+
+        return true;
+    }
+
+    internal Task EndHandItemUseAsync(IRoomAvatar avatar, CancellationToken ct)
+    {
+        avatar.HandItemUseEndsAtMs = 0;
+
+        return _roomGrain.SendComposerToRoomAsync(
+            new UseObjectMessageComposer { UserId = avatar.ObjectId, ItemType = 0 },
             ct
         );
     }

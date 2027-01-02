@@ -8,6 +8,8 @@ using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Players.Snapshots.Permissions;
 using Turbo.Primitives.Rooms.Grains;
+using Turbo.Rooms.Object.Furniture.Wall;
+using Turbo.Rooms.Object.Logic.Furniture.Wall;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -21,8 +23,9 @@ namespace Turbo.Tests.Rooms;
 /// <c>ui/handler/ExternalImageWidgetHandler.as:99-102</c>) and the post-it's <c>isRoomOwner ||
 /// isAnyRoomController</c> (<c>ui/handler/FurnitureStickieWidgetHandler.as:81</c>), build
 /// WIN63-202610201032. The server asked only for rights or the item's ownership, and of any item,
-/// so a rights holder destroyed the owner's furni, floor items too. What Habbo's server refuses is
-/// not recorded: the rule is the client's.
+/// so a rights holder destroyed the owner's furni, floor items too; then of any wall item, so a
+/// room's owner destroyed a guest's posters, windows and limited editions. What Habbo's server
+/// refuses is not recorded: the rule is the client's.
 /// </summary>
 [Trait("evidence", "inferred")]
 public sealed class RemoveWallItemTests
@@ -33,6 +36,8 @@ public sealed class RemoveWallItemTests
     private const int STAFF = 7;
     private const int PHOTO = 500;
     private const int TABLE = 501;
+    private const int NOTE = 502;
+    private const int POSTER = 503;
 
     private readonly WiredRoom _room = new(8, 8);
 
@@ -56,8 +61,18 @@ public sealed class RemoveWallItemTests
                     Granted = [PermissionNodes.Room.CONTROL_ANY],
                 }
             );
-        _room.AddWallItem(PHOTO);
+        _room.AddWallItem(PHOTO, className: "external_image_wallitem_poster_small");
         _room.AddFloorItem(TABLE, 4, 4);
+
+        var note = _room.AddWallItem(NOTE, className: "post_it");
+
+        note.SetLogic(
+            new FurnitureStickieLogic(
+                _room.StuffData,
+                new RoomWallItemContext(_room.Harness.Room, note)
+            )
+        );
+        _room.AddWallItem(POSTER);
     }
 
     [Fact]
@@ -75,11 +90,22 @@ public sealed class RemoveWallItemTests
     [Theory]
     [InlineData(OWNER)]
     [InlineData(STAFF)]
-    public async Task The_rooms_owner_and_staff_controlling_every_room_destroy_a_wall_item(
-        int remover
+    public async Task Any_other_wall_item_is_never_destroyed_by_it(int remover)
+    {
+        (await RemoveAsync(remover, POSTER)).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(OWNER, PHOTO)]
+    [InlineData(OWNER, NOTE)]
+    [InlineData(STAFF, PHOTO)]
+    [InlineData(STAFF, NOTE)]
+    public async Task The_rooms_owner_and_staff_controlling_every_room_destroy_a_photo_or_a_note(
+        int remover,
+        int item
     )
     {
-        (await RemoveAsync(remover, PHOTO)).Should().BeTrue();
+        (await RemoveAsync(remover, item)).Should().BeTrue();
     }
 
     // What the user's client sends: RemoveItem with the item's id, through the packet's handler.

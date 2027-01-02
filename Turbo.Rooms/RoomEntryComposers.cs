@@ -99,6 +99,9 @@ internal static class RoomEntryComposers
         foreach (var state in view.WiredVisualization)
             yield return state;
 
+        foreach (var menu in view.BotMenus)
+            yield return menu;
+
         yield return new ObjectsMessageComposer
         {
             OwnerNames = view.OwnerNames,

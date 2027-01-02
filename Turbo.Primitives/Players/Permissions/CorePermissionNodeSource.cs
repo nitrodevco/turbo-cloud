@@ -247,7 +247,7 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
         new(PermissionNodes.Command.ALERT, "Use :alert to send a player a pop-up message."),
         new(
             PermissionNodes.Command.ALERT_MASS,
-            "Aim :alert and :warn at @room or @online. Always logged."
+            "Aim :alert, :warn and :popup at @room or @online. Always logged."
         ),
         new(
             PermissionNodes.Command.ROOMALERT,
@@ -261,6 +261,7 @@ public sealed class CorePermissionNodeSource : IPermissionNodeSource
             PermissionNodes.Command.EVENTALERT,
             "Use :eventalert to tell the hotel an event is on in this room."
         ),
+        new(PermissionNodes.Command.POPUP, "Use :popup to show a player a picture in a pop-up."),
         new(
             PermissionNodes.Command.WHOIS,
             "Use :whois to look up a player: where they are, their groups and balances."

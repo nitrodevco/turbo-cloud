@@ -34,24 +34,9 @@ public sealed class AuthenticationService(
         if (dbCtx.SecurityTickets is null)
             return 0;
 
-        var hashed = SecurityTicketEntity.Hash(ticket);
-        var asWritten = ticket.StartsWith(
-            SecurityTicketEntity.HASH_PREFIX,
-            StringComparison.Ordinal
-        )
-            ? hashed
-            : ticket;
-        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var entity = await FindAsync(dbCtx, ticket, ct).ConfigureAwait(false);
 
-        return await dbCtx
-            .SecurityTickets.AsNoTracking()
-            .Where(x =>
-                (x.Ticket == hashed || x.Ticket == asWritten)
-                && (x.ExpiresAt == null || x.ExpiresAt > now)
-            )
-            .Select(x => x.PlayerEntityId)
-            .FirstOrDefaultAsync(ct)
-            .ConfigureAwait(false);
+        return entity is null || HasRunOut(entity) ? 0 : entity.PlayerEntityId;
     }
 
     public async Task<int> GetPlayerIdFromTicketAsync(string ticket, CancellationToken ct = default)
@@ -66,26 +51,12 @@ public sealed class AuthenticationService(
             if (dbCtx.SecurityTickets is null)
                 return 0;
 
-            // An issued ticket is stored as its hash; one written by something else (a CMS) as
-            // written. A value shaped like a stored hash is only ever hashed,
-            // so a copy of the table can't be replayed.
-            var hashed = SecurityTicketEntity.Hash(ticket);
-            var asWritten = ticket.StartsWith(
-                SecurityTicketEntity.HASH_PREFIX,
-                StringComparison.Ordinal
-            )
-                ? hashed
-                : ticket;
-
-            var entity = await dbCtx
-                .SecurityTickets.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Ticket == hashed || x.Ticket == asWritten, ct)
-                .ConfigureAwait(false);
+            var entity = await FindAsync(dbCtx, ticket, ct).ConfigureAwait(false);
 
             if (entity is null)
                 return 0;
 
-            if (entity.ExpiresAt is { } expires && expires <= timeProvider.GetUtcNow().UtcDateTime)
+            if (HasRunOut(entity))
             {
                 await dbCtx
                     .SecurityTickets.Where(x => x.Id == entity.Id)
@@ -112,4 +83,36 @@ public sealed class AuthenticationService(
             await dbCtx.DisposeAsync().ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// The row a ticket is for. An issued ticket is stored as its hash, one written by something
+    /// else (a CMS) as it was written, and a stored hash is never itself a ticket, so a copy of
+    /// the table can't be replayed. The database only narrows it down: its collation calls
+    /// <c>SHA256:ab</c> and <c>sha256:ab</c> equal, so which row it is gets decided here, exactly.
+    /// </summary>
+    private static async Task<SecurityTicketEntity?> FindAsync(
+        TurboDbContext dbCtx,
+        string ticket,
+        CancellationToken ct
+    )
+    {
+        var hashed = SecurityTicketEntity.Hash(ticket);
+        var rows = await dbCtx
+            .SecurityTickets.AsNoTracking()
+            .Where(x => x.Ticket == hashed || x.Ticket == ticket)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        return rows.Find(x => string.Equals(x.Ticket, hashed, StringComparison.Ordinal))
+            ?? rows.Find(x =>
+                string.Equals(x.Ticket, ticket, StringComparison.Ordinal)
+                && !x.Ticket.StartsWith(
+                    SecurityTicketEntity.HASH_PREFIX,
+                    StringComparison.OrdinalIgnoreCase
+                )
+            );
+    }
+
+    private bool HasRunOut(SecurityTicketEntity entity) =>
+        entity.ExpiresAt is { } expires && expires <= timeProvider.GetUtcNow().UtcDateTime;
 }

@@ -61,6 +61,9 @@ public sealed partial class RoomGrain
     {
         var avatar = await AvatarModule.CreateAvatarFromPlayerAsync(ctx, snapshot, entry, ct);
 
+        if (snapshot.PlayerId == _state.RoomSnapshot.OwnerId)
+            _state.NotesSinceOwnerLeft = 0;
+
         // The place the line held for them, if it did, is theirs now.
         await QueueModule.TakePlaceAsync(snapshot.PlayerId, ct);
 
@@ -305,6 +308,12 @@ public sealed partial class RoomGrain
     public Task<bool> DropHandItemAsync(ActionContext ctx, CancellationToken ct) =>
         RunLoggedAsync(ctx, "drop", "their hand item", () =>
             AvatarModule.DropHandItemAsync(ctx, ct)
+        );
+
+    public Task<bool> UseHandItemAsync(ActionContext ctx, CancellationToken ct) =>
+        RunLoggedAsync(ctx, "use", "their hand item", async () =>
+            AvatarModule.TryGetPlayer(ctx.PlayerId, out var avatar)
+            && await AvatarModule.UseHandItemAsync(avatar, ct)
         );
 
     /// <summary>

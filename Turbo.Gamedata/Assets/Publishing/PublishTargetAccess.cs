@@ -100,7 +100,10 @@ internal sealed class PublishTargetAccess(
             );
     }
 
-    /// <summary>Writes a valid edit onto the target.</summary>
+    /// <summary>
+    /// Writes a valid edit onto the target. Its saved password goes to the server it was saved for
+    /// and no other, so a target pointed at another one starts without.
+    /// </summary>
     public void Apply(PublishTargetEntity target, PublishTargetEdit edit)
     {
         var host = edit.Protocol == PublishProtocol.Folder ? "" : edit.Host.Trim();
@@ -111,7 +114,10 @@ internal sealed class PublishTargetAccess(
             || !string.Equals(target.Host, host, StringComparison.OrdinalIgnoreCase)
             || target.Port != edit.Port
         )
+        {
             target.HostKey = null;
+            target.Password = null;
+        }
 
         target.Name = edit.Name.Trim();
         target.Protocol = edit.Protocol;

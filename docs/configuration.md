@@ -99,7 +99,7 @@ when it is more than a plain value:
 | Attribute | Means |
 | --- | --- |
 | `[SecretSetting]` | Never shown, only replaced (a password, a key). |
-| `[StartupSetting]` | Shown but not changed in the panel: the panel itself depends on it (`Turbo:Database`, `Turbo:WebApi:Url`). |
+| `[StartupSetting]` | Shown but not changed in the panel: the panel itself depends on it (`Turbo:Database`, `Turbo:WebApi:Url`), or it names a program, a file or a folder of the server's, or an API a saved secret is sent to. |
 | `[LiveSetting]` | Applies at once (see below). |
 | `[UrlSetting]` | Must be a whole `http://` or `https://` address, or empty. |
 

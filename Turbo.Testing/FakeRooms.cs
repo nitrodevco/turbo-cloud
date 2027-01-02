@@ -70,6 +70,7 @@ public sealed class FakeRooms : IHotelRooms
     private readonly List<FakeRoom> _rooms = [];
     private readonly List<(RoomId Room, object Message)> _sent = [];
     private readonly List<(RoomId Room, PlayerId Player, string Text)> _whispers = [];
+    private readonly List<(RoomId Room, PlayerId Player, int HandItem)> _handItemUses = [];
     private readonly List<(RoomId Room, PlayerId Player, PlayerId By)> _kicks = [];
     private readonly List<(RoomId Room, int ItemId, FurniLogicMessage Message)> _furniMessages = [];
     private readonly Dictionary<(RoomId Room, string Holder), DateTimeOffset> _holds = [];
@@ -82,6 +83,10 @@ public sealed class FakeRooms : IHotelRooms
     public IReadOnlyList<(RoomId Room, object Message)> Sent => _sent;
 
     public IReadOnlyList<(RoomId Room, PlayerId Player, string Text)> Whispers => _whispers;
+
+    /// <summary>Each sip taken: the room, the player and the hand item they carried.</summary>
+    public IReadOnlyList<(RoomId Room, PlayerId Player, int HandItem)> HandItemUses =>
+        _handItemUses;
 
     /// <summary>Each kick made: the room, the player kicked and who kicked them.</summary>
     public IReadOnlyList<(RoomId Room, PlayerId Player, PlayerId By)> Kicks => _kicks;
@@ -161,6 +166,19 @@ public sealed class FakeRooms : IHotelRooms
             return Task.FromResult(false);
 
         _whispers.Add((room, player, text));
+
+        return Task.FromResult(true);
+    }
+
+    /// <summary>Notes the sip (<see cref="HandItemUses"/>) of the player's <see cref="FakePlayer.HandItem"/>.</summary>
+    public Task<bool> UseHandItemAsync(RoomId room, PlayerId player, CancellationToken ct)
+    {
+        var handItem = _hotel.Players.All.FirstOrDefault(x => x.Id == player)?.HandItem ?? 0;
+
+        if (!IsIn(room, player) || !HandItems.IsConsumable(handItem))
+            return Task.FromResult(false);
+
+        _handItemUses.Add((room, player, handItem));
 
         return Task.FromResult(true);
     }

@@ -46,6 +46,9 @@ public sealed class FakeBot
     /// <summary>Every gesture it made, in order.</summary>
     public List<HotelBotGesture> Gestures { get; } = [];
 
+    /// <summary>The items a plugin last put in its menu.</summary>
+    public IReadOnlyList<HotelBotMenuItem> Menu { get; set; } = [];
+
     public override string ToString() => $"{Name} ({Id})";
 }
 
@@ -199,6 +202,21 @@ public sealed class FakeBots : IHotelBots
             return Task.FromResult(false);
 
         bot.Sign = sign;
+
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> SetMenuAsync(
+        RoomId room,
+        int botId,
+        IReadOnlyList<HotelBotMenuItem> items,
+        CancellationToken ct
+    )
+    {
+        if (Find(room, botId) is not { } bot || items.Any(x => !x.IsValid))
+            return Task.FromResult(false);
+
+        bot.Menu = [.. items];
 
         return Task.FromResult(true);
     }

@@ -15,6 +15,7 @@ public sealed class ClientUpdateConfig
     /// The folder the live client's files are kept in, the code it is built from and its imagers. A
     /// relative path is under the server's own folder.
     /// </summary>
+    [StartupSetting]
     public string Directory { get; init; } = "client-releases";
 
     /// <summary>

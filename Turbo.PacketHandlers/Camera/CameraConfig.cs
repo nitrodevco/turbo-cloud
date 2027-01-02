@@ -1,3 +1,4 @@
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Settings;
 
 namespace Turbo.PacketHandlers.Camera;
@@ -19,12 +20,16 @@ public sealed class CameraConfig
     public int PublishDucketPrice { get; init; } = 10;
 
     /// <summary>The folder the render data is written to: <c>photos/</c> and <c>thumbnails/</c> under it.</summary>
+    [StartupSetting]
     public string StoragePath { get; init; } = "camera";
 
     /// <summary>What <c>CameraStorageUrlMessage</c> sends before a photo's file name; the client puts <c>stories.image_url_base</c> in front.</summary>
     public string StorageUrlPrefix { get; init; } = "photos/";
 
-    /// <summary>The photo furni a purchase makes (Habbo's "Camera Pic" poster).</summary>
+    /// <summary>
+    /// The photo furni a purchase makes (Habbo's "Camera Pic" poster). One whose class name doesn't start as
+    /// Habbo's does (<see cref="PhotoFurniture"/>) can't be deleted by the owner of a room it hangs in.
+    /// </summary>
     public string PhotoFurnitureName { get; init; } = "external_image_wallitem_poster_small";
 
     /// <summary>Photo renders per player per day; past it the storage url is empty (<c>camera.render.count.info</c>).</summary>
@@ -37,12 +42,15 @@ public sealed class CameraConfig
     public int ThumbnailLimitPerDay { get; init; } = 50;
 
     /// <summary>What runs the renderer (<see cref="CameraRenderer"/>); empty leaves the render JSON undrawn.</summary>
+    [StartupSetting]
     public string RendererCommand { get; init; } = "node";
 
     /// <summary>The renderer script, relative to the server's folder: it gets the JSON path, the PNG path, <c>--cache</c> and <c>--furni-url</c>.</summary>
+    [StartupSetting]
     public string RendererScript { get; init; } = "tools/camera-renderer/render.mjs";
 
     /// <summary>Where the renderer keeps the furniture bundles it downloaded, relative to the server's folder.</summary>
+    [StartupSetting]
     public string RendererCacheDirectory { get; init; } = "camera/cache";
 
     /// <summary>The furniture bundles (the client's <c>asset.urls.furni</c>, <c>%libname%</c> for the library); empty uses the script's default.</summary>

@@ -7,6 +7,7 @@ using Turbo.Ai.Approvals;
 using Turbo.Ai.Configuration;
 using Turbo.Ai.Storage;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Settings;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -40,8 +41,10 @@ public sealed class AiPanelTests : IDisposable
     public AiPanelTests()
     {
         _settings = new SettingsHarness(_db, APP_SETTINGS, (services, config) =>
-            services.Configure<AiConfig>(config.GetSection(AiConfig.SECTION_NAME))
-        );
+        {
+            services.Configure<AiConfig>(config.GetSection(AiConfig.SECTION_NAME));
+            services.AddSingleton<ISettingsChangeGuard, AiKeyGuard>();
+        });
 
         var monitor = new LiveMonitor(() => _settings.Live<AiConfig>());
         var store = new MemoryAiStore();
@@ -96,6 +99,56 @@ public sealed class AiPanelTests : IDisposable
         var refused = () => _host.SetKeyAsync("nobody", "sk-x-0123456789", new PlayerId(1), Ct);
         await refused.Should().ThrowAsync<ArgumentException>().WithMessage("*nobody*");
     }
+
+    /// <summary>
+    /// A key is never shown, but the providers are a setting of their own: with the address of
+    /// one changed, the next call took its key there.
+    /// </summary>
+    [Theory]
+    [InlineData("""{ "claude": { "Driver": "anthropic", "Url": "https://elsewhere.test" } }""")]
+    [InlineData("""{ "Claude": { "Driver": "anthropic", "Url": "https://elsewhere.test" } }""")]
+    [InlineData(
+        """{ "claude": { "Driver": "anthropic", "Url": "https://elsewhere.test", "NoKey": true } }"""
+    )]
+    [InlineData(
+        """{ "claude": { "Driver": "openai-compatible", "Url": "http://api.anthropic.com/v1" } }"""
+    )]
+    public async Task A_provider_with_a_key_is_not_pointed_at_another_server(string providers)
+    {
+        var save = () => SaveProvidersAsync(providers);
+
+        await save.Should().ThrowAsync<ArgumentException>().WithMessage("*Remove its key first*");
+        _settings.Live<AiConfig>().Providers["claude"].Url.Should().BeEmpty();
+
+        // Taken away and brought back under its name, its key is still there.
+        await SaveProvidersAsync("""{ "other": { "Driver": "anthropic" } }""");
+        await save.Should().ThrowAsync<ArgumentException>();
+
+        // Without its key it may go anywhere, and is given one for where it went.
+        await _host.SetKeyAsync("other", "sk-other-0123456789", new PlayerId(1), Ct);
+        await SaveProvidersAsync("""{ "claude": { "Driver": "anthropic" } }""");
+        await _host.SetKeyAsync("claude", null, new PlayerId(1), Ct);
+        await SaveProvidersAsync(providers);
+        await _host.SetKeyAsync("claude", "sk-new-0123456789", new PlayerId(1), Ct);
+
+        Keys().Values.Should().Contain("sk-new-0123456789");
+    }
+
+    [Theory]
+    [InlineData("""{ "claude": { "Driver": "anthropic", "Model": "another" } }""")]
+    [InlineData("""{ "claude": { "Driver": "anthropic", "Url": "https://api.anthropic.com/" } }""")]
+    [InlineData(
+        """{ "claude": { "Driver": "anthropic" }, "new": { "Driver": "openai-compatible", "Url": "http://localhost:1/v1" } }"""
+    )]
+    public async Task A_provider_whose_server_stays_is_changed_with_its_key_kept(string providers)
+    {
+        await SaveProvidersAsync(providers);
+
+        Keys()["claude"].Should().Be("sk-ant-first-0123456789");
+    }
+
+    private Task SaveProvidersAsync(string providers) =>
+        _settings.Settings.SaveAsync("Turbo:Ai:Providers", providers, new PlayerId(1), Ct);
 
     private Dictionary<string, string> Keys() =>
         _settings.Live<AiConfig>().Keys.OrderBy(x => x.Key).ToDictionary(x => x.Key, x => x.Value);

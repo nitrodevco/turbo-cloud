@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -26,6 +27,30 @@ public enum HotelBotGesture
     Laugh,
     Cry,
     Jump,
+}
+
+/// <summary>What a button a plugin puts in a bot's menu does.</summary>
+public enum HotelBotMenuAction
+{
+    /// <summary>Opens a client link (<c>catalog/open</c>, <c>navigator/goto/12</c>).</summary>
+    Link,
+
+    /// <summary>Searches the navigator for the target.</summary>
+    NavigatorSearch,
+}
+
+/// <summary>
+/// A button in a bot's menu. The client splits the two texts at a comma, so neither may hold one
+/// (<see cref="IsValid"/>).
+/// </summary>
+public sealed record HotelBotMenuItem(string Label, HotelBotMenuAction Action, string Target)
+{
+    public bool IsValid =>
+        !string.IsNullOrWhiteSpace(Label)
+        && !string.IsNullOrWhiteSpace(Target)
+        && !Label.Contains(',')
+        && !Target.Contains(',')
+        && Enum.IsDefined(Action);
 }
 
 /// <summary>
@@ -77,4 +102,18 @@ public interface IHotelBots
     /// <summary>The bot holds up sign 0 to 17, as a player's <c>:sign</c>.</summary>
     [HotelCall(HotelCallContext.NotFromItsGrain)]
     Task<bool> SignAsync(RoomId room, int botId, int sign, CancellationToken ct);
+
+    /// <summary>
+    /// Puts <paramref name="items"/> in the bot's menu for everyone in the room and everyone who
+    /// enters, besides its owner's own buttons and in place of the items it had; none takes them
+    /// away. Kept until the bot is picked up or the room unloads, so a plugin sets them again when
+    /// the room loads. False when an item is not <see cref="HotelBotMenuItem.IsValid"/>.
+    /// </summary>
+    [HotelCall(HotelCallContext.NotFromItsGrain)]
+    Task<bool> SetMenuAsync(
+        RoomId room,
+        int botId,
+        IReadOnlyList<HotelBotMenuItem> items,
+        CancellationToken ct
+    );
 }

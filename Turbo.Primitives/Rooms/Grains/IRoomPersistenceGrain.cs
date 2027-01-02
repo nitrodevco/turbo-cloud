@@ -63,10 +63,12 @@ public partial interface IRoomPersistenceGrain : IGrainWithIntegerKey
     /// Writes now, through the furniture custody, that <paramref name="item"/> left its owner's
     /// inventory for this room at the spot the snapshot gives, with its movement under
     /// <paramref name="cause"/>. Not interleaved: it waits for a flush under way, so no older
-    /// write of this room lands after it. A write that fails stays queued, ahead of the next
+    /// write of this room lands after it. False when that inventory no longer holds the item (it
+    /// was traded away as it was put down): nothing is written, and the caller takes the item
+    /// back out of the room. A write that fails is no refusal: it stays queued, ahead of the next
     /// flush's updates.
     /// </summary>
-    public Task WritePlacementAsync(
+    public Task<bool> WritePlacementAsync(
         RoomId roomId,
         RoomItemSnapshot item,
         MovementCause cause,
@@ -114,7 +116,8 @@ public partial interface IRoomPersistenceGrain : IGrainWithIntegerKey
     /// given back) is written at once by its own grain, so a row left for the flush came back
     /// after a crash with the grant kept. When the write fails the pets stay queued for the next
     /// flush, but a used-up item is not: the call throws, its row stays, and the caller grants
-    /// nothing.
+    /// nothing. An item that has no row in this room is refused the same way: it is not this
+    /// room's to use up.
     /// </summary>
     public Task WriteUseAsync(
         RoomId roomId,

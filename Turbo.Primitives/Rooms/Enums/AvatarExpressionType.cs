@@ -10,4 +10,7 @@ public enum AvatarExpressionType
     Idle = 5,
     Jump = 6,
     Respect = 7,
+
+    /// <summary>The "67" gesture (<c>:67</c>), which the client offers Habbo Club members.</summary>
+    Expression67 = 67,
 }

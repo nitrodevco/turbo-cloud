@@ -8,6 +8,7 @@ using Orleans;
 using Orleans.Runtime;
 using Turbo.Catalog;
 using Turbo.Catalog.Configuration;
+using Turbo.Catalog.Exceptions;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Entities.Players;
 using Turbo.Players.Policies;
@@ -219,6 +220,28 @@ public sealed class LtdSaleTests : IDisposable
         catalog.Current.OffersById[SOLD].Products.Single().UniqueRemaining.Should().Be(SIZE - 2);
     }
 
+    /// <summary>
+    /// The club centre's two extension packets name an offer as well, and go straight to the
+    /// purchase grain. Naming a limited offer there sold copies without a serial, past the raffle
+    /// and after the series had sold out.
+    /// </summary>
+    [Fact]
+    public async Task ALimitedOffer_IsNotSoldPastItsRaffle()
+    {
+        await SeriesAsync(raffled: true);
+
+        var buy = () =>
+            PurchaseGrain()
+                .PurchaseOfferFromCatalogAsync(CatalogType.Normal, SOLD, string.Empty, 1, Ct);
+
+        (await buy.Should().ThrowAsync<CatalogPurchaseException>())
+            .Which.ErrorType.Should()
+            .Be(CatalogPurchaseErrorType.OfferNotFound);
+        _catalog.Fakes.Log.Of("ChargeAsync").Should().BeEmpty();
+        _catalog.Fakes.Log.Of("GrantCatalogOfferAsync").Should().BeEmpty();
+        Remaining().Should().Be(SIZE);
+    }
+
     [Fact]
     public async Task ASoldOutLimitedEdition_SaysSoInsteadOfAPurchaseError()
     {
@@ -392,6 +415,40 @@ public sealed class LtdSaleTests : IDisposable
         await ((Grain)grain).OnActivateAsync(Ct);
 
         return ((ICatalogLtdRaffleGrain)grain, catalog);
+    }
+
+    /// <summary>Player 7's own purchases, over the catalog <see cref="SeriesAsync"/> published.</summary>
+    private ICatalogPurchaseGrain PurchaseGrain()
+    {
+        var grain = GrainHarness.Create(
+            typeof(CatalogModule).Assembly,
+            "Turbo.Catalog.Grains.CatalogPurchaseGrain",
+            _catalog.Fakes,
+            _catalog.Db,
+            playerId: 7
+        );
+
+        Set(grain, "_catalogService", _catalog.Fakes.Create<ICatalogService>());
+        Set(grain, "_definitionProvider", _catalog.Definitions);
+        typeof(Grain)
+            .GetProperty(
+                "GrainContext",
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public
+            )!
+            .GetSetMethod(true)!
+            .Invoke(
+                grain,
+                [
+                    GrainContextStub.Create(
+                        GrainId.Create(
+                            GrainType.Create("catalogpurchase"),
+                            GrainIdKeyExtensions.CreateIntegerKey(7)
+                        )
+                    ),
+                ]
+            );
+
+        return (ICatalogPurchaseGrain)grain;
     }
 
     /// <summary>Every buyer weighs the same: the weighting reads grains this test does not run.</summary>

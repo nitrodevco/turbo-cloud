@@ -146,7 +146,7 @@ sources.
 | 34 | 0 | "Pick team" | as 31 |
 | 34 | 1 | "Team has to score:" | 0 to 1000 |
 | 34 | 2 | "Choose type:" | 0 lower than, 1 equals, 2 higher than |
-| 32, 33 | 0 | "Action:" | 0 Wave (default), 1 Blow, 2 Laugh, 3 Thumbs up, 4 Awake, 5 Idle, 6 Sit, 7 Stand, 8 Lay, 10 Signs, 11 Dance, and 67, which has no label |
+| 32, 33 | 0 | "Action:" | 0 Wave (default), 1 Blow, 2 Laugh, 3 Thumbs up, 4 Awake, 5 Idle, 6 Sit, 7 Stand, 8 Lay, 10 Signs, 11 Dance, and 67, which has no label (the client's own "67" gesture) |
 | 37 | 0 | "Select direction:" | eight checkboxes, bit N for direction N: 0 to 255 |
 | 38 | 0 | the source picker | 0 count the furni (default), 1 count the users |
 | 38 | 1 | "Compare with:" | 0 to 100 (default 5) |

@@ -172,6 +172,15 @@ one of these uses it, and does not copy a neighbour.
   (`Turbo.Runtime/Secrets`) that names its key: the `[SecretSetting]` option when set, or else a
   key file made once in the feature's folder. Each feature keeps its own key, so what one sealed
   stays readable when another's key is replaced.
+- **An option that names a program, a file or a folder is a `[StartupSetting]`**, and so is the
+  address of an API a saved secret is sent to. `settings.manage` is a permission to run the hotel,
+  not the machine it runs on: with the camera's renderer command, the plugin folder and the file
+  `api-docs` answers in the panel, it was both. `ServerSettingsTests` fails on a name ending in
+  `Command`, `Script`, `File`, `Folder`, `Path` or `Directory` without the attribute.
+- **A saved secret goes only where it was entered for.** When staff change the address it is sent
+  to (a publish target's host, an AI provider's `Url`, a client repository's), the secret is
+  dropped or the change refused until it is entered again; otherwise whoever may change the address
+  reads the secret at a server of their own.
 - **A program that runs others' code gets an environment made for it**, as `BuildCommands`
   (`Turbo.Gamedata/ClientReleases/Building`) gives git and the client's build: the few variables it
   needs by name, never the server's own, where `start.sh` puts the whole `.env` with the database's

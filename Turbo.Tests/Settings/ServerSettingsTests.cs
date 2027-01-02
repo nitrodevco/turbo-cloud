@@ -3,8 +3,10 @@ using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Turbo.Admin.Configuration;
+using Turbo.Database.Entities.Settings;
 using Turbo.Main.Settings;
 using Turbo.Primitives.Players;
+using Turbo.Primitives.Settings;
 using Turbo.Primitives.Settings.Enums;
 using Turbo.Tests.Support;
 using Xunit;
@@ -355,6 +357,57 @@ public sealed class ServerSettingsTests : IDisposable
         settings.Get("Turbo:Admin:CatalogLayouts")!.Kind.Should().Be("list");
         settings.Get("Turbo:Database:Migrate")!.Startup.Should().BeTrue();
         settings.Get("Turbo:Database:ConnectionString")!.Secret.Should().BeTrue();
+    }
+
+    /// <summary>
+    /// The camera's renderer is a command the server runs and the plugin folder is code it loads:
+    /// whoever could name either in the panel had the server.
+    /// </summary>
+    [Fact]
+    public void a_setting_that_names_a_program_a_file_or_a_folder_is_changed_on_the_server_only()
+    {
+        string[] endings = ["Command", "Script", "File", "Folder", "Path", "Paths", "Directory"];
+
+        var named = WholeCollectionBindingTests
+            .Classes()
+            .SelectMany(type =>
+                type.GetProperties()
+                    .Where(x =>
+                        x.SetMethod is not null
+                        && (x.PropertyType == typeof(string) || x.PropertyType == typeof(string[]))
+                        && endings.Any(end => x.Name.EndsWith(end, StringComparison.Ordinal))
+                    )
+                    .Select(x =>
+                        (
+                            Name: $"{type.Name}.{x.Name}",
+                            Startup: x.IsDefined(typeof(StartupSettingAttribute), false)
+                                || type.IsDefined(typeof(StartupSettingAttribute), false)
+                        )
+                    )
+            )
+            .ToList();
+
+        named
+            .Select(x => x.Name)
+            .Should()
+            .Contain(["CameraConfig.RendererCommand", "PluginConfig.PluginFolderPath"]);
+        named.Where(x => !x.Startup).Select(x => x.Name).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task an_override_from_before_its_setting_was_the_servers_own_can_be_put_back()
+    {
+        var harness = Harness();
+        _db.Insert(new ServerSettingEntity { Path = "Test:Hotel:Port", Value = "4000" });
+        var restarted = Restart(harness);
+
+        restarted.Settings.Get("Test:Hotel:Port")!.Source.Should().Be(ServerSettingSource.Panel);
+
+        var save = () => restarted.Settings.SaveAsync("Test:Hotel:Port", "5000", STAFF, Ct);
+
+        await save.Should().ThrowAsync<ArgumentException>();
+        (await restarted.Settings.ResetAsync("Test:Hotel:Port", STAFF, Ct)).Should().BeTrue();
+        restarted.Settings.Get("Test:Hotel:Port")!.Value.Should().Be("3000");
     }
 
     [Fact]

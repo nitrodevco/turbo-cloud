@@ -84,6 +84,8 @@ public sealed class LiveRoomHarness
         Fakes.Handlers["GetPlayerNameAsync"] = _ => Task.FromResult<string?>("test");
         // Players may trade (IPlayerTradePolicy) unless a test says otherwise.
         Fakes.Handlers["GetTradeStandingAsync"] = _ => Task.FromResult(TradeStandingType.Full);
+        // What a player puts down is still theirs; false is the refusal of an item traded away.
+        Fakes.Handlers["WritePlacementAsync"] = _ => Task.FromResult(true);
         // A denied node is looked up in the registry, as in the hotel: the room asks it of
         // every player, its owner included (room.control.any decides their level).
         var permissions = new Turbo.Primitives.Players.Permissions.PermissionRegistry([

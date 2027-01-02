@@ -33,6 +33,7 @@ public abstract class RoomAvatar : RoomObject, IRoomAvatar
     public long PendingStopAtMs { get; set; } = 0;
     public long HeadRevertAtMs { get; set; } = 0;
     public int HandItemId { get; private set; } = 0;
+    public long HandItemUseEndsAtMs { get; set; } = 0;
     public AvatarDanceType DanceType { get; private set; } = AvatarDanceType.None;
     public int EffectId { get; private set; } = 0;
     public AvatarEffectSource EffectSource { get; private set; } = AvatarEffectSource.Kept;
@@ -173,6 +174,7 @@ public abstract class RoomAvatar : RoomObject, IRoomAvatar
             return false;
 
         HandItemId = handItemId;
+        HandItemUseEndsAtMs = 0;
 
         if (handItemId == 0)
             RemoveStatus(AvatarStatusType.CarryItem);

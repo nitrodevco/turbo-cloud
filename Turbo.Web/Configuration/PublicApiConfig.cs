@@ -47,6 +47,7 @@ public sealed class PublicApiConfig
     /// file the address answers 404. A browser is answered the page beside it, the file of the
     /// same name ending <c>.html</c>, which the build writes too.
     /// </summary>
+    [StartupSetting]
     public string DocsFile { get; init; } = "api-docs.json";
 
     /// <summary>The longest body, in bytes, a marketplace batch call may send.</summary>

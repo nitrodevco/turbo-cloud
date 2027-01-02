@@ -130,7 +130,8 @@ public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloo
     /// <c>wiredfurni.error.furni_can_not_be_cloned</c> and the old configuration kept (official
     /// client capture, WIN63-202610131318: a non-tradable chair from the inventory refused, a
     /// lamp and a building block borrowed from the Builders Club copied). Only the furni to copy
-    /// is checked, not the custom target.
+    /// is checked, not the custom target. What the box copies without having picked it is known
+    /// only when it runs, so <see cref="ExecuteAsync"/> asks the same.
     /// </summary>
     public override Task<bool> ApplyWiredUpdateAsync(
         ActionContext ctx,
@@ -170,6 +171,8 @@ public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloo
                 or FurniturePurchasableClothingLogic
                 or FurniturePetPackageLogic
                 or FurniturePetProductLogic
+                or FurnitureMonsterplantSeedLogic
+                or FurniturePetBreedingNestLogic
             );
 
     /// <summary>
@@ -240,12 +243,17 @@ public class WiredActionPlaceFurni(IStuffDataFactory stuffDataFactory, IRoomFloo
 
         foreach (var (sourceId, source) in toPlace)
         {
+            // A selector, a trigger or a signal hands over furni no save ever checked, and so does
+            // a box an import wrote.
+            if (TryGetFloorItem(sourceId, out var original) && !CanBeCopied(original))
+                continue;
+
             // A box saved before the snapshot kept the furni's type copies the picked furni as it
             // is now, while it is still in the room.
             var definition =
-                source.DefinitionId > 0 ? DefinitionProvider.TryGetDefinition(source.DefinitionId)
-                : TryGetFloorItem(sourceId, out var picked) ? picked.Definition
-                : null;
+                source.DefinitionId > 0
+                    ? DefinitionProvider.TryGetDefinition(source.DefinitionId)
+                    : original?.Definition;
 
             // A snapshot from before the type was recorded, or a furni type that is gone.
             if (definition is null || !Enum.IsDefined((Rotation)source.Rotation))

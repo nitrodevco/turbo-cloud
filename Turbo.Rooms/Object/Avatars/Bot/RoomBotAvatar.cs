@@ -24,6 +24,7 @@ public sealed class RoomBotAvatar : RoomAvatar, IRoomBot
     public required string OwnerName { get; set; }
     public required RoomId RoomId { get; init; }
     public required ImmutableArray<BotSkillType> Skills { get; init; }
+    public ImmutableArray<BotSkillSnapshot> MenuCommands { get; set; } = [];
     public AvatarGenderType Gender { get; private set; }
     public bool FreeRoam { get; private set; }
     public string ChatText { get; private set; } = string.Empty;

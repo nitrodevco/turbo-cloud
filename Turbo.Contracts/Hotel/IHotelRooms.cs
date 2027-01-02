@@ -62,6 +62,14 @@ public interface IHotelRooms
     Task<bool> WhisperAsync(RoomId room, PlayerId player, string text, CancellationToken ct);
 
     /// <summary>
+    /// The player takes one sip (or bite) of the drink or food in their hand, as the room sees it:
+    /// the client otherwise plays one by itself every ten seconds. False when they are not in the
+    /// room, carry nothing or carry what can only be held (a hand item above 999).
+    /// </summary>
+    [HotelCall(HotelCallContext.NotFromItsGrain)]
+    Task<bool> UseHandItemAsync(RoomId room, PlayerId player, CancellationToken ct);
+
+    /// <summary>
     /// Kicks the player out of the room as <paramref name="by"/> would from the client: the room's
     /// "who can kick" setting, rights and ranks decide, and <paramref name="by"/> must outrank
     /// them. The player goes back to the hotel view. False when they are not in the room or

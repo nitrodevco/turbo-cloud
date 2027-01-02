@@ -19,6 +19,7 @@ public sealed class AchievementConfig
     public int FactRetentionDays { get; set; } = 30;
 
     /// <summary>Hotel-provided PNG badge asset directory, checked on catalog import.</summary>
+    [StartupSetting]
     public string BadgeAssetDirectory { get; set; } = "";
 
     /// <summary>

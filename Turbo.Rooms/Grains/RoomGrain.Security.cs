@@ -73,22 +73,23 @@ public sealed partial class RoomGrain
         }
     }
 
-    public async Task RemoveRightsFromPlayerAsync(
+    public async Task RemoveRightsFromPlayersAsync(
         ActionContext ctx,
-        PlayerId playerId,
+        ImmutableArray<PlayerId> playerIds,
         CancellationToken ct
     )
     {
         try
         {
-            await SecurityModule.RemoveRightsFromPlayerAsync(ctx, playerId, ct);
+            await SecurityModule.RemoveRightsFromPlayersAsync(ctx, playerIds, ct);
         }
         catch (Exception ex)
         {
             _logger.LogError(
                 ex,
-                "Failed to remove rights from player {PlayerId} in room {RoomId}",
-                playerId,
+                "Failed to remove the rights of {Count} players by {PlayerId} in room {RoomId}",
+                playerIds.Length,
+                ctx.PlayerId,
                 _state.RoomId
             );
         }

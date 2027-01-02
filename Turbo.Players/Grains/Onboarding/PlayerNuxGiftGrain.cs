@@ -12,11 +12,13 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Players;
 using Turbo.Players.Configuration;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Nux;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Pets.Providers;
 using Turbo.Primitives.Pets.Snapshots;
+using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Grains;
 using Turbo.Primitives.Players.Onboarding.Snapshots;
 
@@ -155,6 +157,15 @@ internal sealed class PlayerNuxGiftGrain : Grain, IPlayerNuxGiftGrain
             if (await TakeAsync(step, selection.GiftIndex, ct))
                 taken++;
         }
+
+        // Where the gift went, as Habbo's own texts for it say ("You can find it in your
+        // inventory"). That its arrow is what shows it is inferred.
+        if (taken > 0)
+            await _grainFactory.SendComposerToPlayerAsync(
+                _state.PlayerId,
+                new ElementPointerMessageComposer { Element = ClientHintElementType.Inventory },
+                ct
+            );
 
         return taken;
     }

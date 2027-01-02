@@ -8,11 +8,15 @@ public class PluginConfig
 {
     public const string SECTION_NAME = "Turbo:Plugin";
 
+    /// <summary>The folder plugins are installed in and loaded from.</summary>
+    [StartupSetting]
     public string PluginFolderPath { get; init; } =
         Path.Combine(AppContext.BaseDirectory, "plugins");
 
     public int DebounceMs { get; init; } = 500;
 
+    /// <summary>Plugins loaded from where they are developed, one folder each.</summary>
+    [StartupSetting]
     public string[] DevPluginPaths { get; init; } = [];
     public bool HotReloadEnabled { get; init; } = true;
 
@@ -66,7 +70,8 @@ public class PluginConfig
     /// </summary>
     public string[] AllowedSources { get; init; } = [];
 
-    /// <summary>GitHub's REST API; another for GitHub Enterprise.</summary>
+    /// <summary>GitHub's REST API; another for GitHub Enterprise. It is sent the linked repositories' tokens.</summary>
+    [StartupSetting]
     [UrlSetting]
     public string GitHubApiUrl { get; init; } = "https://api.github.com";
 

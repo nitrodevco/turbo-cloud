@@ -10,6 +10,7 @@ using Turbo.Contracts.Approvals;
 using Turbo.Contracts.Plugins;
 using Turbo.Plugins;
 using Turbo.Primitives.Plugins;
+using Turbo.Primitives.Settings;
 
 namespace Turbo.Ai;
 
@@ -33,6 +34,7 @@ public sealed class AiModule : IHostPluginModule
         );
 
         services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ISettingsChangeGuard, AiKeyGuard>();
         services.AddSingleton<IAiDriver, AnthropicDriver>();
         services.AddSingleton<IAiDriver, OpenAiCompatibleDriver>();
         services.TryAddSingleton<IAiStore, DbAiStore>();

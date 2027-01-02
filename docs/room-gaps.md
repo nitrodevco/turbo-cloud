@@ -9,7 +9,7 @@
     - [NFT](#nft)
     - [Furni and products](#furni-and-products)
 - [2. Complete on the wire, but nothing known causes them](#2-complete-on-the-wire-but-nothing-known-causes-them)
-- [3. Missing and needing a decision on what it means](#3-missing-and-needing-a-decision-on-what-it-means)
+- [3. Sent for a reason we inferred](#3-sent-for-a-reason-we-inferred)
 - [4. Rules written but not enforced](#4-rules-written-but-not-enforced)
 - [5. Wired](#5-wired)
     - [Known wired bugs](#known-wired-bugs)
@@ -95,23 +95,30 @@ furni, `vote_majority` and `vote_machine`. The catalogue does not sell a chat st
 
 Each of these has a composer and serializer that match the client byte for byte. What is
 missing is a reason to send one: the client never asks for any of them, and no text, furni or
-wired box points at what the real server sends them for. Wiring one to an invented trigger would
-be a guess, so each waits for a decision.
+wired box points at what the real server sends them for. Turbo sends none of them by itself: the
+first two go out when a plugin asks through the hotel API, the last waits for a decision.
 
-| What | Shape | What the client does |
-| --- | --- | --- |
-| `UseObjectMessage` | `roomIndex:int, flag:int` | Plays the avatar's "use" animation of whatever it carries while the flag is above 0 (`AvatarVisualization`). The client already loops that animation itself for drinks (hand items 999 and below), so it would only change things for hand items of 1000 and up. |
-| `BotSkillListUpdateMessage` | `botId:int`, then `{id:int, data:string}` pairs | Replaces the bot menu's whole skill list. Only skills 7 (link), 8 (NUX step) and 14 (navigator search) read their data, so it belongs to hotel-run guide bots. A player's bot keeps `BotConfig.Skills` for life and never needs it. |
-| `ShowEnforceRoomCategoryDialogMessage` | — | Asks the owner to pick a room category. Nothing on the server forces a category. |
+| What | Shape | What the client does | Sent for |
+| --- | --- | --- | --- |
+| `UseObjectMessage` | `roomIndex:int, flag:int` | Plays the avatar's "use" animation of whatever it carries while the flag is above 0 (`AvatarVisualization`). The client already loops that animation itself for drinks (hand items 999 and below), a second in every ten from five seconds after the item is taken, and undoes one sent within that loop. Hand items of 1000 and up have no use pose: it would draw the first drink. | `IHotelRooms.UseHandItemAsync`: the item is carried anew, which restarts the client's loop, then used for a second. Refused above 999 (`HandItems`). |
+| `BotSkillListUpdateMessage` | `botId:int`, then `{id:int, data:string}` pairs | Replaces the bot menu's whole skill list. Only skills 7 (link), 8 (NUX step) and 14 (navigator search) read their data, so it belongs to hotel-run guide bots. A player's bot keeps `BotConfig.Skills` for life and never needs it. | `IHotelBots.SetMenuAsync`, for links and navigator searches: the bot's own skills and then the commands, to the room and to everyone who enters. Skill 8 is not offered, as nothing answers its step. |
+| `ShowEnforceRoomCategoryDialogMessage` | — | Asks the owner to pick a room category. Nothing on the server forces a category. | Nothing. |
 
-## 3. Missing and needing a decision on what it means
+## 3. Sent for a reason we inferred
 
-- `RoomMessageNotificationMessage` — composer has no payload. The client reads
-  `roomId:int, roomName:string, messageCount:int` and shows a bubble from
-  `notifications.text.room.messages.posted`, a text the hotel's `ExternalTexts.json` does not
-  have, so with today's texts it draws nothing at all. The packet sits beside the post-it
-  messages, which suggests "N notes were left in your room", but nothing confirms it.
-- `SpecialSystemChatMessage` — no composer; nitro-next listens for it.
+What these are sent for was read off the client, not recorded on Habbo. A recording that shows
+otherwise wins.
+
+- `RoomMessageNotificationMessage` (`roomId:int, roomName:string, messageCount:int`) — sent to a
+  room's owner who is online and not in the room when someone else leaves a note on its post-it
+  wall, with the notes left since the owner was last in (or the room loaded). The packet sits
+  beside the post-it messages and its fields read "N notes were left in your room". The client
+  shows a bubble from `notifications.text.room.messages.posted`, **a text neither Habbo's served
+  texts nor ours have**, so it draws nothing until the hotel adds one (Gamedata > Texts), with
+  `%room_name%` and `%messages_count%` in it.
+- `SpecialSystemChatMessage` (`roomIndex:int, type:int`) — sent with avatar expression 67. The
+  client knows one type, 67, which it names after that expression, and writes the bubble itself.
+  That every 67 gets one is inferred.
 
 ## 4. Rules written but not enforced
 

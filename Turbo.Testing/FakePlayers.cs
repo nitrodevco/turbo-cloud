@@ -41,6 +41,9 @@ public sealed class FakePlayer
     /// <summary>The hotel's own accounts (bots, staff accounts marked so): never on a toplist, nor in circulation.</summary>
     public bool IsSystemAccount { get; set; }
 
+    /// <summary>The hand item they carry in the room they are in, 0 for none.</summary>
+    public int HandItem { get; set; }
+
     public int Respects { get; set; }
 
     /// <summary>The respects the player gave other players.</summary>

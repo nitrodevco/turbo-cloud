@@ -121,6 +121,7 @@ public sealed partial class RoomGrain
                     .OfType<AreaHideDataSnapshot>(),
             ],
             WiredVisualization = [.. WiredVisualizationSystem.GetVisualizationEntryState()],
+            BotMenus = [.. BotModule.GetCommandMenus()],
         };
 
     /// <summary>

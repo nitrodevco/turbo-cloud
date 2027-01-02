@@ -168,8 +168,11 @@ make_folders() {
   # the web server does.
   install -d -m 755 "$DIR" "$DIR/caddy" /etc/turbo
   # What the web server reads is open to it. The rest, with the hotel's passwords, is its own.
-  install -d -m 755 -o "$RUN_AS" -g "$RUN_AS" "$DIR/www" "$DIR/www/assets"
+  install -d -m 755 -o "$RUN_AS" -g "$RUN_AS" "$DIR/www"
   install -d -m 750 -o "$RUN_AS" -g "$RUN_AS" "$DIR/home" "$DIR/state"
+  # Made by the hotel's user, not by root: it is in that user's own folder, where a link in its place
+  # would have root give away whatever the link leads to.
+  (cd / && as_turbo mkdir -p -m 755 "$DIR/www/assets")
 }
 
 # What a part is called where it comes from.

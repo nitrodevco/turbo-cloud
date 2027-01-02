@@ -28,7 +28,7 @@ public sealed partial class RoomFurniModule
         int wallOffset,
         Rotation rot,
         CancellationToken ct,
-        Func<Task>? beforeShown = null
+        Func<Task<bool>>? beforeShown = null
     )
     {
         if (!await ValidateNewWallItemPlacementAsync(ctx, item, x, y, z, wallOffset, rot))
@@ -52,9 +52,14 @@ public sealed partial class RoomFurniModule
         item.MarkDirty();
 
         // What has to reach the player before the item does (their inventory losing it): a
-        // direct send made now is ahead of the room's publish.
-        if (beforeShown is not null)
-            await beforeShown();
+        // direct send made now is ahead of the room's publish. False when the item turns out not
+        // to be theirs any more: it goes again, and the room never saw it.
+        if (beforeShown is not null && !await beforeShown())
+        {
+            await ObjectModule.RemoveObjectAsync(ctx, item, ct, announce: false);
+
+            return false;
+        }
 
         // Placed in a hidden area: it is there, and out of sight like the rest of the area.
         if (!IsHidden(item))

@@ -363,7 +363,8 @@ public sealed class AiProviders(
         }
     }
 
-    private static string? Key(AiConfig config, string name) =>
+    /// <summary>The key saved for the provider, its name's case ignored; null when it has none.</summary>
+    internal static string? Key(AiConfig config, string name) =>
         config.Keys.TryGetValue(name, out var key)
             ? key
             : config

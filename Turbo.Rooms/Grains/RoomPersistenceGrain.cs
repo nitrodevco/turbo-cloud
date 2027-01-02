@@ -509,16 +509,20 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
         return Task.CompletedTask;
     }
 
-    public Task WritePlacementAsync(
+    public async Task<bool> WritePlacementAsync(
         RoomId roomId,
         RoomItemSnapshot item,
         MovementCause cause,
         CancellationToken ct
     )
     {
-        _state.PendingCustodyWrites.Enqueue(new CustodyPlacement(item, cause));
+        var placement = new CustodyPlacement(item, cause);
 
-        return FlushCustodyWritesAsync(ct);
+        _state.PendingCustodyWrites.Enqueue(placement);
+
+        await FlushCustodyWritesAsync(ct);
+
+        return !placement.IsRefused;
     }
 
     public Task WritePickupAsync(
@@ -569,7 +573,9 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
 
     /// <summary>
     /// A borrowed furni has no owner: used up, it goes back to the club. Anything else is
-    /// destroyed. Both leave through the custody, with their movement.
+    /// destroyed. Both leave through the custody, with their movement. An item without a row in
+    /// this room throws, or the caller would grant what it was worth while its real holder keeps
+    /// it; a temporary furni never has one, and nothing is granted for it.
     /// </summary>
     private async Task DestroyUsedUpAsync(
         TurboDbContext dbCtx,
@@ -585,11 +591,12 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
             return;
         }
 
+        if (FurniIdBands.IsTemporary(item.ObjectId))
+            return;
+
         if (!await _custody.DestroyInRoomAsync(dbCtx, _state.RoomId, item, cause, ct))
-            _logger.LogWarning(
-                "Used-up item {ItemId} has no row in room {RoomId}; nothing deleted",
-                item.ObjectId,
-                _state.RoomId
+            throw new InvalidOperationException(
+                $"Used-up item {item.ObjectId} has no row in room {_state.RoomId}"
             );
     }
 
@@ -597,29 +604,17 @@ internal sealed class RoomPersistenceGrain : Grain, IRoomPersistenceGrain
     {
         switch (write)
         {
-            case CustodyDestroy destroy:
-                await _dbCtxFactory.InTransactionAsync(
-                    async dbCtx =>
-                    {
-                        await DestroyUsedUpAsync(dbCtx, destroy.Item, destroy.Cause, ct);
-
-                        return UnitOfWork.Commit(true);
-                    },
+            case CustodyPlacement placement:
+                placement.IsRefused = !await _custody.PlaceInRoomAsync(
+                    _state.RoomId,
+                    placement.Item,
+                    placement.Cause,
                     ct
                 );
 
-                break;
-            case CustodyPlacement placement:
-                if (
-                    !await _custody.PlaceInRoomAsync(
-                        _state.RoomId,
-                        placement.Item,
-                        placement.Cause,
-                        ct
-                    )
-                )
-                    _logger.LogError(
-                        "Item {ItemId} was placed in room {RoomId} but is not in the inventory of player {OwnerId}; not written",
+                if (placement.IsRefused)
+                    _logger.LogWarning(
+                        "Item {ItemId} was put down in room {RoomId} but is not in the inventory of player {OwnerId}; not written",
                         placement.Item.ObjectId,
                         _state.RoomId,
                         placement.Item.OwnerId

@@ -35,7 +35,7 @@ public static class WiredAvatarActionMatcher
 
     /// <summary>
     /// Puts what the room reported into the numbering of the wired editor's action list. False
-    /// for something that list has no entry for (crying), which then matches no box.
+    /// for something that list has no entry for (crying, jumping), which then matches no box.
     /// </summary>
     public static bool TryTranslate(
         AvatarPerformsActionEvent evt,
@@ -53,7 +53,7 @@ public static class WiredAvatarActionMatcher
                 AvatarExpressionType.Blow => WiredAvatarActionType.Blow,
                 AvatarExpressionType.Laugh => WiredAvatarActionType.Laugh,
                 AvatarExpressionType.Respect => WiredAvatarActionType.Respect,
-                AvatarExpressionType.Jump => WiredAvatarActionType.Jump,
+                AvatarExpressionType.Expression67 => WiredAvatarActionType.Expression67,
                 _ => null,
             },
             AvatarActionType.Posture => (AvatarPostureType)evt.Value switch
@@ -148,7 +148,7 @@ public static class WiredAvatarActionMatcher
             WiredAvatarActionType.Blow => AvatarExpressionType.Blow,
             WiredAvatarActionType.Laugh => AvatarExpressionType.Laugh,
             WiredAvatarActionType.Respect => AvatarExpressionType.Respect,
-            WiredAvatarActionType.Jump => AvatarExpressionType.Jump,
+            WiredAvatarActionType.Expression67 => AvatarExpressionType.Expression67,
             _ => null,
         };
 
@@ -158,7 +158,7 @@ public static class WiredAvatarActionMatcher
         {
             AvatarExpressionType.Wave => 5000,
             AvatarExpressionType.Blow => 1400,
-            AvatarExpressionType.Jump => 700,
+            AvatarExpressionType.Expression67 => 990,
             _ => 2000,
         };
 }

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Orleans;
+using Turbo.Primitives.Messages.Outgoing.Room.Bots;
 using Turbo.Primitives.Networking;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
@@ -50,4 +51,8 @@ public sealed record RoomEntryViewSnapshot
     /// </summary>
     [Id(11)]
     public ImmutableArray<IComposer> WiredVisualization { get; init; } = [];
+
+    /// <summary>The menus of the bots the hotel gave commands to, sent once the bots are known.</summary>
+    [Id(12)]
+    public ImmutableArray<BotSkillListUpdateMessageComposer> BotMenus { get; init; } = [];
 }

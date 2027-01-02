@@ -33,11 +33,11 @@ internal abstract record CustodyWrite(MovementCause Cause);
 
 /// <summary>An item put down in the room from its owner's inventory.</summary>
 internal sealed record CustodyPlacement(RoomItemSnapshot Item, MovementCause Cause)
-    : CustodyWrite(Cause);
-
-/// <summary>An item a use took out of the room for good.</summary>
-internal sealed record CustodyDestroy(RoomItemSnapshot Item, MovementCause Cause)
-    : CustodyWrite(Cause);
+    : CustodyWrite(Cause)
+{
+    /// <summary>The write found the item no longer in that inventory, and changed nothing.</summary>
+    public bool IsRefused { get; set; }
+}
 
 /// <summary>Items that left the room for the inventories their snapshots name.</summary>
 internal sealed record CustodyPickup(IReadOnlyList<RoomItemSnapshot> Items, MovementCause Cause)

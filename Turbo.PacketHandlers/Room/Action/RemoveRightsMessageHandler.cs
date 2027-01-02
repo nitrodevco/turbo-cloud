@@ -21,11 +21,9 @@ public class RemoveRightsMessageHandler(IGrainFactory grainFactory)
         if (ctx is null || ctx.RoomId <= 0 || message.PlayerIds.Count < 1)
             return;
 
-        var roomGrain = _grainFactory.GetRoomGrain(ctx.RoomId);
-
-        foreach (var playerId in message.PlayerIds)
-            await roomGrain
-                .RemoveRightsFromPlayerAsync(ctx.AsActionContext(), playerId, ct)
-                .ConfigureAwait(false);
+        await _grainFactory
+            .GetRoomGrain(ctx.RoomId)
+            .RemoveRightsFromPlayersAsync(ctx.AsActionContext(), [.. message.PlayerIds], ct)
+            .ConfigureAwait(false);
     }
 }

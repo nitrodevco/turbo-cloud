@@ -298,6 +298,33 @@ public sealed class AssetPublishTests : IDisposable
             .BeFalse();
     }
 
+    /// <summary>
+    /// A password left out of an edit is kept, so a target pointed at another server handed that
+    /// server the password of the real one at the next test or publish.
+    /// </summary>
+    [Theory]
+    [InlineData("elsewhere.example.com", 0, PublishProtocol.Ftp, false)]
+    [InlineData("ftp.example.com", 2121, PublishProtocol.Ftp, false)]
+    [InlineData("ftp.example.com", 0, PublishProtocol.Sftp, false)]
+    [InlineData("FTP.example.com", 0, PublishProtocol.Ftp, true)]
+    public async Task A_saved_password_stays_with_the_server_it_was_saved_for(
+        string host,
+        int port,
+        PublishProtocol protocol,
+        bool kept
+    )
+    {
+        var target = await _hotel.Publishing.CreateTargetAsync(Ftp("secret"), Ct);
+        var moved = Ftp(null) with { Host = host, Port = port, Protocol = protocol };
+
+        (await _hotel.Publishing.UpdateTargetAsync(target.Id, moved, Ct))!
+            .HasPassword.Should()
+            .Be(kept);
+        (await _hotel.Publishing.UpdateTargetAsync(target.Id, moved with { Password = "new" }, Ct))!
+            .HasPassword.Should()
+            .BeTrue();
+    }
+
     [Theory]
     [InlineData("", PublishProtocol.Folder, "", "C:/web")]
     [InlineData(

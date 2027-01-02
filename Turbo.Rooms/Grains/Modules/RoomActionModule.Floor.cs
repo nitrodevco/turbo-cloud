@@ -57,7 +57,14 @@ public sealed partial class RoomActionModule
         )
             return false;
 
-        await WritePlacementAsync(ctx, item, ct);
+        // Traded away between the inventory's answer and now: it is someone else's, so it does
+        // not stand here, where its use would pay out what its new owner holds.
+        if (!await WritePlacementAsync(ctx, item, ct))
+        {
+            await ObjectModule.RemoveObjectAsync(ctx, item, ct);
+
+            return false;
+        }
 
         var inventory = GrainFactory.GetInventoryGrain(item.OwnerId);
 
@@ -69,8 +76,13 @@ public sealed partial class RoomActionModule
     /// <summary>
     /// Writes now that the item left its owner's inventory for this room, before the inventory
     /// lets go of it: a row still in the inventory after the room took it could be traded away.
+    /// False when it has been already.
     /// </summary>
-    private Task WritePlacementAsync(ActionContext ctx, IRoomItem item, CancellationToken ct) =>
+    private Task<bool> WritePlacementAsync(
+        ActionContext ctx,
+        IRoomItem item,
+        CancellationToken ct
+    ) =>
         _roomGrain
             ._grainFactory.GetRoomPersistenceGrain(_roomGrain.RoomId)
             .WritePlacementAsync(

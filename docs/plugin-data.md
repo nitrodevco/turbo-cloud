@@ -380,7 +380,9 @@ nothing of it is a setting, it is the hotel's data (`gamedata_themes`, `player_t
   it connects the client posts `{ "ticket": "<its login ticket>", "theme": "<staff's preview>" }`
   there (the ticket is looked at, not used up) and gets `{ theme, variables, choices, chosen }`;
   `variables` are its theme's merged variables, built once per theme, or null when they are the
-  file's own. A client never takes the address from its page's query: the ticket goes there.
+  file's own. A client never takes the address from its page's query: the ticket goes there. For
+  the same reason the hotel alone writes the variable: the panel, an import and a pack can't set it,
+  and a stored value never reaches the file.
 - **Choosing**: the client's **Other settings** lists **Hotel default** and the themes the player
   may choose; picking one sends the Turbo named message `turbo.theme.choose { key }` (answered
   `turbo.theme.chosen { key, ok, message }`, `docs/plugin-messages.md`). A kept choice is followed

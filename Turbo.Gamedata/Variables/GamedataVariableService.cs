@@ -50,7 +50,11 @@ internal sealed class GamedataVariableService(
     /// The variables the hotel keeps itself, as it keeps the ones that follow a file: a client
     /// config's import neither sets nor removes them.
     /// </summary>
-    public static readonly IReadOnlyList<string> MANAGED = [PublishedPets.PET_TYPES_VARIABLE];
+    public static readonly IReadOnlyList<string> MANAGED =
+    [
+        PublishedPets.PET_TYPES_VARIABLE,
+        ExternalVariablesFile.THEME_SESSION_URL,
+    ];
 
     private readonly GamedataConfig _config = config.Value;
 
@@ -870,7 +874,10 @@ internal sealed class GamedataVariableService(
         return changeSet.ToSnapshot(changeSet.Changes!.Count);
     }
 
-    /// <summary>A key the hotel can keep: not empty, not too long.</summary>
+    /// <summary>
+    /// A key staff can give a value: not empty, not too long, and not the address clients send
+    /// their login tickets to (<see cref="ExternalVariablesFile.THEME_SESSION_URL"/>).
+    /// </summary>
     internal static string CheckKey(string key)
     {
         key = key.Trim();
@@ -881,6 +888,18 @@ internal sealed class GamedataVariableService(
         if (key.Length > GamedataVariableEntity.KEY_MAX_LENGTH)
             throw new ArgumentException(
                 $"A key can be at most {GamedataVariableEntity.KEY_MAX_LENGTH} characters.",
+                nameof(key)
+            );
+
+        if (
+            string.Equals(
+                key,
+                ExternalVariablesFile.THEME_SESSION_URL,
+                StringComparison.OrdinalIgnoreCase
+            )
+        )
+            throw new ArgumentException(
+                $"The hotel writes {ExternalVariablesFile.THEME_SESSION_URL} itself: clients send their login tickets there.",
                 nameof(key)
             );
 

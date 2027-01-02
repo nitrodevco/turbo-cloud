@@ -4,6 +4,7 @@ using Turbo.Operations.Commands;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Messages.Outgoing.Moderation;
 using Turbo.Primitives.Messages.Outgoing.Notifications;
+using Turbo.Primitives.Messages.Outgoing.Quest;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Rooms.Snapshots;
 using Turbo.Tests.Support;
@@ -21,6 +22,7 @@ public class AnnouncementCommandsTests : OperatorCommandsTestBase
         Hotel.Commands.Register([
             new WarnCommand(Grains, sessions, Config),
             new AlertCommand(Grains, sessions, Config),
+            new PopupCommand(Grains, sessions, Config),
             new RoomAlertCommand(Grains, Config),
             new HotelAlertCommand(Grains, sessions, Config),
             new EventAlertCommand(Grains, sessions, texts, Config),
@@ -57,6 +59,27 @@ public class AnnouncementCommandsTests : OperatorCommandsTestBase
             .Which.Message.Should()
             .Be("Please stop.");
         staff.Replies.Should().Equal("Sent to 1 players.");
+        SentTo(BOB).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Popup_ShowsOnePlayerThePicture_AndARoomfulNeedsTheMassNode()
+    {
+        const string PICTURE = "https://hotel.example/picture.png";
+        var staff = Staff(PermissionNodes.Command.POPUP);
+
+        await Hotel.RunAsync("popup", staff, $"alice {PICTURE}");
+
+        SentTo(ALICE)
+            .OfType<EpicPopupMessageComposer>()
+            .Should()
+            .ContainSingle()
+            .Which.ImageUri.Should()
+            .Be(PICTURE);
+        staff.Replies.Should().Equal("Sent to 1 players.");
+
+        await Hotel.RunAsync("popup", staff, $"@online {PICTURE}");
+
         SentTo(BOB).Should().BeEmpty();
     }
 

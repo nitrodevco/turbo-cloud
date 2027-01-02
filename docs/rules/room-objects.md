@@ -259,8 +259,9 @@ plugin authors.
   composers nitro-next constructs and the messages it listens to with the handlers that do
   something and the composers something sends. Its "stub" and "unsent" are heuristics, so read
   the file before acting on a line. What it still lists, and why, is kept in
-  [docs/room-gaps.md](../room-gaps.md): rented furni, talent shows, and `UseObject` and
-  `BotSkillListUpdate`, whose composers are complete but which nothing known causes.
+  [docs/room-gaps.md](../room-gaps.md): rented furni and talent shows. `UseObject` and
+  `BotSkillListUpdate` have no known cause, so only a plugin's call sends them
+  (`IHotelRooms.UseHandItemAsync`, `IHotelBots.SetMenuAsync`).
   `SpecialRoomEffect` is sent by the `:roomeffect` room command.
 - The configuration furni (`FurnitureConfigurationControlLogic`: the Invisible Furni
   Controller, the Handitem blocker, the `:chooser` disabler and the Camera Disabler) each switch
@@ -512,6 +513,10 @@ plugin authors.
   (`RoomObjectModule.AttatchObjectAsync`), a pickup removes it and hands it to no inventory, and
   `ReturnItemsToOwnersAsync` lets them go the same way. A new path that persists or returns room
   items needs the same check.
+- **What uses itself up for something to keep refuses a furni that isn't owned outright**: a use
+  through `IsOwnedOutrightBy`, anything else through `IsBorrowedOrTemporary`. Every copy of one
+  monsterplant seed grew a plant, and a copied breeding nest gave a baby. Add such a logic to
+  `WiredActionPlaceFurni.CanBeCopied`'s list too, which both the save and the run ask.
 - They cost nobody anything, so the room caps them (`RoomConfig.TemporaryFurniMax`); a stack on
   a repeater would otherwise fill the room. Reaching the cap or a blocked tile is not an error.
 - A removed one's id is handed to the next, and the ids start again at the band's first each
@@ -534,6 +539,14 @@ plugin authors.
   `FacingAfterMove` themselves, because crackable rewards, present contents and temporary furni
   place through the same entry point at ways of their own, and Habbo's rule is for a player's
   request.
+- **A placement the custody refuses is taken back.** `WritePlacementAsync` answers false when the
+  player's inventory no longer holds the item: a trade committed between the inventory's answer and
+  the room's write. The room logged that and kept the item, so its first owner could redeem there
+  what its new owner held. Every caller removes it, and a use of an item with no row in the room
+  throws (`WriteUseAsync`), so nothing is granted for it. A write that failed is not a refusal: it
+  stays queued.
+- **`RemoveItem` destroys a post-it or a photo, nothing else**: the client sends it from those two
+  widgets alone. It took any wall item, so a room's owner could destroy a guest's.
 - **A bounds question returns false; it does not throw.** `RoomMapModule.GetTileIdForSize` /
   `TryGetTileIds` answer by coordinate. It used to throw while its callers checked for `false`,
   and the wired movers guarded it three ways (a pre-check, a `try`, nothing).

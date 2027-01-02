@@ -176,6 +176,21 @@ internal sealed partial class CatalogPurchaseGrain : Grain, ICatalogPurchaseGrai
             throw new CatalogPurchaseException(CatalogPurchaseErrorType.OfferNotFound);
         }
 
+        // A limited series is sold by its raffle alone (CatalogLtdRaffleGrain), which numbers
+        // each copy and counts what is left. Bought here it would be an unnumbered copy, and as
+        // many of them as the buyer could pay for. The handler of a normal purchase sends the
+        // buyer to the raffle, but it is not the only packet that names an offer.
+        if (offer.Products.Any(x => x.UniqueSize > 0))
+        {
+            _logger.LogWarning(
+                "Player {PlayerId} tried to buy limited offer {OfferId} past its raffle",
+                this.GetPlayerId(),
+                offerId
+            );
+
+            throw new CatalogPurchaseException(CatalogPurchaseErrorType.OfferNotFound);
+        }
+
         await ValidateClubLevelAsync(offer, ct);
 
         // Paid for is the quantity; given is that and the free items the bulk-buy ruleset earns

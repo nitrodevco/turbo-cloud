@@ -23,9 +23,14 @@ public partial interface IRoomGrain
         CancellationToken ct
     );
     public Task GiveRightsToPlayerAsync(ActionContext ctx, PlayerId playerId, CancellationToken ct);
-    public Task RemoveRightsFromPlayerAsync(
+
+    /// <summary>
+    /// Takes away the rights of those of the players who have them, in one go. Owner only, and
+    /// not in a group's room, whose rights come from the group.
+    /// </summary>
+    public Task RemoveRightsFromPlayersAsync(
         ActionContext ctx,
-        PlayerId playerId,
+        ImmutableArray<PlayerId> playerIds,
         CancellationToken ct
     );
 

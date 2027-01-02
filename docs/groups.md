@@ -537,7 +537,7 @@ grain call returns. Everything below keeps to that.
 - `RoomSecurityModule.GetControllerLevelAsync` fills in its commented branch: owner →
   `Owner`; guild owner or admin → `GroupAdmin`; member, when `rightsLevel == Members` →
   `GroupRights`. `CanManipulateFurniAsync`'s `canGroupDecorate` becomes that check.
-  `GiveRightsToPlayerAsync`, `RemoveRightsFromPlayerAsync`, `RemoveAllRightsAsync` and
+  `GiveRightsToPlayerAsync`, `RemoveRightsFromPlayersAsync`, `RemoveAllRightsAsync` and
   `RemoveOwnRightsAsync` already refuse outright in a group room and stay that way — group rights
   are not per-player rights.
 - A rank change, a join, a kick or a rights-level change calls

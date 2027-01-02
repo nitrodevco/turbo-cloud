@@ -126,7 +126,9 @@ until `Turbo:Onboarding:GiftDays` (7) days after sign-up; 0 offers them whatever
 The window cannot be closed, so a reload or a room change brings it back at the next room. Picks
 of a step not due, already picked or naming furni or a pet the hotel does not have are left out,
 and the step stays open. A pick is kept as a free product claim (`player_product_claims`, claim id
-`nux:<day>:<step>`); the gifts are moved with cause `onboarding.gift`.
+`nux:<day>:<step>`); the gifts are moved with cause `onboarding.gift`. A pick that gave something points the
+client's hint arrow at the inventory button (`ElementPointer`); that Habbo does so is inferred from
+its text for the first gift, "You can find it in your inventory".
 
 What Habbo offers and when is not recorded: its texts speak of a gift on the second day ("For your
 gift today, you have three options" - a cat, a dog or a pig) and a refrigerator on the first.

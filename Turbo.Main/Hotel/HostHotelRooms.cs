@@ -141,6 +141,14 @@ internal sealed class HostHotelRooms(
             .WhisperToPlayerAsync(player, text, ct)
             .ConfigureAwait(false);
 
+    public async Task<bool> UseHandItemAsync(RoomId room, PlayerId player, CancellationToken ct) =>
+        await grains.GetRoomDirectoryGrain().GetRoomPopulationAsync(room, ct).ConfigureAwait(false)
+            > 0
+        && await grains
+            .GetRoomGrain(room)
+            .UseHandItemAsync(ActionContext.CreateForPlayer(player, room), ct)
+            .ConfigureAwait(false);
+
     /// <summary>As the admin panel's kick: the room grain's rules for <paramref name="by"/>, then the player is sent out.</summary>
     public Task<bool> KickAsync(RoomId room, PlayerId player, PlayerId by, CancellationToken ct) =>
         roomService.KickPlayerAsync(ActionContext.CreateForPlayer(by, room), player, ct);

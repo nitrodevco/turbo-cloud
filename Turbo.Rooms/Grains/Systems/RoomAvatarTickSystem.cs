@@ -71,6 +71,9 @@ public sealed class RoomAvatarTickSystem(RoomGrain roomGrain) : RoomGrainCompone
                 if (avatar.EffectEndsAtMs > 0 && now >= avatar.EffectEndsAtMs)
                     await AvatarModule.PutKeptEffectBackAsync(avatar, ct);
 
+                if (avatar.HandItemUseEndsAtMs > 0 && now >= avatar.HandItemUseEndsAtMs)
+                    await AvatarModule.EndHandItemUseAsync(avatar, ct);
+
                 RevertHead(avatar, now);
                 CheckIdle(avatar, now);
                 await CheckIdleKickAsync(avatar, now, ct);

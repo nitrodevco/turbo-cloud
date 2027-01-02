@@ -4034,6 +4034,12 @@ internal sealed class PacketTables(PacketIdMap ids)
                 )
             },
             {
+                typeof(SpecialSystemChatMessageComposer),
+                new SpecialSystemChatMessageComposerSerializer(
+                    ids.Outgoing(MessageComposer.SpecialSystemChatMessageComposer)
+                )
+            },
+            {
                 typeof(UserTypingMessageComposer),
                 new UserTypingMessageComposerSerializer(
                     ids.Outgoing(MessageComposer.UserTypingMessageComposer)

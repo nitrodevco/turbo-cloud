@@ -289,7 +289,8 @@ public sealed class WiredRoom
     /// </summary>
     public Turbo.Rooms.Object.Furniture.Wall.RoomWallItem AddWallItem(
         int id,
-        int? definitionId = null
+        int? definitionId = null,
+        string className = "wall_lamp"
     )
     {
         var item = new Turbo.Rooms.Object.Furniture.Wall.RoomWallItem
@@ -301,7 +302,7 @@ public sealed class WiredRoom
             {
                 Id = definitionId ?? 2000 + id,
                 SpriteId = definitionId ?? 2000 + id,
-                Name = "wall_lamp",
+                Name = className,
                 ProductType = ProductType.Wall,
                 FurniCategory = FurnitureCategory.Default,
                 LogicName = "default_wall",

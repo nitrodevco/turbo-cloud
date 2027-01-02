@@ -14,5 +14,7 @@ public enum WiredAvatarActionType
     Lay = 8,
     Sign = 10,
     Dance = 11,
-    Jump = 67,
+
+    /// <summary>The "67" gesture; the editor lists it without a label.</summary>
+    Expression67 = 67,
 }

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Inventory.Grains;
 using Turbo.Primitives.Messages.Outgoing.Inventory.Pets;
 using Turbo.Primitives.Pets;
@@ -225,6 +226,22 @@ public sealed class PetBreedingNestTests
     }
 
     /// <summary>
+    /// Breeding uses the nest up for a pet to keep, so a nest wired placed, which costs nothing
+    /// and comes back as often as the stack runs, takes no pets.
+    /// </summary>
+    [Fact]
+    public async Task A_nest_wired_placed_takes_no_pets()
+    {
+        var nest = AddNest(FurniIdBands.TemporaryMin);
+        var pet = await PlaceAsync(PET1, 6, 3);
+
+        (await BreedAsync(pet)).Should().BeFalse();
+        await TickAsync(pet);
+
+        nest.OccupantPetIds.Should().BeEmpty();
+    }
+
+    /// <summary>
     /// A pet is created on the tile it is put down on, so its first step went nowhere and never
     /// took the tile: until it first moved, another pet could be put down on it and anyone could
     /// walk onto it.
@@ -322,10 +339,10 @@ public sealed class PetBreedingNestTests
             ColorTag = -1,
         };
 
-    private FurniturePetBreedingNestLogic AddNest() =>
+    private FurniturePetBreedingNestLogic AddNest(int id = NEST) =>
         (FurniturePetBreedingNestLogic)
             _room
-                .AddFloorItem(NEST, 6, 6, "pet_breeding_nest", createLogic: (factory, ctx) =>
+                .AddFloorItem(id, 6, 6, "pet_breeding_nest", createLogic: (factory, ctx) =>
                     new FurniturePetBreedingNestLogic(factory, ctx)
                 )
                 .Logic;

@@ -170,7 +170,7 @@ one that counts down too: it fires as the counter counts to that time.
 
 Int 0 is the action from the "Action:" dropdown: 0 Wave (default), 1 Blow, 2 Laugh, 3 Thumbs
 up, 4 Awake, 5 Idle, 6 Sit, 7 Stand, 8 Lay, 10 Signs, 11 Dance, and 67, which has no label in the
-hotel's texts (`WiredAvatarActionType.Jump` here). Code 9 is not offered.
+hotel's texts: the client's own "67" gesture (`WiredAvatarActionType.Expression67`), not the jump. Code 9 is not offered.
 
 The text narrows a sign or a dance and is empty otherwise, which matches any:
 

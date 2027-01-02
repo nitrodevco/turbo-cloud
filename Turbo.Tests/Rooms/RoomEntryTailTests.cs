@@ -95,6 +95,19 @@ public sealed class RoomEntryTailTests
         tail.OfType<RaidProtectionCapabilityMessageComposer>().Single().CanManage.Should().BeTrue();
     }
 
+    /// <summary>The count of notes on the post-it wall starts over once the owner has been in.</summary>
+    [Fact]
+    public async Task Only_the_owner_walking_in_has_seen_the_notes_left_for_them()
+    {
+        _room.Harness.State.NotesSinceOwnerLeft = 3;
+
+        await EnterAsync(VISITOR);
+        _room.Harness.State.NotesSinceOwnerLeft.Should().Be(3);
+
+        await EnterAsync(OWNER);
+        _room.Harness.State.NotesSinceOwnerLeft.Should().Be(0);
+    }
+
     [Fact]
     public async Task A_visitor_without_rights_is_told_nothing_of_control()
     {

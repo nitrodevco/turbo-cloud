@@ -17,6 +17,7 @@ public sealed class AssetBundleConfig
     /// (<c>bundled/furniture</c>, <c>bundled/effects</c>, <c>bundled/pet</c>). A relative path is
     /// under the server's own folder. Every server converting into it must share it.
     /// </summary>
+    [StartupSetting]
     public string Directory { get; init; } = "assets";
 
     /// <summary>
@@ -84,9 +85,10 @@ public sealed class AssetBundleConfig
     public int PublishTimeoutSeconds { get; init; } = 30;
 
     /// <summary>
-    /// Cloudflare's API, which a target with a zone asks to purge what a publish sent. Only a
-    /// test points it elsewhere.
+    /// Cloudflare's API, which a target with a zone asks, with its token, to purge what a publish
+    /// sent. Only a test points it elsewhere.
     /// </summary>
+    [StartupSetting]
     public string CloudflareApiUrl { get; init; } = "https://api.cloudflare.com/client/v4";
 
     /// <summary>Addresses asked to be purged in one request; Cloudflare takes up to 30.</summary>

@@ -751,7 +751,11 @@ internal sealed class GamedataFileService(
                 ExternalVariablesFile.WithRoomTimezone(timezones);
 
         // Where a client asks for its own theme before it connects, while a player may draw
-        // another than the default: a theme in development, or one players may choose.
+        // another than the default: a theme in development, or one players may choose. Its login
+        // ticket goes there, so a row that names the address (written before it was refused, or
+        // brought back by an undo) never reaches the file.
+        variables.Remove(ExternalVariablesFile.THEME_SESSION_URL);
+
         if (themes.Values.Any(x => x.Status == ThemeStatus.Development || x.Selectable))
             variables[ExternalVariablesFile.THEME_SESSION_URL] =
                 ExternalVariablesFile.ThemeSessionAddress(addresses);

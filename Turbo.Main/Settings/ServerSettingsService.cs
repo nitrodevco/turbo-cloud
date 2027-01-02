@@ -12,6 +12,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.CommandLine;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.Configuration.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
@@ -133,6 +134,7 @@ internal sealed class ServerSettingsService : IServerSettings, IPluginSettingSec
                 return snapshot;
 
             await CheckStartsAsync(dbCtx, setting, json, ct).ConfigureAwait(false);
+            await CheckGuardsAsync(dbCtx, setting, json, ct).ConfigureAwait(false);
 
             // The history keeps the values as staff saw them.
             var before = row is null ? null : snapshot.Value;
@@ -225,6 +227,7 @@ internal sealed class ServerSettingsService : IServerSettings, IPluginSettingSec
                 return Get(setting.Path)!;
 
             await CheckStartsAsync(dbCtx, setting, after, ct).ConfigureAwait(false);
+            await CheckGuardsAsync(dbCtx, setting, after, ct).ConfigureAwait(false);
 
             var row = existing is null
                 ? null
@@ -261,7 +264,7 @@ internal sealed class ServerSettingsService : IServerSettings, IPluginSettingSec
 
     public async Task<bool> ResetAsync(string path, PlayerId player, CancellationToken ct)
     {
-        var (setting, snapshot) = Writable(path);
+        var (setting, snapshot) = Writable(path, puttingBack: true);
 
         await _writes.WaitAsync(ct).ConfigureAwait(false);
 
@@ -528,11 +531,14 @@ internal sealed class ServerSettingsService : IServerSettings, IPluginSettingSec
     }
 
     /// <summary>
-    /// The setting at the path, if the panel may change it: known, not one the panel stands on,
-    /// not one the environment sets. Throws <see cref="ArgumentException"/> otherwise.
+    /// The setting at the path, if the panel may change it: known, not one only the server's own
+    /// files change (<see cref="StartupSettingAttribute"/>), not one the environment sets. Throws
+    /// <see cref="ArgumentException"/> otherwise. An override from before its setting was one of
+    /// the files' may still be put back.
     /// </summary>
     private (ServerSettingRegistry.Setting Setting, ServerSettingSnapshot Snapshot) Writable(
-        string path
+        string path,
+        bool puttingBack = false
     )
     {
         var read = Current();
@@ -544,9 +550,9 @@ internal sealed class ServerSettingsService : IServerSettings, IPluginSettingSec
         )
             throw new ArgumentException($"There is no setting {path}.", nameof(path));
 
-        if (setting.Startup)
+        if (setting.Startup && !(puttingBack && snapshot.Source == ServerSettingSource.Panel))
             throw new ArgumentException(
-                $"{setting.Path} is one the panel stands on: change it in appsettings.json or the environment.",
+                $"{setting.Path} is changed on the server, not here: in appsettings.json or the environment.",
                 nameof(path)
             );
 
@@ -657,20 +663,7 @@ internal sealed class ServerSettingsService : IServerSettings, IPluginSettingSec
         if (sections.Count == 0)
             return;
 
-        var rows = await dbCtx
-            .ServerSettings.AsNoTracking()
-            .OrderBy(x => x.Id)
-            .Select(x => new { x.Path, x.Value })
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-        var now = rows.Select(x => (x.Path, x.Value)).ToList();
-        var changed = now.Where(x =>
-                !string.Equals(x.Path, setting.Path, StringComparison.OrdinalIgnoreCase)
-            )
-            .ToList();
-
-        if (value is not null)
-            changed.Add((setting.Path, value));
+        var (now, changed) = await RowsWithAsync(dbCtx, setting, value, ct).ConfigureAwait(false);
 
         using var after = ServerSettingsCheck.Configuration(_configuration, changed);
         var failures = new List<string>();
@@ -701,6 +694,80 @@ internal sealed class ServerSettingsService : IServerSettings, IPluginSettingSec
                 $"The server wouldn't start with {setting.Path} {(value is null ? "put back" : "set to that")}: {string.Join(" ", failures.Distinct())}",
                 nameof(value)
             );
+    }
+
+    /// <summary>
+    /// Refuses, with what the section's <see cref="ISettingsChangeGuard"/> says, the setting's
+    /// override set to <paramref name="value"/>. Putting one back asks nothing: the value it
+    /// leaves is the server's own files'. Throws <see cref="ArgumentException"/>.
+    /// </summary>
+    private async Task CheckGuardsAsync(
+        TurboDbContext dbCtx,
+        ServerSettingRegistry.Setting setting,
+        string value,
+        CancellationToken ct
+    )
+    {
+        var guarded = (
+            from guard in _services.GetServices<ISettingsChangeGuard>()
+            from section in _registry.Sections
+            where
+                section.Type == guard.ConfigType
+                && section.Settings.Any(x =>
+                    string.Equals(x.Path, setting.Path, StringComparison.OrdinalIgnoreCase)
+                )
+            select (Guard: guard, Section: section)
+        ).ToList();
+
+        if (guarded.Count == 0)
+            return;
+
+        var (now, changed) = await RowsWithAsync(dbCtx, setting, value, ct).ConfigureAwait(false);
+
+        using var before = ServerSettingsCheck.Configuration(_configuration, now);
+        using var after = ServerSettingsCheck.Configuration(_configuration, changed);
+
+        foreach (var (guard, section) in guarded)
+            if (
+                guard.Refuse(
+                    WholeCollectionBinding.Get(before, section.Name, section.Type),
+                    WholeCollectionBinding.Get(after, section.Name, section.Type)
+                ) is
+                { } refusal
+            )
+                throw new ArgumentException(refusal, nameof(value));
+    }
+
+    /// <summary>
+    /// The panel's overrides as saved, and as they would be with the setting's at
+    /// <paramref name="value"/> (taken away when null).
+    /// </summary>
+    private static async Task<(
+        List<(string Path, string Value)> Now,
+        List<(string Path, string Value)> Changed
+    )> RowsWithAsync(
+        TurboDbContext dbCtx,
+        ServerSettingRegistry.Setting setting,
+        string? value,
+        CancellationToken ct
+    )
+    {
+        var rows = await dbCtx
+            .ServerSettings.AsNoTracking()
+            .OrderBy(x => x.Id)
+            .Select(x => new { x.Path, x.Value })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        var now = rows.Select(x => (x.Path, x.Value)).ToList();
+        var changed = now.Where(x =>
+                !string.Equals(x.Path, setting.Path, StringComparison.OrdinalIgnoreCase)
+            )
+            .ToList();
+
+        if (value is not null)
+            changed.Add((setting.Path, value));
+
+        return (now, changed);
     }
 
     private static ServerSettingChangeEntity Change(

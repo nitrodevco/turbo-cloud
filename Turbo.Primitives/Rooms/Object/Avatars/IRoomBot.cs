@@ -17,6 +17,12 @@ public interface IRoomBot : IRoomAvatar, IRoomFollower
     public void SetOwnerName(string ownerName);
     public AvatarGenderType Gender { get; }
     public ImmutableArray<BotSkillType> Skills { get; }
+
+    /// <summary>
+    /// The commands the hotel put in the bot's menu (a link, a navigator search) besides its
+    /// skills, each with the data its button is made of; gone when the room unloads.
+    /// </summary>
+    public ImmutableArray<BotSkillSnapshot> MenuCommands { get; set; }
     public bool FreeRoam { get; }
     public string ChatText { get; }
     public ImmutableArray<string> ChatLines { get; }

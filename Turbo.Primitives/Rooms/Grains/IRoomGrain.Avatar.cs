@@ -74,6 +74,12 @@ public partial interface IRoomGrain
     public Task<bool> PassHandItemAsync(ActionContext ctx, PlayerId targetId, CancellationToken ct);
     public Task<bool> DropHandItemAsync(ActionContext ctx, CancellationToken ct);
 
+    /// <summary>
+    /// The player takes one sip (or bite) of the hand item they carry. False when they are not
+    /// here, carry nothing or carry what can only be held.
+    /// </summary>
+    public Task<bool> UseHandItemAsync(ActionContext ctx, CancellationToken ct);
+
     /// <summary>The badges a player in the room wears changed. Called by the presence, never awaited by it.</summary>
     public Task SetPlayerBadgesAsync(
         PlayerId playerId,

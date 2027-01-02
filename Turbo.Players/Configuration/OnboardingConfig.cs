@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Turbo.Primitives.Settings;
 
 namespace Turbo.Players.Configuration;
 
@@ -41,6 +42,7 @@ public sealed class OnboardingConfig
     /// The folder starter room pictures are drawn into (one PNG per room, served by the gamedata
     /// host at <c>/gamedata/starter-rooms/&lt;room id&gt;.png</c>), with each picture's render data.
     /// </summary>
+    [StartupSetting]
     public string PictureDirectory { get; init; } = "camera/starter-rooms";
 
     /// <summary>Names suggested for a taken one; Habbo sends three. 0 suggests none.</summary>

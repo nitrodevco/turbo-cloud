@@ -95,6 +95,9 @@ The keys are `Turbo:Ai:Keys`, a map from provider name to key, marked secret: th
 but never shows it, its history records only that it changed, and no external variable can follow
 it. From the environment: `TURBO__Turbo__Ai__Keys__claude=sk-ant-...`. A key is never written to the
 log, to a response's message or to the usage log; a provider's error that repeats it has it taken out.
+A provider that has a key keeps its server: the panel refuses a `Url` on another one (but its driver's
+own) until the key is removed, and the key is entered again after. Otherwise whoever may change the
+settings could have the key sent to a server of their own.
 A provider without a key (and not `NoKey`), or with a driver the server does not have, is never asked.
 
 ### Failover

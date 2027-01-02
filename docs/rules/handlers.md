@@ -39,6 +39,11 @@ behaviour goes in one extension class, not in each handler.
   | `Sound/MusicPlayerExtensions` | `InteractWithMusicPlayerAsync`, for a jukebox or sound machine packet, which the sender's room hands to its music player |
   | `Help/CallForHelpExtensions` | `SubmitCallForHelpAsync` (a report from the help window, the messenger or a photo, answered with `CallForHelpResult`) and `SendMyCfhReportStatusAsync`, which lists the player's own calls for help |
 
+- **A list the client names goes to the grain whole, and the grain asks who is asking first.**
+  `RemoveRights` names as many players as its packet holds (half a million). The handler made a room
+  call for each, and the room asked another grain about the named player before it looked at the
+  sender, so one packet from anybody kept a room busy for minutes. One call takes them all, refuses a
+  sender who may not, and goes on with those the room knows (`RemoveRightsFromPlayersAsync`).
 - **Where it does not go:**
   - A one-line grain call that encodes a rule belongs in `GrainFactoryExtensions` in
     `Turbo.Primitives`, for example `SendComposerToPlayerAsync` and `HasActiveClubAsync`.

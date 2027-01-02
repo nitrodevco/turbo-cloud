@@ -91,6 +91,9 @@ internal sealed class RoomLiveState
     public Dictionary<PlayerId, RoomHeldPlace> HeldPlaces { get; } = [];
     public bool IsRoomMuted { get; internal set; } = false;
 
+    /// <summary>Notes others left on the room's post-it wall since its owner was last in the room.</summary>
+    public int NotesSinceOwnerLeft { get; internal set; } = 0;
+
     /// <summary>Set once deletion starts: no new entries, and hydration must not resurrect it.</summary>
     public bool IsDeleting { get; internal set; } = false;
     public HashSet<string> FilterWords { get; } = [with(StringComparer.OrdinalIgnoreCase)];

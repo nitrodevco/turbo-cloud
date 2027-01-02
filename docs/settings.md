@@ -57,12 +57,14 @@ environment variable overrides it, and **Put back** (or deleting its row) remove
 | --- | --- | --- |
 | `[SecretSetting]` | `Turbo:Crypto:KeyPair`, `Turbo:Web:Discord:ClientSecret`, `Turbo:Database:ConnectionString` | Can be replaced, never shown. Its history records only that it changed. No external variable can follow it. |
 | `[StartupSetting]` | `Turbo:Database`, `Turbo:Orleans`, `Turbo:WebApi:Url`, `Turbo:Admin:Enabled`, `PanelUrl`, `PasskeyRpId` | Shown, not changed: the panel stands on it. A wrong value would lock staff out of the panel that could fix it. |
+| `[StartupSetting]` too | Every option that names a program, a file or a folder (`Turbo:Camera:RendererCommand`, `StoragePath`; `Turbo:Plugin:PluginFolderPath`, `DevPluginPaths`; `Turbo:Assets:Directory`; `Turbo:Web:PublicApi:DocsFile`), and the address of an API a saved secret is sent to (`Turbo:Plugin:GitHubApiUrl`, `Turbo:Web:Discord:ApiUrl`, `Turbo:Assets:CloudflareApiUrl`) | Shown, not changed: whoever could change it would have the server, or the secret, and `settings.manage` is not meant to give either. A value the panel gave one before it was marked goes on applying until it is **put back**. |
 | `[LiveSetting]` | `Turbo:Operations:CountdownReminderMinutes`, `DefaultShutdownMinutes`, `MaintenanceExpectedMinutes`, `MaxCountdownMinutes`, `RestartExitCode`; `Turbo:Updates:CountdownMinutes`; `Turbo:Admin:ClientLoginUrl`, `ClientPreviewUrl`; `Turbo:Gamedata:ClientEnvironment`, `HistoryDetailDays`; all of `Turbo:Catalog:Recycler` | Changed, **applies now**: every reader reads it through `IOptionsMonitor<T>.CurrentValue` as it uses it, so it never waits on a restart. |
 | `[UrlSetting]` | `Turbo:Admin:ClientLoginUrl`, `ClientPreviewUrl`, `ImagerUrl`, `Turbo:Web:SiteUrl`, `ClientUrl`, `Turbo:Gamedata:PublicUrl`, the asset and camera renderer addresses | Text that is a whole web address (`http://` or `https://` and a host) or empty; anything else is refused with a message. Placeholders (`{name}`, `%libname%`) may stand anywhere in it. Combines with the others. |
 | none of these | everything else | Changed, applies after a restart. |
 
 Mark a new option `[SecretSetting]` when its value must not be read, and `[StartupSetting]` (on the
-property or its class) when the panel itself depends on it. Mark it `[LiveSetting]` only when every
+property or its class) when the panel itself depends on it, and always when it names a program, a
+file or a folder of the server's, or an API one of its secrets is sent to. Mark it `[LiveSetting]` only when every
 reader takes it from `IOptionsMonitor<T>.CurrentValue` each time (never `IOptions<T>.Value`, and
 never kept in a field or used to build something once at start): the page then compares the value
 with what the monitor reads now instead of with what the server started with. A setting the server
@@ -85,6 +87,10 @@ is refused with what they say, and nothing is saved or written to the history. *
 checked the same way, against the value it would leave. A section that fails already (a file edited
 since the server started) isn't held to it: a change is refused only for a failure it adds, so the
 section can be mended a setting at a time.
+
+A change that is wrong only for what it changes *from* is refused by an `ISettingsChangeGuard` the
+module registers: it is given the section before and after. The AI providers have one, which keeps a
+saved key with the server it was entered for.
 
 If the panel's overrides couldn't be read as the server started (the database unreachable, a value
 that isn't JSON), the server runs without them, logs why, and the Settings page says so above the

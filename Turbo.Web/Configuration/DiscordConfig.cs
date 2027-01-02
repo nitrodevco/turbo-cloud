@@ -14,7 +14,8 @@ public sealed class DiscordConfig
     [SecretSetting]
     public string ClientSecret { get; init; } = "";
 
-    /// <summary>Discord's API, overridable for tests.</summary>
+    /// <summary>Discord's API, overridable for tests. It is sent <see cref="ClientSecret"/>.</summary>
+    [StartupSetting]
     [UrlSetting]
     public string ApiUrl { get; init; } = "https://discord.com/api";
 

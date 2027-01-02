@@ -368,7 +368,8 @@ A publish target is kept in `asset_publish_targets`, edited on the **Publish** t
 | Cloudflare zone, token | Optional: the zone the public URL is served through, and an API token allowed to purge its cache. |
 
 The password is sealed with AES-GCM before it is saved, and never sent back to the panel; leaving it
-empty when editing keeps it. The key is `Turbo:Assets:SecretKey` (32 bytes, base64), or, when that is
+empty when editing keeps it, unless the protocol, host or port changed: a saved password goes only to
+the server it was entered for, so it is dropped and entered again. The key is `Turbo:Assets:SecretKey` (32 bytes, base64), or, when that is
 empty, one made once and kept in the bundle folder as `.publish-key`, so a database dump alone does
 not give the passwords away. SFTP host keys are trusted on first connection and must match after; a
 changed key refuses to connect until staff forget the old one.

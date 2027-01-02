@@ -12,6 +12,7 @@ using Turbo.Primitives.Movements;
 using Turbo.Primitives.Movements.Enums;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Grains;
+using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Snapshots.Furniture;
 using Turbo.Rooms.Grains;
 using Turbo.Rooms.Grains.Modules;
@@ -113,31 +114,8 @@ public sealed class RoomFurnitureCustodyTests : IDisposable
         _world.AddFurni(ITEM, OWNER, CHAIR, roomId: null);
         var inventory = await _world.NewInventoryAsync(OWNER, Ct);
         Use(inventory);
-        var item = new RoomFloorItem
-        {
-            ObjectId = ITEM,
-            OwnerId = OWNER,
-            OwnerName = "owner",
-            Definition = _room.AddFloorItem(1, 39, 39).Definition with { Id = CHAIR },
-        };
-        item.SetExtraData(null);
-        _room.Harness.Fakes.Handlers["CreateFromFurnitureItemSnapshot"] = _ => item;
 
-        (
-            await _room
-                .Harness.Module<RoomActionModule>()
-                .PlaceFloorItemAsync(
-                    ActionContext.CreateForPlayer(OWNER, ROOM_A),
-                    (FurnitureItemSnapshot)
-                        RuntimeHelpers.GetUninitializedObject(typeof(FurnitureItemSnapshot)),
-                    3,
-                    4,
-                    Rotation.East,
-                    Ct
-                )
-        )
-            .Should()
-            .BeTrue();
+        (await PlaceAsync()).Should().BeTrue();
 
         var row = _world.Row(ITEM);
         (row.RoomEntityId, row.X, row.Y, row.Rotation)
@@ -147,6 +125,71 @@ public sealed class RoomFurnitureCustodyTests : IDisposable
         (moved.Cause, moved.FromKind, moved.ToKind, moved.ToPlace, moved.X, moved.Y)
             .Should()
             .Be((MovementCauses.ROOM_PLACE, PlaceKind.Inventory, PlaceKind.Room, ROOM_A, 3, 4));
+    }
+
+    /// <summary>
+    /// The inventory handed the room what to put down, and a trade gave the furni away before the
+    /// room wrote it. The write changed nothing and the furni stood in the room all the same,
+    /// where its first owner could still use it up for what it is worth.
+    /// </summary>
+    [Fact]
+    public async Task A_furni_traded_away_as_it_is_put_down_does_not_stand_in_the_room()
+    {
+        _world.AddFurni(ITEM, OTHER, CHAIR, roomId: null);
+        Use(await _world.NewInventoryAsync(OWNER, Ct));
+
+        (await PlaceAsync()).Should().BeFalse();
+
+        _room.Harness.State.ItemsById.ContainsKey((RoomObjectId)ITEM).Should().BeFalse();
+        var row = _world.Row(ITEM);
+        (row.PlayerEntityId, row.RoomEntityId).Should().Be((OTHER, null));
+        _world.Movements().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_wall_furni_traded_away_as_it_is_put_up_does_not_hang_in_the_room()
+    {
+        _world.AddFurni(ITEM, OTHER, CHAIR, roomId: null);
+        Use(await _world.NewInventoryAsync(OWNER, Ct));
+        var item = _room.AddWallItem(ITEM, definitionId: CHAIR);
+        _room.Harness.State.ItemsById.Remove((RoomObjectId)ITEM);
+        _room.Harness.Fakes.Handlers["CreateFromFurnitureItemSnapshot"] = _ => item;
+
+        (
+            await _room
+                .Harness.Module<RoomActionModule>()
+                .PlaceWallItemAsync(
+                    ActionContext.CreateForPlayer(OWNER, ROOM_A),
+                    (FurnitureItemSnapshot)
+                        RuntimeHelpers.GetUninitializedObject(typeof(FurnitureItemSnapshot)),
+                    0,
+                    2,
+                    Altitude.Zero,
+                    4,
+                    Rotation.North,
+                    Ct
+                )
+        )
+            .Should()
+            .BeFalse();
+
+        _room.Harness.State.ItemsById.ContainsKey((RoomObjectId)ITEM).Should().BeFalse();
+        _world.Row(ITEM).PlayerEntityId.Should().Be(OTHER);
+    }
+
+    [Fact]
+    public async Task A_placement_that_could_not_be_written_yet_is_no_refusal()
+    {
+        _world.AddFurni(ITEM, OWNER, CHAIR, roomId: null);
+        Use(await _world.NewInventoryAsync(OWNER, Ct));
+        var persistence = NewPersistence(ROOM_A, new FailingOnceDb(_world.Db));
+        _room.Harness.Fakes.Instances[(typeof(IRoomPersistenceGrain), (long)ROOM_A)] = persistence;
+
+        (await PlaceAsync()).Should().BeTrue("the database was restarting");
+
+        await FlushAsync(persistence);
+
+        _world.Row(ITEM).RoomEntityId.Should().Be(ROOM_A);
     }
 
     [Fact]
@@ -231,6 +274,33 @@ public sealed class RoomFurnitureCustodyTests : IDisposable
         _world.Movements().Should().BeEmpty();
     }
 
+    /// <summary>
+    /// A furni the room shows and no row of it backs is someone else's by now: its use was
+    /// logged and answered as done, and the caller paid out what it was worth.
+    /// </summary>
+    [Fact]
+    public async Task A_use_of_a_furni_that_is_not_in_this_room_is_refused()
+    {
+        await InRoomAAsync(ITEM);
+        await _world.DeleteRowAsync(ITEM, Ct);
+        _world.AddFurni(ITEM, OTHER, CHAIR, roomId: null);
+
+        var use = () =>
+            _room
+                .Harness.Module<RoomActionModule>()
+                .DeleteItemByIdAsync(
+                    ActionContext.CreateForPlayer(OWNER, ROOM_A),
+                    ITEM,
+                    MovementCause.New(MovementCauses.USE_EFFECT_BOX, OWNER, ITEM),
+                    Ct
+                );
+
+        await use.Should().ThrowAsync<InvalidOperationException>("nothing may be granted for it");
+
+        _world.Row(ITEM).PlayerEntityId.Should().Be(OTHER);
+        _world.Movements().Should().BeEmpty();
+    }
+
     [Fact]
     public async Task A_pickup_whose_first_write_fails_is_written_by_the_next_flush()
     {
@@ -257,6 +327,32 @@ public sealed class RoomFurnitureCustodyTests : IDisposable
 
         _world.Movements().Should().BeEmpty();
         (_world.Row(ITEM).RoomEntityId, _world.Row(ITEM).PlayerEntityId).Should().Be((null, OWNER));
+    }
+
+    /// <summary>The owner puts the furni down at 3,4, as their inventory last knew it.</summary>
+    private async Task<bool> PlaceAsync()
+    {
+        var item = new RoomFloorItem
+        {
+            ObjectId = ITEM,
+            OwnerId = OWNER,
+            OwnerName = "owner",
+            Definition = _room.AddFloorItem(1, 39, 39).Definition with { Id = CHAIR },
+        };
+        item.SetExtraData(null);
+        _room.Harness.Fakes.Handlers["CreateFromFurnitureItemSnapshot"] = _ => item;
+
+        return await _room
+            .Harness.Module<RoomActionModule>()
+            .PlaceFloorItemAsync(
+                ActionContext.CreateForPlayer(OWNER, ROOM_A),
+                (FurnitureItemSnapshot)
+                    RuntimeHelpers.GetUninitializedObject(typeof(FurnitureItemSnapshot)),
+                3,
+                4,
+                Rotation.East,
+                Ct
+            );
     }
 
     /// <summary>A furni of the owner standing in room A, in the database and in the room.</summary>

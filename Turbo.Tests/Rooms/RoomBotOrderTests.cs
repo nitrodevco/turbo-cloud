@@ -1,8 +1,13 @@
 using FluentAssertions;
 using Turbo.Primitives.Bots;
+using Turbo.Primitives.Bots.Enums;
+using Turbo.Primitives.Bots.Snapshots;
 using Turbo.Primitives.Messages.Outgoing.Room.Action;
+using Turbo.Primitives.Messages.Outgoing.Room.Bots;
 using Turbo.Primitives.Messages.Outgoing.Room.Chat;
 using Turbo.Primitives.Rooms.Enums;
+using Turbo.Rooms;
+using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Object.Avatars.Bot;
 using Turbo.Tests.Support;
 using Xunit;
@@ -108,7 +113,68 @@ public sealed class RoomBotOrderTests
             );
     }
 
-    private RoomBotAvatar AddBot(int id, string name, int x, int y)
+    /// <summary>
+    /// The client takes the list for the bot's whole menu (AS3
+    /// <c>RentableBotInfoData.cloneAndSetSkillsWithCommands</c>): without its own skills in it the
+    /// owner's buttons went.
+    /// </summary>
+    [Fact]
+    public async Task Menu_commands_come_after_the_bots_own_skills_and_reach_who_enters_later()
+    {
+        var bot = AddBot(BOT, "Ada", 1, 1, BotSkillType.DressUp, BotSkillType.Dance);
+        AddBot(BOT + 1, "Bob", 2, 1, BotSkillType.Dance);
+        var link = new BotSkillSnapshot
+        {
+            Skill = BotSkillType.ClientLink,
+            Data = "Shop,catalog/open",
+        };
+
+        (await _room.Harness.Room.OrderBotAsync(BOT, new BotMenuOrder([link]), Ct))
+            .Should()
+            .BeTrue();
+
+        var told = _room
+            .Harness.Fakes.SentToRoom<BotSkillListUpdateMessageComposer>()
+            .Should()
+            .ContainSingle()
+            .Subject;
+        told.BotId.Should().Be(BOT);
+        told.Skills.Select(x => (x.Skill, x.Data))
+            .Should()
+            .Equal(
+                (BotSkillType.DressUp, ""),
+                (BotSkillType.Dance, ""),
+                (BotSkillType.ClientLink, "Shop,catalog/open")
+            );
+        (await MenusOnEntryAsync()).Should().ContainSingle().Which.Should().BeEquivalentTo(told);
+
+        await _room.Harness.Room.OrderBotAsync(BOT, new BotMenuOrder([]), Ct);
+
+        bot.MenuCommands.Should().BeEmpty();
+        _room
+            .Harness.Fakes.SentToRoom<BotSkillListUpdateMessageComposer>()
+            .Last()
+            .Skills.Select(x => x.Skill)
+            .Should()
+            .Equal(BotSkillType.DressUp, BotSkillType.Dance);
+        (await MenusOnEntryAsync()).Should().BeEmpty();
+    }
+
+    /// <summary>What a room entry sends of the bots' menus, which has to follow the Users that names them.</summary>
+    private async Task<List<BotSkillListUpdateMessageComposer>> MenusOnEntryAsync()
+    {
+        var view = await _room.Harness.Room.GetEntryViewAsync(USER, Ct);
+        var sent = RoomEntryComposers.RoomOf(1, view, new RoomConfig()).ToList();
+        var users = sent.FindIndex(x =>
+            x is Turbo.Primitives.Messages.Outgoing.Room.Engine.UsersMessageComposer
+        );
+
+        sent.Take(users).Should().NotContain(x => x is BotSkillListUpdateMessageComposer);
+
+        return [.. sent.OfType<BotSkillListUpdateMessageComposer>()];
+    }
+
+    private RoomBotAvatar AddBot(int id, string name, int x, int y, params BotSkillType[] skills)
     {
         var bot = new RoomBotAvatar
         {
@@ -117,7 +183,7 @@ public sealed class RoomBotOrderTests
             OwnerId = 1,
             OwnerName = "owner",
             RoomId = 1,
-            Skills = [],
+            Skills = [.. skills],
         };
 
         bot.SetName(name);

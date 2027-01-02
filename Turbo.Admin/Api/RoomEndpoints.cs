@@ -507,7 +507,7 @@ internal sealed class RoomEndpoints(
             return no;
 
         await Room(id)
-            .RemoveRightsFromPlayerAsync(Acting(http, id), playerId, ct)
+            .RemoveRightsFromPlayersAsync(Acting(http, id), [playerId], ct)
             .ConfigureAwait(false);
 
         // The room says nothing when it refuses (a group room's rights come from the group).

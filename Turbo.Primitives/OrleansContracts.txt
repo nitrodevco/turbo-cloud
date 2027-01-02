@@ -719,7 +719,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   ADBD7EAA: RemoveItemByIdAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, bool, System.Threading.CancellationToken) -> Task<bool>
   4B874D00: RemoveOwnRightsAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<bool>
   6398E57D: RemovePetSaddleAsync(Turbo.Primitives.Action.ActionContext, int, System.Threading.CancellationToken) -> Task<bool>
-  D14B72F6: RemoveRightsFromPlayerAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Players.PlayerId, System.Threading.CancellationToken) -> Task
+  54B911C8: RemoveRightsFromPlayersAsync(Turbo.Primitives.Action.ActionContext, System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.PlayerId>, System.Threading.CancellationToken) -> Task
   BAE89C29: RemoveWallItemAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, System.Threading.CancellationToken) -> Task<bool>
   80E75E50: RemoveWiredVariableFromAllHoldersAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Wired.Variable.WiredVariableId, System.Threading.CancellationToken) -> Task<bool>
   F580F37A: RenamePetAsync(Turbo.Primitives.Action.ActionContext, int, string, System.Threading.CancellationToken) -> Task<bool>
@@ -788,6 +788,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomGrain")] Turbo
   0E33EEF0: UpdateEventAsync(Turbo.Primitives.Action.ActionContext, int, string, string, System.Threading.CancellationToken) -> Task<bool>
   68F3B6B7: UpdateRoomFilterAsync(Turbo.Primitives.Action.ActionContext, bool, string, System.Threading.CancellationToken) -> Task<bool>
   31ADE087: UpdateWiredRoomStateAsync(Turbo.Primitives.Action.ActionContext, bool, System.Threading.CancellationToken) -> Task<System.Collections.Immutable.ImmutableArray<Turbo.Primitives.Players.PlayerId>>
+  844A97B2: UseHandItemAsync(Turbo.Primitives.Action.ActionContext, System.Threading.CancellationToken) -> Task<bool>
   9DEF15C2: UseItemByIdAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, int, System.Threading.CancellationToken) -> Task<bool>
   ADD2CDB6: UsePetProductFromInventoryAsync(Turbo.Primitives.Action.ActionContext, Turbo.Primitives.Rooms.Object.RoomObjectId, int, System.Threading.CancellationToken) -> Task<bool>
   1728DE5E: WalkAvatarToAsync(Turbo.Primitives.Action.ActionContext, int, int, System.Threading.CancellationToken) -> Task<bool>
@@ -812,7 +813,7 @@ interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomPersistenceGra
   72A093CC: InsertBuildersClubItemAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot, int, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
   4F769592: LoadWiredLogsAsync(int, System.Threading.CancellationToken) -> Task<System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Wired.WiredRoomLogEntrySnapshot>>
   66028104: WritePickupAsync(Turbo.Primitives.Rooms.RoomId, System.Collections.Generic.List<Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot>, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task
-  990F942A: WritePlacementAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task
+  990F942A: WritePlacementAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Snapshots.Furniture.RoomItemSnapshot, Turbo.Primitives.Movements.MovementCause, System.Threading.CancellationToken) -> Task<bool>
   C4EF66C5: WriteUseAsync(Turbo.Primitives.Rooms.RoomId, Turbo.Primitives.Rooms.Snapshots.Furniture.UsedUpItem?, System.Collections.Generic.List<Turbo.Primitives.Pets.Snapshots.PetSnapshot>, System.Threading.CancellationToken) -> Task
 
 interface [GrainInterfaceType("Turbo.Primitives.Rooms.Grains.IRoomTradeGrain")] Turbo.Primitives.Rooms.Grains.IRoomTradeGrain [Version(0)]

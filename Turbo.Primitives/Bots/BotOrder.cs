@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using Orleans;
+using Turbo.Primitives.Bots.Snapshots;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Rooms.Enums;
 
@@ -43,3 +45,11 @@ public sealed record BotDanceOrder([property: Id(0)] AvatarDanceType Dance) : Bo
 /// <summary>The bot holds up a sign, 0 to 17 as a player's <c>:sign</c>.</summary>
 [GenerateSerializer, Immutable]
 public sealed record BotSignOrder([property: Id(0)] int Sign) : BotOrder;
+
+/// <summary>
+/// The bot's menu offers these commands under its owner's own buttons, in place of those it was
+/// given before; none takes them away. Kept while the room is loaded.
+/// </summary>
+[GenerateSerializer, Immutable]
+public sealed record BotMenuOrder([property: Id(0)] ImmutableArray<BotSkillSnapshot> Commands)
+    : BotOrder;

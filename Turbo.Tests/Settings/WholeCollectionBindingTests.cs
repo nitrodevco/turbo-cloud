@@ -152,7 +152,7 @@ public sealed class WholeCollectionBindingTests
     }
 
     /// <summary>Every config class of the server's assemblies that names its section.</summary>
-    private static IEnumerable<Type> Classes()
+    internal static IEnumerable<Type> Classes()
     {
         var assemblies = new Dictionary<string, Assembly>(StringComparer.Ordinal);
         var queue = new Queue<Assembly>([typeof(WholeCollectionBindingTests).Assembly]);

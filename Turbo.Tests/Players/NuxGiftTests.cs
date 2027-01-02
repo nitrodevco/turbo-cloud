@@ -13,6 +13,7 @@ using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Messages.Incoming.Nux;
+using Turbo.Primitives.Messages.Outgoing.Notifications;
 using Turbo.Primitives.Messages.Outgoing.Nux;
 using Turbo.Primitives.Pets.Providers;
 using Turbo.Primitives.Pets.Snapshots;
@@ -192,6 +193,44 @@ public sealed class NuxGiftTests : IDisposable
             .ToList()
             .Should()
             .BeEquivalentTo("nux:1:1", "nux:2:1");
+    }
+
+    /// <summary>The gift goes into the inventory, and the hint arrow shows where that is.</summary>
+    [Fact]
+    public async Task A_pick_that_gave_something_points_at_the_inventory_once()
+    {
+        Player(DateTime.UtcNow.AddHours(-30));
+        var grain = await GrainAsync();
+
+        await grain.SelectAsync([Pick(1, 1, 5)], Ct);
+        _fakes.SentToPlayer<ElementPointerMessageComposer>(PLAYER).Should().BeEmpty();
+
+        await grain.SelectAsync([Pick(1, 1, 0), Pick(2, 1, 0)], Ct);
+        _fakes
+            .SentToPlayer<ElementPointerMessageComposer>(PLAYER)
+            .Should()
+            .ContainSingle()
+            .Which.Element.Should()
+            .Be(ClientHintElementType.Inventory);
+    }
+
+    /// <summary>
+    /// The keys the client's toolbar registers its parts under (AS3 <c>HintManager</c>); an empty
+    /// one takes the arrow away. Turbo wrote no field at all.
+    /// </summary>
+    [Theory]
+    [InlineData(ClientHintElementType.None, "")]
+    [InlineData(ClientHintElementType.Navigator, "NAVIGATOR")]
+    [InlineData(ClientHintElementType.MeMenu, "MEMENU")]
+    [InlineData(ClientHintElementType.Inventory, "INVENTORY")]
+    [InlineData(ClientHintElementType.Catalog, "CATALOGUE")]
+    [InlineData(ClientHintElementType.Credits, "credit_count")]
+    public void The_arrow_is_written_as_the_clients_key(ClientHintElementType element, string key)
+    {
+        var packet = PacketHarness.Encode(new ElementPointerMessageComposer { Element = element });
+
+        packet.PopString().Should().Be(key);
+        packet.Remaining.Should().Be(0);
     }
 
     [Fact]

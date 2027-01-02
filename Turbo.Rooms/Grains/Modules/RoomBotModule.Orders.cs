@@ -5,6 +5,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Badges;
 using Turbo.Primitives.Bots;
+using Turbo.Primitives.Bots.Snapshots;
+using Turbo.Primitives.Messages.Outgoing.Room.Bots;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums;
@@ -360,6 +362,25 @@ public sealed partial class RoomBotModule
         Persist(bot);
     }
 
+    /// <summary>The menus that hold more than the bot's own skills, which its avatar already lists.</summary>
+    internal IEnumerable<BotSkillListUpdateMessageComposer> GetCommandMenus() =>
+        Bots.Where(x => !x.MenuCommands.IsEmpty).Select(MenuOf);
+
+    /// <summary>
+    /// The client takes the list for the bot's whole menu, so its skills are in it too, or its
+    /// owner would lose their buttons.
+    /// </summary>
+    private static BotSkillListUpdateMessageComposer MenuOf(IRoomBot bot) =>
+        new()
+        {
+            BotId = bot.BotId,
+            Skills =
+            [
+                .. bot.Skills.Select(x => new BotSkillSnapshot { Skill = x, Data = string.Empty }),
+                .. bot.MenuCommands,
+            ],
+        };
+
     /// <summary>
     /// Carries out what the hotel told a placed bot to do (<see cref="BotOrder"/>), as a wired bot
     /// action would: a line goes through the flood limit and the room's word filter, a walk
@@ -410,6 +431,12 @@ public sealed partial class RoomBotModule
                 return await AvatarModule.SetAvatarDanceAsync(bot.ObjectId, dance.Dance, ct);
             case BotSignOrder { Sign: >= 0 and <= 17 } sign:
                 return await AvatarModule.SetAvatarSignAsync(bot.ObjectId, sign.Sign, ct);
+            case BotMenuOrder menu:
+                bot.MenuCommands = menu.Commands;
+
+                await _roomGrain.SendComposerToRoomAsync(MenuOf(bot), ct);
+
+                return true;
             default:
                 return false;
         }

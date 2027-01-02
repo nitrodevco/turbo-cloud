@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.Extensions.Options;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Inventory.Grains;
@@ -106,6 +107,32 @@ public sealed class MonsterplantHarvestTests
             .BeLessThan(calls.FindIndex(x => x.Method == nameof(IInventoryGrain.CreatePetAsync)));
         // The fake inventory created no plant: the seed goes back to its owner.
         calls.Should().Contain(x => x.Method == nameof(IInventoryGrain.GrantFurnitureAsync));
+    }
+
+    /// <summary>
+    /// Place Furni's copies belong to the box's owner and cost nothing, so each copy of one seed
+    /// grew a monsterplant to keep.
+    /// </summary>
+    [Fact]
+    public async Task A_seed_wired_placed_is_not_planted()
+    {
+        const int COPY = FurniIdBands.TemporaryMin;
+        _room.AddFloorItem(COPY, 3, 3, "monsterplant_seed", createLogic: (factory, ctx) =>
+            new FurnitureMonsterplantSeedLogic(factory, ctx)
+        );
+
+        await _room.Harness.Room.UseItemByIdAsync(
+            ActionContext.CreateForPlayer(OWNER, 1),
+            COPY,
+            0,
+            Ct
+        );
+
+        _room
+            .Harness.Fakes.Log.Of(nameof(IInventoryGrain.CreatePetAsync))
+            .Should()
+            .BeEmpty("a temporary furni is worth nothing");
+        _room.Harness.State.ItemsById.ContainsKey((RoomObjectId)COPY).Should().BeTrue();
     }
 
     [Fact]

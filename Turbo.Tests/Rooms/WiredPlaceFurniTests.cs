@@ -10,12 +10,14 @@ using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Enums.Wired;
 using Turbo.Primitives.Rooms.Events.Wired;
 using Turbo.Primitives.Rooms.Object;
+using Turbo.Primitives.Rooms.Object.Furniture.Floor;
 using Turbo.Primitives.Rooms.Wired;
 using Turbo.Rooms.Configuration;
 using Turbo.Rooms.Grains.Modules;
 using Turbo.Rooms.Grains.Systems;
 using Turbo.Rooms.Object.Furniture.Floor;
 using Turbo.Rooms.Object.Logic.Furniture.Floor;
+using Turbo.Rooms.Object.Logic.Furniture.Floor.Pets;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Actions;
 using Turbo.Rooms.Object.Logic.Furniture.Floor.Wired.Triggers;
@@ -70,22 +72,7 @@ public sealed class WiredPlaceFurniTests
         _room.AddFloorItem(CLICK_ME, 7, 4);
         var lamp = _room.AddFloorItem(LAMP, 3, 3);
 
-        _room.Harness.Fakes.Handlers["TryGetDefinition"] = call =>
-            call.Args[0] is int id && id == lamp.Definition.Id ? lamp.Definition : null;
-        _room.Harness.Fakes.Handlers["CreateFloorItem"] = call =>
-        {
-            var item = new RoomFloorItem
-            {
-                ObjectId = (RoomObjectId)call.Args[0]!,
-                OwnerId = (PlayerId)call.Args[1]!,
-                OwnerName = string.Empty,
-                Definition = (FurnitureDefinitionSnapshot)call.Args[2]!,
-            };
-
-            item.SetExtraData(null);
-
-            return item;
-        };
+        StubCopiesOf(lamp);
 
         _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
         _room.AddBox<WiredActionPlaceFurni>(2, 0, 0, "wf_act_place_furni");
@@ -275,22 +262,7 @@ public sealed class WiredPlaceFurniTests
         var lamp = _room.AddFloorItem(LAMP, 3, 3);
         _room.AddFloorItem(BORROWED_CHAIR, 2, 2, definitionId: lamp.Definition.Id);
 
-        _room.Harness.Fakes.Handlers["TryGetDefinition"] = call =>
-            call.Args[0] is int id && id == lamp.Definition.Id ? lamp.Definition : null;
-        _room.Harness.Fakes.Handlers["CreateFloorItem"] = call =>
-        {
-            var item = new RoomFloorItem
-            {
-                ObjectId = (RoomObjectId)call.Args[0]!,
-                OwnerId = (PlayerId)call.Args[1]!,
-                OwnerName = string.Empty,
-                Definition = (FurnitureDefinitionSnapshot)call.Args[2]!,
-            };
-
-            item.SetExtraData(null);
-
-            return item;
-        };
+        StubCopiesOf(lamp);
         _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
         _room.AddBox<WiredActionPlaceFurni>(2, 0, 0, "wf_act_place_furni");
 
@@ -439,22 +411,7 @@ public sealed class WiredPlaceFurniTests
         _room.AddFloorItem(CLICK_ME, 7, 4);
         var lamp = _room.AddFloorItem(LAMP, 3, 3);
 
-        _room.Harness.Fakes.Handlers["TryGetDefinition"] = call =>
-            call.Args[0] is int id && id == lamp.Definition.Id ? lamp.Definition : null;
-        _room.Harness.Fakes.Handlers["CreateFloorItem"] = call =>
-        {
-            var item = new RoomFloorItem
-            {
-                ObjectId = (RoomObjectId)call.Args[0]!,
-                OwnerId = (PlayerId)call.Args[1]!,
-                OwnerName = string.Empty,
-                Definition = (FurnitureDefinitionSnapshot)call.Args[2]!,
-            };
-
-            item.SetExtraData(null);
-
-            return item;
-        };
+        StubCopiesOf(lamp);
         _room.AddBox<WiredTriggerClickFurni>(1, STACK_X, 0, "wf_trg_click_furni");
         _room.AddBox<WiredActionPlaceFurni>(2, STACK_X, 0, "wf_act_place_furni");
         (
@@ -503,6 +460,100 @@ public sealed class WiredPlaceFurniTests
             .Should()
             .Equal(placedAt is null ? [] : [placedAt]);
         Dialogs().Should().Equal(placedAt is null ? [105] : []);
+    }
+
+    /// <summary>
+    /// The save checks what was picked; a selector, a trigger or a signal hands the box furni it
+    /// never saw. A click on a monsterplant seed had it copied, and every copy could be planted.
+    /// </summary>
+    [Theory]
+    [InlineData("default_floor", false, 1)]
+    [InlineData("default_floor", true, 0)]
+    [InlineData("monsterplant_seed", false, 0)]
+    [InlineData("pet_breeding_nest", false, 0)]
+    public async Task Furni_that_may_not_be_copied_is_not_when_the_trigger_hands_it_over(
+        string logic,
+        bool buildersClubOnly,
+        int copies
+    )
+    {
+        _room.Harness.Room.UseWiredConfig(
+            new WiredConfig { PlaceFurniBuildersClubOnly = buildersClubOnly }
+        );
+        _room.Enter(5, 7, 7);
+        StubCopiesOf(
+            _room.AddFloorItem(CLICK_ME, 7, 4, logic, createLogic: (factory, ctx) =>
+                logic switch
+                {
+                    "monsterplant_seed" => new FurnitureMonsterplantSeedLogic(factory, ctx),
+                    "pet_breeding_nest" => new FurniturePetBreedingNestLogic(factory, ctx),
+                    _ => new FurnitureFloorLogic(factory, ctx),
+                }
+            )
+        );
+        _room.AddBox<WiredTriggerClickFurni>(1, 0, 0, "wf_trg_click_furni");
+        _room.AddBox<WiredActionPlaceFurni>(2, 0, 0, "wf_act_place_furni");
+
+        (
+            await _room.SaveAsync<UpdateTriggerMessage>(
+                1,
+                stuffIds: [CLICK_ME],
+                furniSources:
+                [
+                    [WiredFurniSourceType.SelectedItems],
+                ]
+            )
+        )
+            .Should()
+            .BeTrue();
+        (
+            await _room.SaveAsync<UpdateActionMessage>(
+                2,
+                intParams: [0, 0, 0, 0, -1, 0, 0, 0, 0, 0],
+                furniSources:
+                [
+                    [WiredFurniSourceType.TriggeredItem],
+                ],
+                definitionSpecifics: [0]
+            )
+        )
+            .Should()
+            .BeTrue("nothing was picked, so there is nothing to refuse yet");
+        await Wired.OnRoomEventAsync(
+            new RoomWiredStackChangedEvent
+            {
+                RoomId = 1,
+                CausedBy = ActionContext.CreateForSystem(1),
+                StackIds = [_room.Map.ToIdx(0, 0)],
+            },
+            Ct
+        );
+        await TickAsync(1);
+
+        await ClickAsync(105);
+
+        Furni.Items.Count(x => x.IsTemporary).Should().Be(copies);
+    }
+
+    /// <summary>The hotel knows this furni's type, and makes the furni the box places of it.</summary>
+    private void StubCopiesOf(IRoomFloorItem original)
+    {
+        _room.Harness.Fakes.Handlers["TryGetDefinition"] = call =>
+            call.Args[0] is int id && id == original.Definition.Id ? original.Definition : null;
+        _room.Harness.Fakes.Handlers["CreateFloorItem"] = call =>
+        {
+            var item = new RoomFloorItem
+            {
+                ObjectId = (RoomObjectId)call.Args[0]!,
+                OwnerId = (PlayerId)call.Args[1]!,
+                OwnerName = string.Empty,
+                Definition = (FurnitureDefinitionSnapshot)call.Args[2]!,
+            };
+
+            item.SetExtraData(null);
+
+            return item;
+        };
     }
 
     private Task<WiredSaveResult> SaveLampAsync(int[] stuffIds) =>

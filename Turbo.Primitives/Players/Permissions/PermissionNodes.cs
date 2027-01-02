@@ -241,8 +241,9 @@ public static class PermissionNodes
         public const string ROOMALERT = "command.roomalert";
         public const string HOTELALERT = "command.hotelalert";
         public const string EVENTALERT = "command.eventalert";
+        public const string POPUP = "command.popup";
 
-        /// <summary>Aim an alert or a warning at <c>@room</c> or <c>@online</c>.</summary>
+        /// <summary>Aim an alert, a warning or a picture at <c>@room</c> or <c>@online</c>.</summary>
         public const string ALERT_MASS = "command.alert.mass";
         public const string WHOIS = "command.whois";
         public const string FOLLOW = "command.follow";

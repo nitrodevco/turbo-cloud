@@ -61,6 +61,8 @@ public sealed class RoomHarness
         Room.UseClock(Clock);
         // Players may trade (IPlayerTradePolicy) unless a test says otherwise.
         Fakes.Handlers["GetTradeStandingAsync"] = _ => Task.FromResult(TradeStandingType.Full);
+        // What a player puts down is still theirs; false is the refusal of an item traded away.
+        Fakes.Handlers["WritePlacementAsync"] = _ => Task.FromResult(true);
 
         FillServices();
 

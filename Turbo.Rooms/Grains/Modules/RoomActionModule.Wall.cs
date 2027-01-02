@@ -3,12 +3,14 @@ using System.Threading.Tasks;
 using Turbo.Logging;
 using Turbo.Primitives;
 using Turbo.Primitives.Action;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Inventory.Snapshots;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Orleans;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Primitives.Rooms.Object;
 using Turbo.Primitives.Rooms.Object.Furniture.Wall;
+using Turbo.Rooms.Object.Logic.Furniture.Wall;
 
 namespace Turbo.Rooms.Grains.Modules;
 
@@ -50,8 +52,12 @@ public sealed partial class RoomActionModule
             ct,
             beforeShown: async () =>
             {
-                await WritePlacementAsync(ctx, item, ct);
+                if (!await WritePlacementAsync(ctx, item, ct))
+                    return false;
+
                 await inventory.RemoveFurnitureAsync(item.ObjectId, ct);
+
+                return true;
             }
         );
     }
@@ -64,7 +70,8 @@ public sealed partial class RoomActionModule
     /// <c>ExternalImageWidgetHandler.as:99-102</c>) and the post-it's <c>isRoomOwner ||
     /// isAnyRoomController</c> (<c>FurnitureStickieWidgetHandler.as:81</c>), the room's owner and
     /// <c>room.control.any</c> here. Anyone else is refused: rights, or owning the item, let a
-    /// player destroy any furni in the room.
+    /// player destroy any furni in the room. So is anything but a note or a photo, which the
+    /// client never asks for: the furni is gone for good, and it may be another player's.
     /// </summary>
     public async Task<bool> RemoveWallItemAsync(
         ActionContext ctx,
@@ -73,6 +80,9 @@ public sealed partial class RoomActionModule
     )
     {
         if (!State.ItemsById.TryGetValue(itemId, out var item) || item is not IRoomWallItem)
+            return false;
+
+        if (item.Logic is not FurnitureStickieLogic && !PhotoFurniture.IsPhoto(item.Definition))
             return false;
 
         if (await SecurityModule.GetControllerLevelAsync(ctx) < RoomControllerType.Owner)

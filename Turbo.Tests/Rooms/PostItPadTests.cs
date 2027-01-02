@@ -280,6 +280,71 @@ public sealed class PostItPadTests : IDisposable
             .Equal(new PostItPlacedEventMessageComposer { ItemId = PAD, ItemsLeft = 2 });
     }
 
+    /// <summary>
+    /// The owner, online and elsewhere, is told how many notes were left. The packet went out with
+    /// no fields, and nothing sent it.
+    /// </summary>
+    [Fact]
+    public async Task Notes_left_while_the_owner_is_away_are_counted_to_them()
+    {
+        await HoldsPadAsync(GUEST, PAD_KIND, PostItPads.ExtraData(3));
+        await UseTheDatabaseAsync();
+        AddPostItWall();
+
+        await AddSpamWallPostItAsync(GUEST, "FFFF33", "one");
+        await AddSpamWallPostItAsync(GUEST, "FFFF33", "two");
+        await AddSpamWallPostItAsync(GUEST, "FFFF33", "");
+
+        NoticesTo(OWNER).Select(x => x.MessageCount).Should().Equal(1, 2);
+        NoticesTo(OWNER).Should().OnlyContain(x => x.RoomId.Value == ROOM);
+        NoticesTo(GUEST).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(OWNER, false)]
+    [InlineData(GUEST, true)]
+    public async Task An_owner_who_left_the_note_or_is_in_the_room_is_told_nothing(
+        int author,
+        bool ownerIsIn
+    )
+    {
+        await HoldsPadAsync(author, PAD_KIND, PostItPads.ExtraData(3));
+        await UseTheDatabaseAsync();
+        AddPostItWall();
+
+        if (ownerIsIn)
+            _room.Enter(3, 2, 2, playerId: OWNER);
+
+        (await AddSpamWallPostItAsync(author, "FFFF33", "hello")).Should().BeTrue();
+
+        NoticesTo(OWNER).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_notice_is_written_as_the_client_reads_it()
+    {
+        var packet = PacketHarness.Encode(
+            new RoomMessageNotificationMessageComposer
+            {
+                RoomId = ROOM,
+                RoomName = "Cafe",
+                MessageCount = 2,
+            }
+        );
+
+        packet.PopInt().Should().Be(ROOM);
+        packet.PopString().Should().Be("Cafe");
+        packet.PopInt().Should().Be(2);
+        packet.End.Should().BeTrue();
+    }
+
+    private IEnumerable<RoomMessageNotificationMessageComposer> NoticesTo(int playerId) =>
+        _room
+            .Harness.Fakes.Log.Of(nameof(IPlayerPresenceGrain.TrySendComposerAsync))
+            .Where(x => Convert.ToInt64(x.Key) == playerId)
+            .SelectMany(x => x.Args)
+            .OfType<RoomMessageNotificationMessageComposer>();
+
     [Fact]
     public async Task The_editors_answer_with_the_last_sheet_uses_the_pad_up()
     {
