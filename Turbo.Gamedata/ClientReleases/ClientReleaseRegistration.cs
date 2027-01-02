@@ -30,6 +30,7 @@ internal static class ClientReleaseRegistration
         services.AddSingleton<ClientGit>();
         services.AddSingleton<ClientRepositorySealer>();
         services.AddSingleton<ClientRepositories>();
+        services.AddSingleton<ImagerSettings>();
         services.AddSingleton<ClientImager>();
         services.AddSingleton<ClientSourceBuild>();
         services.AddSingleton<ClientReleaseService>();
@@ -38,6 +39,7 @@ internal static class ClientReleaseRegistration
         );
         services.AddHostedService(sp => sp.GetRequiredService<ClientReleaseService>());
         services.AddHostedService<ClientRepositoryWatcher>();
+        services.AddHostedService<ClientImagerWatcher>();
 
         return services;
     }

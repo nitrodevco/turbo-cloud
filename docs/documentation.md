@@ -85,7 +85,7 @@
     - [Template Patches](https://github.com/nitrodevco/nitro-next/blob/main/docs/template-patches.md)
     - [Windows From Flash Templates](https://github.com/nitrodevco/nitro-next/blob/main/docs/layout-views.md)
     - [Text](https://github.com/nitrodevco/nitro-next/blob/main/docs/text.md)
-    - [Theme Packs](https://github.com/nitrodevco/nitro-next/blob/main/docs/design/runtime-views.md)
+    - [Theme Packs](https://github.com/nitrodevco/nitro-next/blob/main/docs/asset-bundles.md#theme-packs)
     - [Client Modules (Client Side)](https://github.com/nitrodevco/nitro-next/blob/main/docs/client-modules.md)
     - [Client Asset Bundles](https://github.com/nitrodevco/nitro-next/blob/main/docs/asset-bundles.md)
     - [Client Packets](https://github.com/nitrodevco/nitro-next/blob/main/docs/packets.md)

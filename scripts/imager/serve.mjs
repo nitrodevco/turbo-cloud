@@ -6,8 +6,8 @@
 // The folder is the one the hotel keeps its imagers in, `imager` in Turbo:ClientUpdate:Directory; by
 // default where scripts/ploi has it. The two only meet there, so each runs and stops without the other:
 //
-//   wanted.json   the hotel's word: which build to run, or none for now (`run`), and a request that is
-//                 new each time
+//   wanted.json   the hotel's word: which build to run, or none for now (`run`), the settings to run it
+//                 with, and a request that is new each time
 //   state.json    this service's: that it is there, what it runs, what became of the last request, its log
 //   .env          yours: any setting of nitro-imager's .env.example, over what the hotel says
 //
@@ -21,8 +21,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 
-import { settingsOf } from './settings.mjs';
-
 /** How often the hotel's word is looked at. */
 const LOOK_MS = 1000;
 /** How often the state is written, by which the hotel knows that the service is there (ClientImager.SILENT). */
@@ -33,8 +31,9 @@ const START_MS = 120_000;
 const RENEW_MS = 10_000;
 /** How long one that was replaced has to finish what it was asked for. */
 const LEAVE_MS = 10_000;
-/** How long to wait after one that failed, or ended within a minute, before the next try. */
+/** How long to wait after one that failed, or ended within a minute, before the next try: twice as long each time it fails. */
 const RETRY_MS = 10_000;
+const RETRY_MAX_MS = 60_000;
 const SETTLED_MS = 60_000;
 const LOG_LINES = 200;
 
@@ -51,6 +50,7 @@ const state = { seenAt: null, request: null, failed: null, running: null, last: 
 let worker = null;
 let starting = null;
 let notBefore = 0;
+let failures = 0;
 let stopping = false;
 let writing = Promise.resolve();
 
@@ -83,23 +83,19 @@ const save = () => {
 };
 
 /** What an imager is started with: the hotel's settings, over them the folder's .env, and over that this service's own environment. */
-const environmentOf = async (path, hotel) => {
-    const shipped = await read(join(path, 'nitro-config.json'));
-
-    if (!shipped) throw new Error('The build is not whole: it has no nitro-config.json.');
-
+const environmentOf = async (settings) => {
     const file = await readFile(join(folder, '.env'), 'utf8').catch(() => '');
     const own = Object.entries(process.env).filter(([ name ]) => name.startsWith('IMAGER_'));
 
-    return { ...await settingsOf(shipped, hotel), ...parseEnv(file), ...Object.fromEntries(own) };
+    return { ...settings, ...parseEnv(file), ...Object.fromEntries(own) };
 };
 
 /** Starts a build and gives its process once it listens; throws in words when it doesn't. */
-const start = async ({ build, commit }, hotel) => {
+const start = async ({ build, commit }, settings) => {
     log(`Starting the imager of ${commit}`);
 
     const path = resolve(folder, build);
-    const environment = await environmentOf(path, hotel);
+    const environment = await environmentOf(settings);
     const said = [];
 
     cluster.setupPrimary({ exec: join(path, 'dist/main.js'), args: [], execArgv: [ '--enable-source-maps' ], cwd: path, silent: true });
@@ -176,10 +172,13 @@ const serve = async (wanted) => {
     const isNew = wanted.request !== state.request;
     const last = worker || state.last?.build === wanted.build ? null : state.last;
 
+    if (isNew) failures = 0;
+
     // One that failed when it was asked for is not tried first each time the other has to start again.
     for (const build of (isNew ? [ wanted, last ] : [ last, wanted ]).filter(Boolean)) {
         try {
-            takeOver(await start(build, wanted.hotel), build);
+            takeOver(await start(build, wanted.settings), build);
+            failures = 0;
 
             if (build.build === wanted.build) state.failed = null;
 
@@ -195,7 +194,7 @@ const serve = async (wanted) => {
 
     state.request = wanted.request;
 
-    if (!worker) notBefore = Date.now() + RETRY_MS;
+    if (!worker) notBefore = Date.now() + Math.min(RETRY_MS * 2 ** failures++, RETRY_MAX_MS);
 
     await save();
 };
@@ -216,11 +215,11 @@ const rest = async ({ request }) => {
 };
 
 /** What this service is made of. */
-const sources = async () => (await Promise.all([ 'serve.mjs', 'settings.mjs' ].map(file => readFile(join(here, file), 'utf8')))).join('');
+const source = () => readFile(fileURLToPath(import.meta.url), 'utf8');
 
 /** Ends when the server was updated and this service with it: what keeps it running starts the new one. */
 const renew = async (before) => {
-    if (await sources().catch(() => before) === before) return;
+    if (await source().catch(() => before) === before) return;
 
     log('An update brought another version of this service. Starting again with that.');
     await stop();
@@ -251,7 +250,7 @@ const main = async () => {
     // Before the first build there is nothing to run; the hotel sees that the service waits for it.
     setInterval(save, BEAT_MS);
 
-    const made = await sources();
+    const made = await source();
 
     setInterval(() => renew(made), RENEW_MS);
     await save();
@@ -260,9 +259,10 @@ const main = async () => {
         const wanted = await read(wantedFile);
         const isNew = wanted !== null && wanted.request !== state.request;
 
+        // One without settings is of a server that did not give them yet: the one that does asks again as it starts.
         if (wanted?.run === false) {
             if (isNew) await rest(wanted);
-        } else if (wanted && (isNew || (!worker && Date.now() >= notBefore))) {
+        } else if (wanted?.settings && (isNew || (!worker && Date.now() >= notBefore))) {
             await serve(wanted);
         }
 

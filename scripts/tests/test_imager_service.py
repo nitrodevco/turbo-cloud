@@ -1,6 +1,5 @@
 """scripts/imager/serve.mjs: the imager's service, with small programs in the place of imagers."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -33,20 +32,13 @@ setInterval(() => {}, 1000);
 BROKEN = "console.error('The imager could not start: Error: it has no figures'); process.exit(1);"
 
 
-class Hotel(BaseHTTPRequestHandler):
-    """The hotel's web host: it has its own figure data, and nothing more to say about its client."""
-
-    def do_GET(self):
-        found = self.path == "/gamedata/external_variables/0"
-        address = f"http://127.0.0.1:{self.server.server_port}"
-        body = json.dumps({"figuredata.url": "https://hotel.test/gamedata/figuredata_json/abc"}).encode() if found else b""
-        self.server.asked.append(address + self.path)
-        self.send_response(200 if found else 404)
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *_):
-        pass
+# What the hotel says an imager draws from (ImagerSettings).
+SETTINGS = {
+    "IMAGER_TEMPLATES_URL": "/srv/assets/bundled/templates/%libname%.nitro",
+    "IMAGER_FIGUREDATA_URL": "http://127.0.0.1:8090/gamedata/figuredata_json/0",
+    "IMAGER_BADGE_PARTS": "http://127.0.0.1:8090/gamedata/badgeparts_json/0",
+    "IMAGER_CACHE_MB": "64",
+}
 
 
 def free_port():
@@ -62,19 +54,9 @@ class ImagerServiceTests(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp(prefix="turbo-imager-"))
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
         self.port = free_port()
-        self.hotel = self.open_hotel(0)
-        self.address = f"http://127.0.0.1:{self.hotel.server_port}"
         self.requests = 0
         self.service = None
         self.addCleanup(self.stop)
-
-    def open_hotel(self, port):
-        hotel = ThreadingHTTPServer(("127.0.0.1", port), Hotel)
-        hotel.asked = []
-        threading.Thread(target=hotel.serve_forever, daemon=True).start()
-        self.addCleanup(hotel.server_close)
-        self.addCleanup(hotel.shutdown)
-        return hotel
 
     def start(self, serve=SERVE):
         environment = {"PATH": os.environ["PATH"], "HOME": str(self.folder), "IMAGER_PORT": str(self.port)}
@@ -92,14 +74,11 @@ class ImagerServiceTests(unittest.TestCase):
         dist.mkdir(parents=True)
         (dist / "main.js").write_text(program.replace("NAME", name))
         (self.folder / name / "package.json").write_text('{"type":"module"}')
-        (self.folder / name / "nitro-config.json").write_text(json.dumps({
-            "asset.bundles.templates": "//cdn.test/%libname%.nitro", "figuredata.url": "https://elsewhere.test/figures.json"
-        }))
 
     def want(self, name, **more):
         self.requests += 1
         request = f"request-{self.requests}"
-        wanted = {"request": request, "build": name, "commit": name, "hotel": self.address, **more}
+        wanted = {"request": request, "build": name, "commit": name, "settings": SETTINGS, **more}
         (self.folder / "wanted.new").write_text(json.dumps(wanted))
         os.replace(self.folder / "wanted.new", self.folder / "wanted.json")
         return request
@@ -138,10 +117,10 @@ class ImagerServiceTests(unittest.TestCase):
         self.assertEqual("one", state["running"]["commit"])
         self.assertEqual(f"127.0.0.1:{self.port}", state["running"]["address"])
         said = self.ask()
-        # The hotel's own figures by its own address, the rest as the client has it, and what the .env has over both.
-        self.assertEqual(f"{self.address}/gamedata/figuredata_json/0", said["figures"])
-        self.assertEqual(f"{self.address}/gamedata/badgeparts_json/0", said["badges"])
-        self.assertEqual("https://cdn.test/%libname%.nitro", said["templates"])
+        # As the hotel gives them, with what the .env has over them, and this service's own environment over both.
+        self.assertEqual(SETTINGS["IMAGER_FIGUREDATA_URL"], said["figures"])
+        self.assertEqual(SETTINGS["IMAGER_BADGE_PARTS"], said["badges"])
+        self.assertEqual(SETTINGS["IMAGER_TEMPLATES_URL"], said["templates"])
         self.assertEqual("8", said["cache"])
 
     def test_a_new_build_takes_over_without_a_request_lost(self):
@@ -258,26 +237,35 @@ class ImagerServiceTests(unittest.TestCase):
         self.start(installed / SERVE.name)
         self.until(lambda state: state.get("seenAt"))
 
-        with (installed / "settings.mjs").open("a") as file:
+        with (installed / SERVE.name).open("a") as file:
             file.write("// Newer.\n")
 
         # What keeps it running starts the new one.
         self.assertEqual(0, self.service.wait(20))
         self.assertIsNone(self.state()["seenAt"])
 
-    def test_it_waits_for_a_hotel_that_is_still_starting(self):
-        port = self.hotel.server_port
-        self.hotel.shutdown()
-        self.hotel.server_close()
-        self.build("one")
+    def test_one_that_could_not_start_yet_is_tried_again(self):
+        # As while the hotel is still starting, which the imager reads its figures from.
+        self.build("one", BROKEN)
         request = self.want("one")
         self.start()
+        self.assertIn("it has no figures", self.dealt_with(request)["failed"])
 
-        self.assertIn("doesn't answer", self.dealt_with(request)["failed"])
+        (self.folder / "one" / "dist" / "main.js").write_text(IMAGER.replace("NAME", "one"))
 
-        self.open_hotel(port)
         state = self.until(lambda state: state.get("running"))
         self.assertIsNone(state["failed"])
+
+    def test_it_waits_for_the_settings_an_older_server_did_not_give(self):
+        self.build("one")
+        self.want("one", settings=None, hotel="http://127.0.0.1:8090")
+        self.start()
+        self.until(lambda state: state.get("seenAt"))
+        time.sleep(2)
+        self.assertIsNone(self.state()["request"])
+
+        self.assertIsNone(self.dealt_with(self.want("one"))["failed"])
+        self.assertEqual("one", self.ask()["name"])
 
 
 if __name__ == "__main__":

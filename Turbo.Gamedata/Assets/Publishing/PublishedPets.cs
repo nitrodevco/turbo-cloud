@@ -249,4 +249,29 @@ internal sealed class PublishedPets(
             return [];
         }
     }
+
+    /// <summary>The names in the variable's value, each at its type's place, empty where it has none.</summary>
+    internal static List<string> TypesOf(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored))
+            return [];
+
+        try
+        {
+            return JsonNode.Parse(stored) is JsonArray array
+                ?
+                [
+                    .. array.Select(x =>
+                        x is JsonValue value && value.TryGetValue<string>(out var name)
+                            ? name
+                            : string.Empty
+                    ),
+                ]
+                : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 }

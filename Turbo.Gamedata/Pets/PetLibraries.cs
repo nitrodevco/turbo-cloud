@@ -1,7 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -261,26 +259,7 @@ internal sealed class PetLibraries(
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
 
-        if (string.IsNullOrWhiteSpace(stored))
-            return [];
-
-        try
-        {
-            return JsonNode.Parse(stored) is JsonArray array
-                ?
-                [
-                    .. array.Select(x =>
-                        x is JsonValue value && value.TryGetValue<string>(out var name)
-                            ? name
-                            : string.Empty
-                    ),
-                ]
-                : [];
-        }
-        catch (JsonException)
-        {
-            return [];
-        }
+        return PublishedPets.TypesOf(stored);
     }
 
     /// <summary>

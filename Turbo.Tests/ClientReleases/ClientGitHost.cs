@@ -133,7 +133,6 @@ internal sealed class ClientGitHost : IWebApiRoutes, IAsyncDisposable
     {
         var files = new Dictionary<string, string>
         {
-            ["packages/nitro-react/public/config/nitro-config.json"] = """{"of":"the client"}""",
             ["packages/nitro-imager/package.json"] = """{"type":"module"}""",
             ["packages/nitro-imager/data/badge-parts.json"] = "{}",
             ["built-imager/main.js"] = "draws()",
