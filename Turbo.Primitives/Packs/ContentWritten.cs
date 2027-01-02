@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Turbo.Primitives.Packs;
 
 /// <summary>
@@ -7,6 +9,9 @@ namespace Turbo.Primitives.Packs;
 public sealed record ContentWritten(string Key, string? TargetId, string? Refusal)
 {
     public static ContentWritten Done(string key, string targetId) => new(key, targetId, null);
+
+    public static ContentWritten Done(string key, int id) =>
+        Done(key, id.ToString(CultureInfo.InvariantCulture));
 
     public static ContentWritten Refused(string key, string why) => new(key, null, why);
 }

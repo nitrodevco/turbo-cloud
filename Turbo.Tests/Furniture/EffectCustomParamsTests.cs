@@ -20,6 +20,8 @@ public sealed class EffectCustomParamsTests
     [InlineData("effect_area", "116,1", "300,1")]
     [InlineData("effect_provider", " 116 ", "300")]
     [InlineData("effect_tile", "116", "300")]
+    [InlineData("effect_trap", "116,3000", "300,3000")]
+    [InlineData("effect_area_directional", "116,2", "300,2")]
     // Only the first: a later field that reads the same is something else.
     [InlineData("effect_area", "30,116", "30,116")]
     // A tag field's four effects, and not the game's number after them.
@@ -58,6 +60,28 @@ public sealed class EffectCustomParamsTests
     public void anything_else_is_the_very_text_given(string? logic, string? given)
     {
         EffectCustomParams.InHotelNumbers(logic, given, MOVED).Should().BeSameAs(given);
+    }
+
+    /// <summary>A pack names one of the hotel's own where its number stands, and each reader finds it there.</summary>
+    [Theory]
+    [InlineData("effect_box", "500", "{glow}")]
+    [InlineData("tag_field", "38,500,45,39,500", "38,{glow},45,39,500")]
+    [InlineData("pet_saddle", "15 4 9 0 500", "15 4 9 0 {glow}")]
+    [InlineData("totem_planet", "(2,5,2=500),(0,1,0=24)", "(2,5,2={glow}),(0,1,0=24)")]
+    public void an_effect_named_in_braces_is_where_its_number_was(
+        string logic,
+        string numbered,
+        string named
+    )
+    {
+        EffectCustomParams
+            .Write(logic, numbered, x => x == "500" ? "{glow}" : x)
+            .Should()
+            .Be(named);
+        EffectCustomParams
+            .Write(logic, named, x => x == "{glow}" ? "500" : x)
+            .Should()
+            .Be(numbered);
     }
 
     [Fact]

@@ -375,7 +375,9 @@ Each check of Habbo also downloads its `figuredata` (XML), and keeps a new versi
   - `figure_palettes` and `figure_colors`: a colour's id is its number.
   - `figure_set_types`: a kind of clothing (`hr`, `ch`, ...), by its type.
   - `figure_sets`: a piece, whose id is its number, and `figure_set_parts`, the parts it is drawn
-    from, in order.
+    from, in order. One of the hotel's own has a `name`, which is what a content pack calls it
+    ([Content packs](packs.md#clothing)): the pack's, or for a piece made here its bundle's. None of
+    Habbo's has one.
   - `figure_parts`: one row for each part (a type and a number) a piece names or a library draws,
     with the library that draws it. Pieces refer to these rows, because pieces share parts.
 - **Records:** the panel, the history and the imports read and write a colour (keyed

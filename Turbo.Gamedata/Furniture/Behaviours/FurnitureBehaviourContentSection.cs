@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -17,11 +18,15 @@ namespace Turbo.Gamedata.Furniture.Behaviours;
 /// definition of that name, through the furni library's own history
 /// (<see cref="GamedataFurnitureService.GiveBehavioursAsync"/>), and waits while the hotel has
 /// no such furni. The furni an item only names inside (a reward, an ingredient, a product) is
-/// looked up when it is used, so the item is given without it. A definition made after the pack
+/// looked up when it is used, so the item is given without it. An effect of the hotel's own that
+/// a crackable takes is named in braces (<see cref="FurnitureBehaviourEffects"/>) and has to be
+/// there, since the definition holds its number. A definition made after the pack
 /// was installed takes its behaviour as it is made (<see cref="FurnitureBehaviourLibrary"/>).
 /// </summary>
-internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService furniture)
-    : JsonContentSection<FurnitureBehaviourItem>
+internal sealed class FurnitureBehaviourContentSection(
+    GamedataFurnitureService furniture,
+    IContentNumbers numbers
+) : JsonContentSection<FurnitureBehaviourItem>
 {
     public const string NAME = "furniture-behaviours";
 
@@ -36,15 +41,27 @@ internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService 
 
     public override string ExportNode => PermissionNodes.Admin.GAMEDATA_VIEW;
 
-    /// <summary>The behaviour a value of this section says, as <see cref="IContentSection.ReadPackAsync"/> answers it.</summary>
-    internal static FurnitureBehaviour BehaviourOf(string value) =>
-        FurnitureBehaviour.Of(ItemOf(value));
+    /// <summary>
+    /// The behaviour a value of this section says, as <see cref="IContentSection.ReadPackAsync"/>
+    /// answers it, its effects in the numbers <paramref name="toHotel"/> writes.
+    /// </summary>
+    internal static FurnitureBehaviour BehaviourOf(string value, ContentTranslation toHotel) =>
+        FurnitureBehaviour.Of(
+            FurnitureBehaviourEffects.Write(
+                FurnitureBehaviourEffects.Write(ItemOf(value), toHotel),
+                NoneForAName
+            )
+        );
+
+    /// <summary>No effect where the hotel has none of the name: what takes it says so and uses no such behaviour.</summary>
+    private static ContentTranslation NoneForAName =>
+        new((_, token) => ContentNumberTable.NameIn(token) is null ? token : "0");
 
     protected override string KeyOf(FurnitureBehaviourItem item) => item.Furni!;
 
     /// <summary>Whole, and written as the hotel's own definition reads back: the defaults are the behaviour's.</summary>
     protected override FurnitureBehaviourItem Normalize(FurnitureBehaviourItem item) =>
-        FurnitureBehaviour.Of(item).ToItem();
+        FurnitureBehaviourEffects.Whole(item);
 
     /// <summary>A furni that does what the server knows Habbo's to do, with nothing of it changed.</summary>
     public override bool IsBuiltIn(ContentRow row) =>
@@ -54,7 +71,11 @@ internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService 
     public override async Task<ImmutableArray<ContentRow>> ReadAsync(
         ContentLookup? lookup,
         CancellationToken ct
-    ) =>
+    )
+    {
+        var toPack = (await numbers.ReadAsync(ct).ConfigureAwait(false)).ToPack();
+
+        return
         [
             .. (
                 await furniture
@@ -64,32 +85,53 @@ internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService 
                         ct
                     )
                     .ConfigureAwait(false)
-            ).Select(x => RowOf(x.Behaviour.ToItem(), x.Id)),
+            ).Select(x =>
+                RowOf(FurnitureBehaviourEffects.Write(x.Behaviour.ToItem(), toPack), x.Id)
+            ),
         ];
+    }
 
     public override async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
         PackInstallOptions options,
         CancellationToken ct
-    ) =>
-        (
-            await furniture
-                .MissingFloorAsync([.. items.Select(x => x.Key)], ct)
-                .ConfigureAwait(false)
-        ).ToImmutableDictionary(
-            x => x,
-            x => ImmutableArray.Create(ContentNames.Furni(x)),
+    )
+    {
+        var furni = await furniture
+            .MissingFloorAsync([.. items.Select(x => x.Key)], ct)
+            .ConfigureAwait(false);
+        var held = await numbers.ReadAsync(ct).ConfigureAwait(false);
+        var missing = ImmutableDictionary.CreateBuilder<string, ImmutableArray<string>>(
             StringComparer.Ordinal
         );
 
-    public override Task<ImmutableArray<ContentWritten>> WriteAsync(
+        foreach (var item in items)
+        {
+            var toHotel = held.ToHotel();
+
+            FurnitureBehaviourEffects.Write(ItemOf(item.Value), toHotel);
+
+            ImmutableArray<string> names = furni.Contains(item.Key)
+                ? [ContentNames.Furni(item.Key), .. toHotel.Missing]
+                : toHotel.Missing;
+
+            if (!names.IsEmpty)
+                missing[item.Key] = names;
+        }
+
+        return missing.ToImmutable();
+    }
+
+    public override async Task<ImmutableArray<ContentWritten>> WriteAsync(
         ContentBatch batch,
         CancellationToken ct
-    ) =>
-        furniture.GiveBehavioursAsync(
-            [.. batch.Items.Select(x => (x.Key, IdOf(x.TargetId), BehaviourOf(x.Value)))],
-            batch.Actor,
-            batch.DryRun,
-            ct
-        );
+    )
+    {
+        var held = await numbers.ReadAsync(ct).ConfigureAwait(false);
+
+        return await GiveAsync(batch, held, BehaviourOf, given =>
+                furniture.GiveBehavioursAsync(given, batch.Actor, batch.DryRun, ct)
+            )
+            .ConfigureAwait(false);
+    }
 }

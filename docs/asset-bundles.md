@@ -58,8 +58,9 @@ reads what the file is from its content, not its name or a kind chosen for it
   A furniture bundle no definition draws from yet can be made one from its own data (see
   `docs/gamedata.md`, furniture of the hotel's own): the import offers it, and for a clothing
   bundle no piece draws from, the piece ([Clothing dropped in by itself](admin-panel.md#clothing-dropped-in-by-itself)).
-  A content pack's furniture bundles (`content/bundles/furniture/`, `docs/packs.md`) are kept the same
-  way, as uploads, without converting: a pack holds `.nitro` files as this server keeps them.
+  A content pack's bundles (`content/bundles/`, `docs/packs.md`) are kept the same way, as uploads,
+  their parts and effects numbered as above, but without converting: a pack holds `.nitro` files as this
+  server keeps them.
   Its pictures (`content/c_images/`) and sounds (`content/sounds/`) are kept at the same path
   here, as uploads too.
 - **A picture or a sound** is kept at its path in the folder (`AssetFiles`), which its name gives for a

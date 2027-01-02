@@ -28,7 +28,8 @@ namespace Turbo.Rooms.Copies;
 /// <see cref="IRoomCopyService"/> for the player the install names, or the hotel's owner. A room
 /// is built once and is its owner's from then on: a later version of the pack never changes
 /// it, and installing again makes no second one unless staff deleted the first and ask for it
-/// back. One that names furni the hotel lacks waits for them, unless staff say to build it without.
+/// back. One that names furni, clothing, effects or pets the hotel lacks waits for them, unless
+/// staff say to build it without.
 /// <para>
 /// A room is its file's name inside its pack and nothing outside it, so none of the hotel's is
 /// ever taken for a pack's. The hotel's rooms are named by their id, never listed, and written
@@ -210,6 +211,7 @@ internal sealed class RoomContentSection(
                 .. plan
                     .Value.Missing.Where(x => named.Contains(x.Name))
                     .Select(x => ContentNames.Furni(x.Name)),
+                .. plan.Value.MissingContent,
             ];
 
             if (!lacks.IsEmpty)

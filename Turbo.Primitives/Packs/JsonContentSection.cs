@@ -248,6 +248,45 @@ public abstract class JsonContentSection<TItem> : IContentSection
     protected static string TargetOf(int id) =>
         id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Gives the batch's items through <paramref name="give"/>, each read from its value by
+    /// <paramref name="read"/> in the hotel's numbers; one that names what the hotel has not is
+    /// refused alone. Answers in the batch's order.
+    /// </summary>
+    protected static async Task<ImmutableArray<ContentWritten>> GiveAsync<T>(
+        ContentBatch batch,
+        ContentNumbers numbers,
+        Func<string, ContentTranslation, T> read,
+        Func<List<(string Key, int? Id, T Item)>, Task<ImmutableArray<ContentWritten>>> give
+    )
+    {
+        var refused = new Dictionary<string, ContentWritten>(StringComparer.Ordinal);
+        var given = new List<(string Key, int? Id, T Item)>(batch.Items.Length);
+
+        foreach (var write in batch.Items)
+        {
+            var toHotel = numbers.ToHotel();
+            var item = read(write.Value, toHotel);
+
+            if (toHotel.Refusal is { } refusal)
+                refused[write.Key] = ContentWritten.Refused(write.Key, refusal);
+            else
+                given.Add((write.Key, IdOf(write.TargetId), item));
+        }
+
+        var written = (await give(given).ConfigureAwait(false)).ToDictionary(
+            x => x.Key,
+            StringComparer.Ordinal
+        );
+
+        return
+        [
+            .. batch.Items.Select(x =>
+                refused.TryGetValue(x.Key, out var why) ? why : written[x.Key]
+            ),
+        ];
+    }
+
     /// <summary>The row id a target names; null for one that is no id of this section.</summary>
     protected static int? IdOf(string? targetId) =>
         int.TryParse(

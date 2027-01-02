@@ -109,11 +109,21 @@ internal abstract class HabboMirroredService<TVersion, TOurs, TBase, TItem, TPre
     /// Takes the version in. Null when there is no such version, or when the hotel already had
     /// everything; otherwise the change set made.
     /// </summary>
-    public Task<GamedataChangeSetSnapshot?> ImportAsync(
+    public async Task<GamedataChangeSetSnapshot?> ImportAsync(
         int versionId,
         PlayerId? player,
         CancellationToken ct
-    ) => Writes.RunAsync(() => ImportLockedAsync(versionId, player, ct), ct);
+    )
+    {
+        var changes = await Writes
+            .RunAsync(() => ImportLockedAsync(versionId, player, ct), ct)
+            .ConfigureAwait(false);
+
+        if (changes is not null)
+            await ImportedAsync(ct).ConfigureAwait(false);
+
+        return changes;
+    }
 
     private async Task<GamedataChangeSetSnapshot?> ImportLockedAsync(
         int versionId,
@@ -312,6 +322,9 @@ internal abstract class HabboMirroredService<TVersion, TOurs, TBase, TItem, TPre
 
     /// <summary>After any change: what was built or kept from the rows is forgotten.</summary>
     protected abstract void Changed();
+
+    /// <summary>After an import that changed something, with the write lock let go: nothing, unless a kind tells others of it.</summary>
+    protected virtual Task ImportedAsync(CancellationToken ct) => Task.CompletedTask;
 
     protected static int Count(List<TItem> plan, FurnitureImportAction? action) =>
         plan.Count(x => x.Action == action);

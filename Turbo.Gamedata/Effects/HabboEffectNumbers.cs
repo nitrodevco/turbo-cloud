@@ -26,8 +26,6 @@ namespace Turbo.Gamedata.Effects;
 /// </summary>
 internal static partial class HabboEffectNumbers
 {
-    private const string CUSTOM_PARAMS = "customparams";
-
     /// <summary>The hotel's number for each of Habbo's effects that has another than Habbo's.</summary>
     public static Task<Dictionary<int, int>> MovedAsync(
         TurboDbContext dbCtx,
@@ -104,14 +102,18 @@ internal static partial class HabboEffectNumbers
         if (
             moved.Count == 0
             || !EffectCustomParams.Names(logic)
-            || FurnitureValues.ToText(habbo[CUSTOM_PARAMS], CUSTOM_PARAMS) is not { } given
+            || FurnitureValues.ToText(
+                habbo[FurnitureRecords.CUSTOM_PARAMS_KEY],
+                FurnitureRecords.CUSTOM_PARAMS_KEY
+            )
+                is not { } given
         )
             return;
 
         var ours = EffectCustomParams.InHotelNumbers(logic, given, moved);
 
         if (!ReferenceEquals(ours, given))
-            habbo[CUSTOM_PARAMS] = ours;
+            habbo[FurnitureRecords.CUSTOM_PARAMS_KEY] = ours;
     }
 
     private static string Renamed(string name, Regex pattern, IReadOnlyDictionary<int, int> moved)

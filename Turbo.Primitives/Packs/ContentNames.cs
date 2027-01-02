@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Turbo.Primitives.Packs;
 
 /// <summary>
@@ -8,6 +10,12 @@ namespace Turbo.Primitives.Packs;
 /// </summary>
 public static class ContentNames
 {
+    /// <summary>
+    /// What a part of Habbo's that the hotel has not comes with: one name for all of them, as
+    /// Habbo's figure data is taken in whole.
+    /// </summary>
+    public const string HABBO_CLOTHING = "Habbo's newer clothing";
+
     /// <summary>A furni, by its classname.</summary>
     public static string Furni(string className) => $"furni {className}";
 
@@ -19,6 +27,22 @@ public static class ContentNames
 
     /// <summary>A badge's picture, by the badge's code.</summary>
     public static string BadgePicture(string code) => $"badge picture {code}";
+
+    /// <summary>A piece of clothing of the hotel's own, by what packs call it (<c>figure_sets.name</c>).</summary>
+    public static string ClothingPiece(string name) => $"clothing piece {name}";
+
+    /// <summary>A part one of the hotel's own clothing bundles draws, by its type and the number the bundle's file has for it.</summary>
+    public static string ClothingPart(string bundle, string type, int number) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"clothing part {type} {number} of {bundle.ToLowerInvariant()}"
+        );
+
+    /// <summary>An avatar effect of the hotel's own, by its bundle.</summary>
+    public static string Effect(string bundle) => $"effect {bundle.ToLowerInvariant()}";
+
+    /// <summary>A pet of the hotel's own, by its bundle.</summary>
+    public static string Pet(string bundle) => $"pet {bundle.ToLowerInvariant()}";
 
     /// <summary>One of the external texts, by its key.</summary>
     public static string Text(string key) => $"text {key}";

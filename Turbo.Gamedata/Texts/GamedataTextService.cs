@@ -360,6 +360,90 @@ internal sealed partial class GamedataTextService(
         return changeSet.ToSnapshot(changeSet.Changes!.Count);
     }
 
+    public Task<GamedataChangeSetSnapshot?> SetAsync(
+        IReadOnlyDictionary<string, string?> values,
+        string summary,
+        PlayerId? player,
+        CancellationToken ct
+    ) => Writes.RunAsync(() => SetLockedAsync(values, summary, player, ct), ct);
+
+    private async Task<GamedataChangeSetSnapshot?> SetLockedAsync(
+        IReadOnlyDictionary<string, string?> values,
+        string summary,
+        PlayerId? player,
+        CancellationToken ct
+    )
+    {
+        var wanted = values.ToDictionary(
+            x => CheckKey(x.Key),
+            x => x.Value is { } value ? CheckValue(value) : null,
+            StringComparer.Ordinal
+        );
+        var keys = wanted.Keys.ToList();
+        var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        var rows = await dbCtx
+            .GamedataTexts.Where(x => keys.Contains(x.Key))
+            .ToDictionaryAsync(x => x.Key, StringComparer.Ordinal, ct)
+            .ConfigureAwait(false);
+        var changed = new List<(GamedataTextEntity Row, string? Before, string? After)>();
+
+        foreach (var (key, value) in wanted.OrderBy(x => x.Key, StringComparer.Ordinal))
+        {
+            var row = rows.GetValueOrDefault(key);
+
+            if (row?.Value == value)
+                continue;
+
+            if (value is null)
+            {
+                changed.Add((row!, row!.Value, null));
+                dbCtx.GamedataTexts.Remove(row);
+            }
+            else if (row is null)
+            {
+                row = new GamedataTextEntity { Key = key, Value = value };
+                changed.Add((row, null, value));
+                dbCtx.GamedataTexts.Add(row);
+            }
+            else
+            {
+                changed.Add((row, row.Value, value));
+                row.Value = value;
+            }
+        }
+
+        if (changed.Count == 0)
+            return null;
+
+        var tx = await dbCtx.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        await using var txScope = tx.ConfigureAwait(false);
+
+        // The rows first, so the changes can name their ids.
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+
+        var changeSet = GamedataChangeSets.Create(
+            GamedataChangeKind.Edit,
+            summary,
+            player,
+            [
+                .. changed.Select(x =>
+                    Change(GamedataRecordType.Text, x.Row.Key, x.Before, x.After, x.Row.Id)
+                ),
+            ]
+        );
+
+        dbCtx.GamedataChangeSets.Add(changeSet);
+
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+
+        Changed();
+
+        return changeSet.ToSnapshot(changeSet.Changes!.Count);
+    }
+
     public Task<GamedataChangeSetSnapshot?> RemoveUnchangedAsync(
         IReadOnlyDictionary<string, string> values,
         string summary,

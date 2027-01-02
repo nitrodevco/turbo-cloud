@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Turbo.Database.Entities.Furniture;
+using Turbo.Gamedata;
 using Turbo.Gamedata.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
@@ -32,17 +33,20 @@ internal sealed class FurnitureBehaviourHotel : IDisposable
             wall: ["default_wall"]
         );
 
+        var numbers = new ContentNumberReader(_db);
+
         // The section writes through the furni library, which reads the packs the section is part
         // of: the section is made when it is first asked for, the library by then.
         _packs = new PackHarness(_db, services =>
             services.AddSingleton<IContentSection>(_ => new FurnitureBehaviourContentSection(
-                Furniture!
+                Furniture!,
+                numbers
             ))
         );
         Furniture = TestFurniLibrary.Create(
             _db,
             _fakes,
-            behaviours: new FurnitureBehaviourLibrary(_packs.Installer),
+            behaviours: new FurnitureBehaviourLibrary(_packs.Installer, numbers),
             retry: _packs.Installer
         );
     }

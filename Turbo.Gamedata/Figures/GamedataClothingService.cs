@@ -34,7 +34,7 @@ namespace Turbo.Gamedata.Figures;
 /// bundle is kept (<see cref="FigureLibraries"/>): a piece made here is given by the file's numbers,
 /// which staff saw before anything was kept, and saved by the hotel's.
 /// </summary>
-internal sealed class GamedataClothingService(
+internal sealed partial class GamedataClothingService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IAssetBundleStore store,
     IGamedataFigureService figures,
@@ -43,9 +43,6 @@ internal sealed class GamedataClothingService(
 ) : IGamedataClothingService
 {
     private const char SET_SEPARATOR = ',';
-
-    private const string CUSTOM_PARAMS_KEY = "customparams";
-    private const string SPECIAL_TYPE_KEY = "specialtype";
 
     public async Task<ClothingBundleSnapshot> ReadAsync(
         string name,
@@ -205,7 +202,12 @@ internal sealed class GamedataClothingService(
             pieces.Select(x => x.Bundle).Distinct(StringComparer.Ordinal)
         );
         var ids = await figures
-            .SavePiecesAsync(records, $"Made clothing of {bundles}", player, ct)
+            .SavePiecesAsync(
+                [.. records.Select(x => new FigurePieceDraft(x))],
+                $"Made clothing of {bundles}",
+                player,
+                ct
+            )
             .ConfigureAwait(false);
 
         logger.LogInformation(
@@ -219,9 +221,9 @@ internal sealed class GamedataClothingService(
         {
             var given = ids.Where((_, i) => pieces[i].PieceId is null && pieces[i].Owned)
                 .Select(x => x.ToString(CultureInfo.InvariantCulture));
-            var already = giver[CUSTOM_PARAMS_KEY]!.GetValue<string>();
+            var already = giver[FurnitureRecords.CUSTOM_PARAMS_KEY]!.GetValue<string>();
 
-            giver[CUSTOM_PARAMS_KEY] = string.Join(
+            giver[FurnitureRecords.CUSTOM_PARAMS_KEY] = string.Join(
                 SET_SEPARATOR,
                 already.Length == 0 ? given : given.Prepend(already)
             );
@@ -376,9 +378,9 @@ internal sealed class GamedataClothingService(
 
         return new JsonObject
         {
-            [SPECIAL_TYPE_KEY] = (int)FurnitureCategory.FigurePurchasableSet,
+            [FurnitureRecords.SPECIAL_TYPE_KEY] = (int)FurnitureCategory.FigurePurchasableSet,
             [FurnitureRecords.LOGIC_KEY] = PurchasableClothing.LOGIC_NAME,
-            [CUSTOM_PARAMS_KEY] = custom,
+            [FurnitureRecords.CUSTOM_PARAMS_KEY] = custom,
         };
     }
 

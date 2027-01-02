@@ -16,8 +16,8 @@
 A new hotel has what `setup` gave it (room layouts, the navigator, currencies, and Habbo's achievements,
 reward tracks and a table for the recycler if you want them, [Database](database.md#a-new-hotels-rows))
 and what it took in of Habbo's ([The First Hotel](first-hotel.md)). A **content pack** brings more: furni,
-catalog pages, chat bubbles, rooms, achievements, recycler prizes, and the texts that name them. It is a
-zip, installed on the panel's **Import** page beside any other file, or on its **Packs** page
+clothing, effects, pets, catalog pages, chat bubbles, rooms, achievements, recycler prizes, and the texts
+that name them. It is a zip, installed on the panel's **Import** page beside any other file, or on its **Packs** page
 ([Admin panel](admin-panel.md#import)).
 
 A pack is installed once, and what it brings becomes the hotel's. Every item is written into the
@@ -95,7 +95,10 @@ Sections are installed in this order, so one whose items name another's comes af
 | `navigator-tabs.json` | `searchCode` | `visible` (true), `order` (0) |
 | `navigator-categories.json` | `name` | `visible` (true), `staffOnly` (false), `minRank` (1), `requiredNode`, `order` (0), `automatic` (false), `automaticCategory`, `globalCategory` |
 | `event-categories.json` | `number` | `name`, `visible` (true) |
-| `bundles/<kind>/<name>.nitro` | The file's path without its type: `furniture/throne` | The file itself: the library furni are drawn from (`furniture`, [Furniture](#furniture)), or one of the room's own (`room`, `template`) |
+| `bundles/<kind>/<name>.nitro` | The file's path without its type: `furniture/throne` | The file itself: the library furni are drawn from (`furniture`, [Furniture](#furniture)), clothing, an effect or a pet (`clothing`, `effects`, `pets`, [Clothing](#clothing)), or one of the room's own (`room`, `template`) |
+| `clothing.json` | `key`, what the pack calls the piece | `type`, `gender` (`U`), `access` (`everyone`; `club`, `owned`), `club` (1 for the club's), `selectable` (true), `preselectable` (false), `hides`, and its `parts` ([Clothing](#clothing)) |
+| `effects.json` | `library`, the bundle that draws it | `name`, `description`, `duration` in seconds ([Effects and pets](#effects-and-pets)) |
+| `pets.json` | `library`, the bundle that draws it | `name`, `breeds`, `speech` ([Effects and pets](#effects-and-pets)) |
 | `c_images/<path>` | The file's path under the client's image library: `album1584/PCK1.gif` | The file itself: a badge, a catalog picture or icon, or any other picture ([Pictures and sounds](#pictures-and-sounds)) |
 | `sounds/<name>.mp3` | The file's name | The file itself: one of the client's trax samples |
 | `furniture.json` | The kind and the classname: `floor:throne`, `wall:poster` | `type` (`floor`), `classname`, and any field of the Furniture page by its furnidata name (`name`, `description`, `xdim`, `ydim`, `cansiton`, `height`, `logic`...), each a plain furni's when left out; `extradata`, an object of its sections |
@@ -202,6 +205,95 @@ content/
 - **What names a furni waits for it.** A behaviour, a reward track or a room in the same pack is
   installed after the furni; one in another pack that waited is given once the furni is made.
 
+### Clothing
+
+A pack brings clothing in two sections: the bundles that draw it, and the pieces made of them.
+
+```
+content/
+  clothing.json
+  bundles/
+    clothing/
+      jacket_U_neon.nitro
+```
+
+```json
+// content/clothing.json
+[
+  { "key": "neon-jacket", "type": "cc", "gender": "U", "access": "owned",
+    "parts": [
+      { "bundle": "jacket_U_neon", "type": "cc", "number": 1, "layer": 0, "colour": 1 },
+      { "bundle": "jacket_U_neon", "type": "ls", "number": 1, "layer": 0, "colour": 1 },
+      { "bundle": "jacket_U_neon", "type": "rs", "number": 1, "layer": 0, "colour": 1 } ] }
+]
+```
+
+- **The `key` is the piece's name**, in the pack and on the hotel: small letters, digits, `-`, `_` and
+  `.`. The hotel gives the piece its number ([Gamedata](gamedata.md#the-hotels-own-numbers)), and an
+  update changes the piece and keeps that number, so an outfit saved with it stays the same outfit.
+- **A part is named by its bundle, its type and the number that bundle's file has for it**, whatever
+  number the hotel gave it. So two packs may number their parts alike. Parts may come from more than
+  one bundle, and one of Habbo's is `{ "habbo": 3001, "type": "ls" }` in place of `bundle` and `number`.
+- **`colour`** is which of the piece's colours a part takes, from 1; 0, or left out, for a part that is
+  not coloured. A piece uses the palette the hotel has for its kind: a pack brings no colours, palettes
+  or kinds of its own.
+- **`access`** says who may wear it: `everyone`, `club` from a `club` level, or `owned`, which is only who
+  was given it, as a clothing furni does.
+- **A piece waits for its parts**, and is made once the hotel has their bundles.
+- **A piece a newer version no longer has stays.** Players may be wearing it, and the plan says so.
+- **Habbo's libraries are Habbo's.** A bundle with the name of one of Habbo's is refused. One with the
+  name of a bundle the hotel has of its own stays as the hotel's unless staff tick the pack's, and a
+  piece drawn from it is refused until they do.
+
+### Effects and pets
+
+An effect or a pet is there once the hotel has its bundle, `bundles/effects/<name>.nitro` or
+`bundles/pets/<name>.nitro`, which also gives it its number. A second file says what the bundle does not:
+
+```json
+// content/effects.json
+[ { "library": "NeonGlow", "name": "Neon glow", "description": "You glow.", "duration": 3600 } ]
+
+// content/pets.json
+[ { "library": "dragonfly", "name": "Dragonfly",
+    "breeds": [{ "palette": 1, "breed": 1, "name": "Blue" }],
+    "speech": ["Bzzz!"] } ]
+```
+
+- **An effect's `duration`** is how many seconds one use of it lasts; the hotel's usual length when left
+  out.
+- **A pet's `breeds`** are the palettes it comes in. Each has the `palette` and the `breed` its bundle
+  numbers them by, and may have a `name`, a `rarity` (0), a `colorTag`, and whether the catalog sells it
+  (`sellable`, true; `rare`, false). `speech` is the lines it says.
+- **Names are texts of the hotel**, saved under the number it gave the effect or the pet. They are not
+  put in `texts.json`, whose keys would hold another hotel's numbers.
+- Habbo's effects and pets are never changed by a pack.
+
+### Names in place of numbers
+
+Each hotel numbers its own clothing, effects and pets for itself. So a pack never holds such a number:
+where the data has one, the pack has the name in braces, and the number is put there as the pack is
+installed. Making a pack of a hotel's own data puts the names back.
+
+| In | It names | For example |
+| --- | --- | --- |
+| A clothing furni's `customparams` | The pieces it gives | `{neon-jacket},3001` |
+| A furni's `customparams`, where its logic reads an effect | The effect | `{neonglow}` |
+| A pet product's `customparams`, and the pets its `extradata` names | The pet it is for | `{dragonfly} 4 9 0 {neonglow}` |
+| A crackable's `requiredEffectId` and `requiredEffectIds` | The effects it is hit under | `[116, "{neonglow}"]` |
+| A catalog page's bot, effect and pet offers | An outfit, an effect, a pet | `"param": "{neonglow}"` |
+| A reward track's bot, effect and pet prizes | The same | `"reward": "{neonglow}"` |
+| A room's bots, mannequins, football gates, and wired that changes a bot's clothes | Outfits | `hd-180-1.cc-{neon-jacket}-92` |
+| A room's pets | The type their `figure` starts with | `{dragonfly} 1 D4D4D4` |
+| A room's wired that gives or asks for an effect | The effect, in the box's `effect` | `"effect": "{neonglow}"` |
+
+- **A piece is named by its `key`, an effect or a pet by its bundle.** Capitals make no difference.
+- **Habbo's keep Habbo's number**, without braces. A hotel that had to give one of Habbo's another number
+  puts its own there.
+- **A pet's offer ends in the pet too**, as in `a0 pet{dragonfly}`: the client reads the type from the
+  offer's name.
+- **An item that names something the hotel lacks waits for it.**
+
 ### Chat styles
 
 A chat style is the bubble a line is said in: `content/chat-styles.json` lists the styles, and
@@ -269,8 +361,9 @@ of Habbo's do something else.
   adopted when it is equal and kept when it differs, as any row. What the server itself gave one
   of Habbo's furni is nobody's choice, and is replaced. The furni's other extra data is never
   touched.
-- **It waits for its furni.** On a hotel that has no furni of that classname the item waits, and
-  is given when the furni arrives (below). It does not wait for what it names inside: a reward,
+- **It waits for its furni**, and for an effect of a pack's own that a crackable names. On a hotel
+  that has no furni of that classname the item waits, and is given when the furni arrives (below).
+  It does not wait for what else it names inside: a reward,
   an ingredient or a product is looked up when the box is cracked or the recipe is mixed, and one
   the hotel lacks is logged then. A crackable keeps its box until the hotel has every furni of
   the prize it drew.
@@ -473,10 +566,11 @@ key in the pack.
   category is named in the file (`room.categoryName`): the room goes into this hotel's category of
   that name when its owner may use it, and into none otherwise. A pack may bring the category
   itself, in `navigator-categories.json`, which is installed first.
-- **A room waits for the furni the hotel lacks.** Furni are named by classname. A room that names
-  one the hotel has no furni for is not built: the report lists the classnames, and the room is
-  built when the last of them is made, or when the pack is installed again. The plan has a
-  tick to build such rooms without those furni, which leaves them out for good. A furni the file
+- **A room waits for what the hotel lacks**: furni, which are named by classname, and the clothing,
+  effects and pets it [names](#names-in-place-of-numbers). It is not built meanwhile: the report lists
+  them, and the room is built when the last of them is made, or when the pack is installed again. The
+  plan has a tick to build such rooms without them, which leaves them out for good: an outfit loses the
+  piece, a box its effect, and the pet is not there. A furni the file
   has no classname for is left out without waiting, since none can arrive for it.
 
 A room built as the furni it waited for arrived has no staff member behind it: its `room.copy`
@@ -535,12 +629,14 @@ pages it gave before and no longer has**:
 ### Waiting items
 
 An item that names something the hotel lacks waits for it, and the report says what that is. Nothing is
-written of it meanwhile. It is given when the pack is installed again with that in place, and for two
-things by itself:
+written of it meanwhile. It is given when the pack is installed again with that in place, and for these
+by itself:
 
 - **A furni.** When the furni library makes one (taking in Habbo's release, creating one on the
   Furniture page, renaming one, another pack), every item of every installed pack that waits for that
   classname is given.
+- **Clothing, an effect or a pet.** When staff import its bundle, make a piece of it or take in Habbo's
+  clothing, what waits for it is given.
 - **What an install gives.** A front page that waited for a page is given once the page is, whichever
   pack brought it.
 
@@ -557,7 +653,7 @@ install does.
 - **A plan is drawn against the hotel as it is**, with what the pack's own earlier sections would give
   counted in: an achievement that pays in a currency the same pack adds is planned as given.
 - **It asks what only staff can say.** First [what differs](#what-you-choose). A pack that brings
-  [rooms](#rooms) asks whose they become, and offers to build the ones that wait without the furni the hotel
+  [rooms](#rooms) asks whose they become, and offers to build the ones that wait without what the hotel
   lacks. One that brings [catalog pages](#catalog-pages) asks which page the new ones go under, and offers
   to publish the catalog and to delete the pages it gave before and no longer has.
 - **Each choice is planned again** before it can be confirmed, so what is confirmed is what is shown.
@@ -582,9 +678,9 @@ putting the hotel's own into a new pack:
 
 | Section | To install | To put in a pack |
 | --- | --- | --- |
-| Currencies, room models, navigator tabs, room categories, event categories, chat styles, achievements | `content.manage` | `admin.content.view` |
+| Currencies, room models, navigator tabs, room categories, event categories, pets, chat styles, achievements | `content.manage` | `admin.content.view` |
 | Reward tracks | `admin.rewardtracks.manage` | `admin.rewardtracks.manage` |
-| Texts, asset bundles, furniture, furniture behaviours, sounds | `gamedata.manage` | `admin.gamedata.view` |
+| Texts, asset bundles, clothing, effects, furniture, furniture behaviours, sounds | `gamedata.manage` | `admin.gamedata.view` |
 | Pictures (`c_images`) | `catalog.manage` for the files in `catalogue/`, `gamedata.manage` for the rest | `admin.gamedata.view` |
 | Recycler levels, recycler prizes, catalog root, catalog pages, catalog front page | `catalog.manage` | `admin.catalog.view` |
 | Rooms | `admin.rooms.import` | `admin.rooms.export` |
@@ -757,7 +853,7 @@ An install's options, each of which may be left out:
 | --- | --- |
 | `choices` | What staff chose where the hotel differs, by section and then item: `{ "achievements": { "ACH_Snow": false } }`. True takes the pack's value, false leaves the hotel as it is |
 | `roomOwner` | The player its [rooms](#rooms) are built for: left out, whoever was named before; empty, the hotel's owner again |
-| `roomsWithoutMissingFurni` | Builds its rooms without the furni the hotel lacks |
+| `roomsWithoutMissingFurni` | Builds its rooms without the furni, clothing, effects and pets the hotel lacks |
 | `catalogParentId` | The id of the hotel's page its new [catalog pages](#catalog-pages) go under when their items name none |
 | `publishCatalog` | Publishes the catalog once, at the end of an install that added, changed or deleted a page or the front page |
 | `prune` | Deletes the catalog pages it gave before and no longer has |

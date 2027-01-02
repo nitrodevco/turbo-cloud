@@ -66,7 +66,6 @@ internal sealed partial class GamedataFurnitureService(
 ) : IGamedataFurnitureService
 {
     // specialtype, which with the sprite id tells the client's furniture apart.
-    private const string SPECIAL_TYPE_KEY = "specialtype";
 
     // Colour variants are named name*N (chair*2).
     private const string COLOUR_VARIANT_MARK = "*";
@@ -817,13 +816,13 @@ internal sealed partial class GamedataFurnitureService(
 
         if (
             incoming.ContainsKey(FurnitureRecords.SPRITE_ID_KEY)
-            || incoming.ContainsKey(SPECIAL_TYPE_KEY)
+            || incoming.ContainsKey(FurnitureRecords.SPECIAL_TYPE_KEY)
         )
         {
             var spriteId = incoming.TryGetValue(FurnitureRecords.SPRITE_ID_KEY, out var id)
                 ? id!.GetValue<int>()
                 : definition.SpriteId;
-            var category = incoming.TryGetValue(SPECIAL_TYPE_KEY, out var special)
+            var category = incoming.TryGetValue(FurnitureRecords.SPECIAL_TYPE_KEY, out var special)
                 ? (FurnitureCategory)special!.GetValue<int>()
                 : definition.FurniCategory;
             var taken = await others

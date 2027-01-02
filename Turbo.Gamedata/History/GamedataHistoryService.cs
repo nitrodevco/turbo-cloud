@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -241,18 +242,31 @@ internal sealed class GamedataHistoryService(
                 .ToListAsync(ct)
                 .ConfigureAwait(false)
         ).ToHashSet();
-        var figureWriter =
-            figureIdentities.Count == 0
-                ? null
-                : await FigureRowWriter
-                    .CreateAsync(
-                        dbCtx,
-                        await FigurePartBook
-                            .LoadAsync(dbCtx, tracked: true, ct)
-                            .ConfigureAwait(false),
-                        ct
-                    )
-                    .ConfigureAwait(false);
+        FigurePartBook? figureParts = null;
+        FigureRowWriter? figureWriter = null;
+        PieceNames? pieceNames = null;
+
+        if (figureIdentities.Count > 0)
+        {
+            figureParts = await FigurePartBook
+                .LoadAsync(dbCtx, tracked: true, ct)
+                .ConfigureAwait(false);
+            figureWriter = await FigureRowWriter
+                .CreateAsync(dbCtx, figureParts, ct)
+                .ConfigureAwait(false);
+            pieceNames = await PieceNames
+                .LoadAsync(
+                    dbCtx,
+                    [
+                        .. figureIdentities
+                            .Where(x => x.Kind == FigureRecordKind.Set)
+                            .Select(x => int.Parse(x.Key, CultureInfo.InvariantCulture)),
+                    ],
+                    ct
+                )
+                .ConfigureAwait(false);
+        }
+
         var habboFigureKeys = changes
             .Where(x => x.RecordType == GamedataRecordType.HabboFigure)
             .Select(x => FigureIdentity(x)?.Key)
@@ -337,6 +351,15 @@ internal sealed class GamedataHistoryService(
             if (revert is not null)
                 reverts.Add(revert);
         }
+
+        // The history has what a piece is, not what packs call it: one that comes back is named
+        // as a new one is.
+        foreach (var row in figures.Values)
+            if (
+                row.Entity is FigureSetEntity { Name: null } piece
+                && dbCtx.Entry(piece).State == EntityState.Added
+            )
+                piece.Name = pieceNames!.TakeFor(row.Record, figureParts!);
 
         var rollback = new GamedataChangeSetEntity
         {

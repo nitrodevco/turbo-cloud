@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
+using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Enums;
 
@@ -21,10 +22,6 @@ namespace Turbo.Gamedata.Furniture;
 /// </summary>
 internal static class HabboClothingFurni
 {
-    private const string SPECIAL_TYPE = "specialtype";
-    private const string CUSTOM_PARAMS = "customparams";
-    private const char SEPARATOR = ',';
-
     /// <summary>The hotel's number for each of Habbo's pieces that has another than Habbo's.</summary>
     public static async Task<Dictionary<int, int>> MovedSetsAsync(
         TurboDbContext dbCtx,
@@ -64,32 +61,26 @@ internal static class HabboClothingFurni
     {
         if (
             moved.Count == 0
-            || FurnitureValues.ToInt(habbo[SPECIAL_TYPE], SPECIAL_TYPE)
-                != (int)FurnitureCategory.FigurePurchasableSet
-            || FurnitureValues.ToText(habbo[CUSTOM_PARAMS], CUSTOM_PARAMS) is not { } given
+            || FurnitureValues.ToInt(
+                habbo[FurnitureRecords.SPECIAL_TYPE_KEY],
+                FurnitureRecords.SPECIAL_TYPE_KEY
+            ) != (int)FurnitureCategory.FigurePurchasableSet
+            || FurnitureValues.ToText(
+                habbo[FurnitureRecords.CUSTOM_PARAMS_KEY],
+                FurnitureRecords.CUSTOM_PARAMS_KEY
+            )
+                is not { } given
         )
             return;
 
-        var pieces = given.Split(SEPARATOR);
-        var changed = false;
+        var ours = PurchasableClothing.Write(given, piece =>
+            int.TryParse(piece, NumberStyles.None, CultureInfo.InvariantCulture, out var habbos)
+            && moved.TryGetValue(habbos, out var number)
+                ? number.ToString(CultureInfo.InvariantCulture)
+                : piece
+        );
 
-        for (var i = 0; i < pieces.Length; i++)
-        {
-            if (
-                !int.TryParse(
-                    pieces[i].Trim(),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out var piece
-                ) || !moved.TryGetValue(piece, out var ours)
-            )
-                continue;
-
-            pieces[i] = ours.ToString(CultureInfo.InvariantCulture);
-            changed = true;
-        }
-
-        if (changed)
-            habbo[CUSTOM_PARAMS] = string.Join(SEPARATOR, pieces);
+        if (!ReferenceEquals(ours, given))
+            habbo[FurnitureRecords.CUSTOM_PARAMS_KEY] = ours;
     }
 }

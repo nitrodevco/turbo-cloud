@@ -12,9 +12,11 @@ namespace Turbo.Database.Entities.Gamedata;
 /// </summary>
 [Table("figure_sets")]
 [Index(nameof(Type))]
+[Index(nameof(Name), IsUnique = true)]
 public class FigureSetEntity : TurboEntity
 {
     public const int HIDDEN_LAYERS_MAX_LENGTH = 255;
+    public const int NAME_MAX_LENGTH = 160;
 
     /// <summary>The kind of clothing it is (<see cref="FigureSetTypeEntity.Type"/>).</summary>
     [Column("type")]
@@ -47,6 +49,14 @@ public class FigureSetEntity : TurboEntity
     [Column("hidden_layers")]
     [MaxLength(HIDDEN_LAYERS_MAX_LENGTH)]
     public required string HiddenLayers { get; set; }
+
+    /// <summary>
+    /// What a content pack calls a piece of the hotel's own, whose number is this hotel's alone;
+    /// null for one of Habbo's. The client never sees it.
+    /// </summary>
+    [Column("name")]
+    [MaxLength(NAME_MAX_LENGTH)]
+    public string? Name { get; set; }
 
     /// <summary>The parts it is drawn from, in <see cref="FigureSetPartEntity.Position"/> order.</summary>
     public List<FigureSetPartEntity>? Parts { get; set; }

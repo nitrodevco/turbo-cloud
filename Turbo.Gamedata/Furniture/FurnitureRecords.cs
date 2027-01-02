@@ -22,6 +22,8 @@ internal static class FurnitureRecords
     public const string SPRITE_ID_KEY = "id";
     public const string CLASS_NAME_KEY = "classname";
     public const string LOGIC_KEY = "logic";
+    public const string SPECIAL_TYPE_KEY = "specialtype";
+    public const string CUSTOM_PARAMS_KEY = "customparams";
 
     /// <summary>
     /// The logic a new definition of Habbo's item gets: the one the server registers under its

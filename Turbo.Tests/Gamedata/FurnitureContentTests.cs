@@ -15,6 +15,7 @@ using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Entities.Pets;
 using Turbo.Database.Extensions;
 using Turbo.Gamedata;
 using Turbo.Gamedata.Assets;
@@ -71,9 +72,7 @@ public sealed class FurnitureContentTests
 
         var first = await hotel.InstallAsync("1.0.0", Furniture(PACK), Bundle("pack_throne"));
 
-        Outcomes(first, AssetBundleContentSection.NAME)
-            .Should()
-            .Equal(("furniture/pack_throne", Given));
+        Outcomes(first, PackBundles.SECTION).Should().Equal(("furniture/pack_throne", Given));
         Outcomes(first, FurnitureContentSection.NAME)
             .Should()
             .Equal(("floor:pack_throne", Given), ("wall:pack_poster", Given));
@@ -103,9 +102,7 @@ public sealed class FurnitureContentTests
 
         var second = await hotel.InstallAsync("1.0.1", Furniture(PACK), Bundle("pack_throne"));
 
-        Outcomes(second, AssetBundleContentSection.NAME)
-            .Should()
-            .Equal(("furniture/pack_throne", Unchanged));
+        Outcomes(second, PackBundles.SECTION).Should().Equal(("furniture/pack_throne", Unchanged));
         Outcomes(second, FurnitureContentSection.NAME)
             .Should()
             .Equal(("floor:pack_throne", Unchanged), ("wall:pack_poster", Unchanged));
@@ -176,9 +173,7 @@ public sealed class FurnitureContentTests
             PackHarness.Choose(FurnitureContentSection.NAME, ("wall:pack_poster", false))
         );
 
-        Outcomes(newer, AssetBundleContentSection.NAME)
-            .Should()
-            .Equal(("furniture/pack_throne", Updated));
+        Outcomes(newer, PackBundles.SECTION).Should().Equal(("furniture/pack_throne", Updated));
         Outcomes(newer, FurnitureContentSection.NAME)
             .Should()
             .Equal(("floor:pack_throne", Updated), ("wall:pack_poster", Kept));
@@ -228,7 +223,7 @@ public sealed class FurnitureContentTests
 
         var first = await hotel.InstallAsync("1.0.0", pack);
 
-        Outcomes(first, AssetBundleContentSection.NAME).Should().Equal(("furniture/chair", Kept));
+        Outcomes(first, PackBundles.SECTION).Should().Equal(("furniture/chair", Kept));
         Outcomes(first, FurnitureContentSection.NAME)
             .Should()
             .Equal(("floor:chair", Kept), ("floor:gone_chair", Refused), ("wall:chair", Given));
@@ -241,15 +236,13 @@ public sealed class FurnitureContentTests
         // Not even when staff ask the pack's to replace the hotel's.
         var replaced = await hotel.RetryAsync(
             PackHarness.Choose(
-                (AssetBundleContentSection.NAME, "furniture/chair", true),
+                (PackBundles.SECTION, "furniture/chair", true),
                 (FurnitureContentSection.NAME, "floor:chair", true)
             )
         );
 
-        Outcomes(replaced, AssetBundleContentSection.NAME)
-            .Should()
-            .Equal(("furniture/chair", Refused));
-        Reasons(replaced, AssetBundleContentSection.NAME)
+        Outcomes(replaced, PackBundles.SECTION).Should().Equal(("furniture/chair", Refused));
+        Reasons(replaced, PackBundles.SECTION)
             .Should()
             .Equal("It is Habbo's furni: a pack adds furni and never replaces Habbo's.");
         Outcomes(replaced, FurnitureContentSection.NAME).Should().Contain(("floor:chair", Refused));
@@ -364,7 +357,7 @@ public sealed class FurnitureContentTests
 
         var files = await hotel.Packs.Installer.ExportAsync(
             [
-                new ContentSelection(AssetBundleContentSection.NAME, null),
+                new ContentSelection(PackBundles.SECTION, null),
                 new ContentSelection(FurnitureContentSection.NAME, null),
             ],
             Ct
@@ -387,9 +380,7 @@ public sealed class FurnitureContentTests
 
         var there = await other.InstallAsync("1.0.0", exported);
 
-        Outcomes(there, AssetBundleContentSection.NAME)
-            .Should()
-            .Equal(("furniture/pack_throne", Given));
+        Outcomes(there, PackBundles.SECTION).Should().Equal(("furniture/pack_throne", Given));
         // The made pack lists the furni by classname.
         Outcomes(there, FurnitureContentSection.NAME)
             .Should()
@@ -413,9 +404,7 @@ public sealed class FurnitureContentTests
         // On the hotel it was made from, another pack with the same files finds all of it.
         var here = await hotel.InstallAsync("1.0.0", exported, key: "exported");
 
-        Outcomes(here, AssetBundleContentSection.NAME)
-            .Should()
-            .Equal(("furniture/pack_throne", Adopted));
+        Outcomes(here, PackBundles.SECTION).Should().Equal(("furniture/pack_throne", Adopted));
         Outcomes(here, FurnitureContentSection.NAME)
             .Should()
             .Equal(("wall:pack_poster", Adopted), ("floor:pack_throne", Adopted));
@@ -455,14 +444,14 @@ public sealed class FurnitureContentTests
         Faults(report, FurnitureContentSection.NAME)
             .Should()
             .Equal("item 2", "item 3", "item 4", "item 5", "floor:pack_throne");
-        Outcomes(report, AssetBundleContentSection.NAME)
+        Outcomes(report, PackBundles.SECTION)
             .Should()
             .Equal(
                 ("furniture/pack_broken", Refused),
                 ("furniture/pack_pet", Refused),
                 ("furniture/pack_throne", Given)
             );
-        Faults(report, AssetBundleContentSection.NAME)
+        Faults(report, PackBundles.SECTION)
             .Should()
             .Equal("effects/pack_fx.nitro", "furniture/pack_notes.txt", "pack_loose.nitro");
         (await hotel.DefinitionsAsync()).Keys.Should().Equal("pack_throne");
@@ -493,6 +482,108 @@ public sealed class FurnitureContentTests
                 }
             )
             .Write();
+
+    [Fact]
+    public async Task A_furni_gives_the_clothes_the_effect_and_the_pet_of_its_pack_under_the_hotels_numbers()
+    {
+        const string FURNI = """
+            [
+              { "classname": "clothing_neon", "name": "Neon jacket", "specialtype": 23, "customparams": "3001,{Neon-Jacket}" },
+              { "classname": "pack_glow", "name": "Glow", "logic": "effect_box", "customparams": "{neonglow}" },
+              { "classname": "pack_saddle", "name": "Saddle", "logic": "pet_saddle", "customparams": "{dragonfly} 4 9 0 {neonglow}" }
+            ]
+            """;
+
+        using var hotel = new Hotel();
+        using var other = new Hotel();
+
+        var waiting = await hotel.InstallAsync("1.0.0", Furniture(FURNI));
+
+        SectionOf(waiting, FurnitureContentSection.NAME)
+            .Items.Select(x => (x.Key, x.Outcome, string.Join(", ", x.Missing)))
+            .Should()
+            .BeEquivalentTo([
+                ("floor:clothing_neon", Waiting, ContentNames.ClothingPiece("neon-jacket")),
+                ("floor:pack_glow", Waiting, ContentNames.Effect("neonglow")),
+                (
+                    "floor:pack_saddle",
+                    Waiting,
+                    $"{ContentNames.Effect("neonglow")}, {ContentNames.Pet("dragonfly")}"
+                ),
+            ]);
+
+        hotel.HasOfItsOwn(piece: 20_001, effect: 501, pet: 101);
+        other.HasOfItsOwn(piece: 20_007, effect: 507, pet: 107);
+        await hotel.InstallAsync("1.0.1", Furniture(FURNI));
+
+        (await hotel.ParamsAsync())
+            .Should()
+            .Equal(
+                ("clothing_neon", "3001,20001"),
+                ("pack_glow", "501"),
+                ("pack_saddle", "101 4 9 0 501")
+            );
+        Outcomes(await hotel.InstallAsync("1.0.2", Furniture(FURNI)), FurnitureContentSection.NAME)
+            .Should()
+            .OnlyContain(x => x.Outcome == Unchanged);
+
+        var files = await hotel.Packs.Installer.ExportAsync(
+            [new ContentSelection(FurnitureContentSection.NAME, null)],
+            Ct
+        );
+
+        await other.InstallAsync("1.0.0", [.. files.Select(x => (x.Key, x.Value))]);
+        (await other.ParamsAsync())
+            .Should()
+            .Equal(
+                ("clothing_neon", "3001,20007"),
+                ("pack_glow", "507"),
+                ("pack_saddle", "107 4 9 0 507")
+            );
+    }
+
+    /// <summary>A crackable takes an effect of a pack's own, which its definition holds the hotel's number of.</summary>
+    [Fact]
+    public async Task A_crackable_is_hit_under_the_effect_its_pack_names()
+    {
+        const string BEHAVIOUR = """
+            [{ "furni": "pack_pinata", "states": 3,
+               "crackable": { "target": 5, "requiredEffectIds": [116, "{neonglow}"], "rewards": [{ "badgeCode": "PCK1" }] } }]
+            """;
+
+        using var hotel = new Hotel();
+
+        var pack = new[]
+        {
+            Furniture("""[{ "classname": "pack_pinata", "name": "Pinata" }]"""),
+            (
+                $"content/{FurnitureBehaviourContentSection.NAME}.json",
+                Encoding.UTF8.GetBytes(BEHAVIOUR)
+            ),
+        };
+        var waiting = await hotel.InstallAsync("1.0.0", pack);
+
+        SectionOf(waiting, FurnitureBehaviourContentSection.NAME)
+            .Items.Single()
+            .Missing.Should()
+            .Equal(ContentNames.Effect("neonglow"));
+
+        hotel.HasOfItsOwn(piece: 20_001, effect: 501, pet: 101);
+        Outcomes(await hotel.InstallAsync("1.0.1", pack), FurnitureBehaviourContentSection.NAME)
+            .Should()
+            .Equal(("pack_pinata", Given));
+
+        JsonNode.Parse((await hotel.DefinitionsAsync())["pack_pinata"].ExtraData!)!["crackable"]![
+            "requiredEffectIds"
+        ]!
+            .AsArray()
+            .Select(x => x!.GetValue<int>())
+            .Should()
+            .Equal(116, 501);
+        Outcomes(await hotel.InstallAsync("1.0.2", pack), FurnitureBehaviourContentSection.NAME)
+            .Should()
+            .Equal(("pack_pinata", Unchanged));
+    }
 
     private static PackSectionReport SectionOf(PackResult result, string name) =>
         result.Report!.Sections.Single(x => x.Section == name);
@@ -533,7 +624,16 @@ public sealed class FurnitureContentTests
         public Hotel()
         {
             _fakes.RegisterLogics(
-                floor: ["default_floor", "vending_machine", "gate"],
+                floor:
+                [
+                    "default_floor",
+                    "vending_machine",
+                    "gate",
+                    "crackable",
+                    "effect_box",
+                    "pet_saddle",
+                    "purchasable_clothing",
+                ],
                 wall: ["default_wall"]
             );
             _assets = new AssetFolder(Db);
@@ -585,6 +685,8 @@ public sealed class FurnitureContentTests
                 TimeProvider.System,
                 NullLogger<IAssetBundleService>.Instance
             );
+            var numbers = new ContentNumberReader(Db);
+
             // The sections write through the furni library, which reads the packs they are part
             // of: each is made when it is first asked for, the library by then.
             Packs = new PackHarness(Db, services =>
@@ -593,23 +695,28 @@ public sealed class FurnitureContentTests
                         bundles,
                         _assets.Store
                     ))
-                    .AddSingleton<IContentSection>(_ => new FurnitureContentSection(_furniture!))
+                    .AddSingleton<IContentSection>(_ => new FurnitureContentSection(
+                        _furniture!,
+                        numbers
+                    ))
                     .AddSingleton<IContentSection>(_ => new FurnitureBehaviourContentSection(
-                        _furniture!
+                        _furniture!,
+                        numbers
                     ))
                     .AddSingleton<IContentSection>(_ => new CatalogPageContentSection(
                         Editor,
-                        new CatalogPageContentRows(Db, definitions, media),
+                        new CatalogPageContentRows(Db, definitions, media, numbers),
                         media,
                         _assets.Store,
-                        definitions
+                        definitions,
+                        numbers
                     ))
             );
             _furniture = TestFurniLibrary.Create(
                 Db,
                 _fakes,
                 bundles: _assets.Store,
-                behaviours: new FurnitureBehaviourLibrary(Packs.Installer),
+                behaviours: new FurnitureBehaviourLibrary(Packs.Installer, numbers),
                 retry: Packs.Installer
             );
         }
@@ -643,6 +750,32 @@ public sealed class FurnitureContentTests
         /// <summary>Staff install the pack again, as asked.</summary>
         public Task<PackResult> RetryAsync(PackInstallOptions options) =>
             Packs.InstallAgainAsync(options, KEY);
+
+        /// <summary>A piece of clothing, an effect and a pet the hotel has of its own, under these numbers.</summary>
+        public void HasOfItsOwn(int piece, int effect, int pet)
+        {
+            Db.Insert(
+                new FigureSetEntity
+                {
+                    Id = piece,
+                    Name = "neon-jacket",
+                    Type = "cc",
+                    Gender = "U",
+                    HiddenLayers = string.Empty,
+                }
+            );
+            Db.Insert(new AvatarEffectEntity { Id = effect, Library = "NeonGlow" });
+            Db.Insert(new PetTypeEntity { Id = pet, Library = "dragonfly" });
+        }
+
+        /// <summary>The custom params of each definition that has any, by classname.</summary>
+        public async Task<List<(string Name, string Params)>> ParamsAsync() =>
+            [
+                .. (await DefinitionsAsync())
+                    .Values.Where(x => !string.IsNullOrEmpty(x.CustomParams))
+                    .OrderBy(x => x.Name, StringComparer.Ordinal)
+                    .Select(x => (x.Name, x.CustomParams!)),
+            ];
 
         /// <summary>The definitions the offers on the page of the name give, in their order.</summary>
         public async Task<List<int?>> SoldOnAsync(string page)

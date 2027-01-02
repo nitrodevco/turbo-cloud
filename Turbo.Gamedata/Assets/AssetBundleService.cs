@@ -27,6 +27,7 @@ using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
 
 namespace Turbo.Gamedata.Assets;
@@ -46,7 +47,8 @@ internal sealed partial class AssetBundleService(
     EffectLibraries effectLibraries,
     PetLibraries petLibraries,
     TimeProvider time,
-    ILogger<IAssetBundleService> logger
+    ILogger<IAssetBundleService> logger,
+    IPackRetry? retry = null
 ) : IAssetBundleService
 {
     private const string SWF = ".swf";
@@ -460,13 +462,11 @@ internal sealed partial class AssetBundleService(
             Bundle = bundle,
             InHotel = held?.Hash is not null,
             IsUnchanged = held?.Hash is { } hash && hash == store.HashOf(bundle),
-            // Clothing of Habbo's stays Habbo's by name once its file was replaced: its parts are.
             IsHabbo =
                 held?.Source == AssetBundleSource.Habbo
                 || (
-                    kind == AssetBundleKind.Figure
-                    && await figureLibraries.IsHabboAsync(name, ct).ConfigureAwait(false)
-                ),
+                    await HabboLibrariesAsync(dbCtx, [(kind, name)], ct).ConfigureAwait(false)
+                ).Count > 0,
         };
     }
 
@@ -562,7 +562,7 @@ internal sealed partial class AssetBundleService(
         return name;
     }
 
-    /// <summary>Writes the bundle and keeps its row as an upload.</summary>
+    /// <summary>Writes the bundle and keeps its row as an upload. What packs waited for in it is given.</summary>
     internal async Task<AssetBundleSnapshot> KeepAsync(
         AssetBundleKind kind,
         string name,
@@ -571,20 +571,26 @@ internal sealed partial class AssetBundleService(
         CancellationToken ct
     )
     {
-        if (kind is AssetBundleKind.Figure or AssetBundleKind.Effect)
+        ImmutableArray<string> arrived = [];
+
+        if (NUMBERED.Contains(kind))
         {
             try
             {
+                arrived = Brings(kind, name, NitroBundle.Read(bundle));
+
                 // A clothing library is kept in the hotel's part numbers (FigureLibraries), an
                 // effect library under its effect's number (EffectLibraries).
-                bundle =
-                    kind == AssetBundleKind.Figure
-                        ? await figureLibraries
-                            .KeepUploadAsync(name, bundle, ct)
-                            .ConfigureAwait(false)
-                        : await effectLibraries
-                            .KeepUploadAsync(name, bundle, ct)
-                            .ConfigureAwait(false);
+                bundle = kind switch
+                {
+                    AssetBundleKind.Figure => await figureLibraries
+                        .KeepUploadAsync(name, bundle, ct)
+                        .ConfigureAwait(false),
+                    AssetBundleKind.Effect => await effectLibraries
+                        .KeepUploadAsync(name, bundle, ct)
+                        .ConfigureAwait(false),
+                    _ => bundle,
+                };
             }
             catch (AssetFormatException ex)
             {
@@ -605,6 +611,9 @@ internal sealed partial class AssetBundleService(
             await effectLibraries.ChangedAsync(ct).ConfigureAwait(false);
         else if (kind == AssetBundleKind.Pet)
             await petLibraries.KeepUploadAsync(name, ct).ConfigureAwait(false);
+
+        if (retry is not null && arrived.Length > 0)
+            await retry.ArrivedAsync(arrived, ct).ConfigureAwait(false);
 
         logger.LogInformation(
             "Player {PlayerId} uploaded the asset bundle {Kind} {Name} ({Hash})",

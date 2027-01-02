@@ -8,19 +8,22 @@ using Turbo.Admin.Media;
 using Turbo.Database.Context;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Primitives.Furniture.Providers;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Wallet;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
 /// The saved catalog as <see cref="CatalogPageContentSection"/> reads it: its pages in a pack's
-/// shape, and what a pack's names are here (a page by its internal name, a currency by its key).
+/// shape, and what a pack's names are here (a page by its internal name, a currency by its key;
+/// an effect, a pet and a piece of clothing through <see cref="ContentNumbers"/>).
 /// It only reads; every change goes through the catalog's editor.
 /// </summary>
 internal sealed class CatalogPageContentRows(
     IDbContextFactory<TurboDbContext> database,
     IFurnitureDefinitionProvider definitions,
-    MediaLibrary media
+    MediaLibrary media,
+    IContentNumbers numbers
 )
 {
     private const string CLUB_GIFT = "It has a club gift members claim.";
@@ -80,6 +83,7 @@ internal sealed class CatalogPageContentRows(
         );
         var currencies = await CurrencyKeysAsync(db, ct).ConfigureAwait(false);
         var icons = await media.UploadedCatalogIconsAsync(ct).ConfigureAwait(false);
+        var toPack = (await numbers.ReadAsync(ct).ConfigureAwait(false)).ToPack();
 
         return
         [
@@ -90,7 +94,7 @@ internal sealed class CatalogPageContentRows(
                         page,
                         page.ParentEntityId is { } parent ? nameOf.GetValueOrDefault(parent) : null,
                         icons.GetValueOrDefault(page.Icon),
-                        offers[page.Id].Select(x => ItemOf(x, currencies))
+                        offers[page.Id].Select(x => ItemOf(x, currencies, toPack))
                     )
                 )
             ),
@@ -107,11 +111,12 @@ internal sealed class CatalogPageContentRows(
         await using var dbScope = db.ConfigureAwait(false);
 
         var currencies = await CurrencyKeysAsync(db, ct).ConfigureAwait(false);
+        var toPack = (await numbers.ReadAsync(ct).ConfigureAwait(false)).ToPack();
 
         return
         [
             .. (await OffersAsync(db, [pageId], ct).ConfigureAwait(false)).Select(x =>
-                (x.Id, ItemOf(x, currencies))
+                (x.Id, ItemOf(x, currencies, toPack))
             ),
         ];
     }
@@ -219,8 +224,15 @@ internal sealed class CatalogPageContentRows(
 
     private CatalogPageContentOffer ItemOf(
         CatalogOfferEntity offer,
-        IReadOnlyDictionary<int, string> currencies
-    ) => CatalogPageContentItems.Of(offer, currencies, x => definitions.TryGetDefinition(x)?.Name);
+        IReadOnlyDictionary<int, string> currencies,
+        ContentTranslation toPack
+    ) =>
+        CatalogPageContentItems.Of(
+            offer,
+            currencies,
+            x => definitions.TryGetDefinition(x)?.Name,
+            toPack
+        );
 
     private static Task<List<CatalogOfferEntity>> OffersAsync(
         TurboDbContext db,

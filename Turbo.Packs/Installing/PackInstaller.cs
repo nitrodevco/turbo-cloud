@@ -264,6 +264,7 @@ internal sealed class PackInstaller(
 
             var folder = Path.Combine(packFolder, PackStore.CONTENT);
             var known = await ledger.LoadAsync(pack.Key, ct).ConfigureAwait(false);
+            var hotelsOwn = HotelsOwnIn(known);
             // As the hotel itself, and for whoever staff said the pack's rooms are for.
             var options = new PackInstallOptions(default)
             {
@@ -288,6 +289,7 @@ internal sealed class PackInstaller(
                             section,
                             folder,
                             known.GetValueOrDefault(name) ?? [],
+                            hotelsOwn,
                             options,
                             dryRun: false,
                             ct,
@@ -450,6 +452,7 @@ internal sealed class PackInstaller(
         // A plan writes nothing, so what its earlier sections would give is not in the hotel
         // for a later one to find: it is kept here, by the names a later item may wait for.
         var coming = dryRun ? new HashSet<string>(StringComparer.Ordinal) : null;
+        var hotelsOwn = HotelsOwnIn(known);
 
         foreach (var name in InOrder(SectionsIn(packFolder)))
         {
@@ -469,19 +472,32 @@ internal sealed class PackInstaller(
 
             try
             {
-                reports.Add(
-                    await RunAsync(
-                            packKey,
-                            section,
-                            folder,
-                            known.GetValueOrDefault(name) ?? [],
-                            options,
-                            dryRun,
-                            ct,
-                            coming: coming
+                var report = await RunAsync(
+                        packKey,
+                        section,
+                        folder,
+                        known.GetValueOrDefault(name) ?? [],
+                        hotelsOwn,
+                        options,
+                        dryRun,
+                        ct,
+                        coming: coming
+                    )
+                    .ConfigureAwait(false);
+
+                reports.Add(report);
+                hotelsOwn[name] =
+                [
+                    .. report
+                        .Items.Where(x =>
+                            x
+                                is {
+                                    Conflict: PackConflict.HotelsOwn,
+                                    Outcome: PackOutcome.Kept or PackOutcome.Refused,
+                                }
                         )
-                        .ConfigureAwait(false)
-                );
+                        .Select(x => x.Key),
+                ];
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -546,6 +562,19 @@ internal sealed class PackInstaller(
         };
     }
 
+    /// <summary>The items the ledger says the hotel kept a row of its own for, by section.</summary>
+    private static Dictionary<string, HashSet<string>> HotelsOwnIn(
+        IReadOnlyDictionary<string, Dictionary<string, LedgerItem>> known
+    ) =>
+        known.ToDictionary(
+            x => x.Key,
+            x =>
+                x.Value.Where(item => item.Value.State == PackItemState.Kept)
+                    .Select(item => item.Key)
+                    .ToHashSet(StringComparer.Ordinal),
+            StringComparer.Ordinal
+        );
+
     /// <summary>Whether an install added, changed or deleted a row of the section.</summary>
     private static bool ChangedRows(PackSectionReport report) =>
         report.Items.Any(x =>
@@ -557,6 +586,7 @@ internal sealed class PackInstaller(
         IContentSection section,
         string folder,
         Dictionary<string, LedgerItem> known,
+        IReadOnlyDictionary<string, HashSet<string>> hotelsOwn,
         PackInstallOptions options,
         bool dryRun,
         CancellationToken ct,
@@ -680,6 +710,7 @@ internal sealed class PackInstaller(
                         )
                         {
                             Folder = folder,
+                            HotelsOwn = hotelsOwn,
                         },
                         ct
                     )
@@ -723,15 +754,15 @@ internal sealed class PackInstaller(
             );
             next[item.Key] = kept;
 
-            if (report.Outcome != PackOutcome.Given)
+            if (report.Outcome is not (PackOutcome.Given or PackOutcome.Updated))
                 continue;
 
             var brings = section.Brings(item);
 
             coming?.UnionWith(brings);
 
-            // What is given may be what an item of a later section, or of another pack,
-            // waited for: it is retried once this install or retry ends.
+            // What is given, or brought up to date, may hold what an item of a later section, or
+            // of another pack, waited for: it is retried once this install or retry ends.
             if (!dryRun)
                 foreach (var name in brings)
                     _arrived.Enqueue(name);
@@ -810,7 +841,17 @@ internal sealed class PackInstaller(
             }
 
             if (!options.Prune)
-                reports.Add(new(key, PackOutcome.Dropped, row.TargetId, [], PackRules.DROPPED));
+                reports.Add(
+                    new(
+                        key,
+                        PackOutcome.Dropped,
+                        row.TargetId,
+                        [],
+                        section.WhyRowsStay is { } why
+                            ? $"{PackRules.DROPPED_KEPT} {why}"
+                            : PackRules.DROPPED
+                    )
+                );
             else if (section.Updates && PackRules.HashOf(section, row.Value) != entry.GivenHash)
                 reports.Add(
                     new(key, PackOutcome.Kept, row.TargetId, [], PackRules.DROPPED_CHANGED)

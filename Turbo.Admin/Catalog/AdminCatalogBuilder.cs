@@ -18,6 +18,7 @@ using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Inventory;
 using Turbo.Primitives.Pets;
 using Turbo.Primitives.Players;
@@ -47,12 +48,6 @@ public sealed partial class AdminCatalogBuilder(
 
     /// <summary>The product data code of an effect, before its id.</summary>
     private const string EFFECT_PRODUCT_PREFIX = "avatar_effect";
-
-    /// <summary>The external text of an effect's name, before its id.</summary>
-    private const string EFFECT_TEXT_PREFIX = "fx_";
-
-    /// <summary>The external text of a pet type's name, before its id.</summary>
-    private const string PET_TYPE_TEXT_PREFIX = "pet.type.";
 
     /// <summary>What Habbo's pet product names end with, which a page title leaves off.</summary>
     private const string STARTER_FOOD_SUFFIX = " and starter food";
@@ -572,11 +567,7 @@ public sealed partial class AdminCatalogBuilder(
             .ConfigureAwait(false);
         var codes = types.Select(x => PRODUCT_CODE_PREFIX + PetProductCodes.ForTypeId(x)).ToList();
         var names = await ProductNamesAsync(db, codes, ct).ConfigureAwait(false);
-        var texts = await TextsAsync(
-                db,
-                [.. types.Select(x => PET_TYPE_TEXT_PREFIX + Number(x))],
-                ct
-            )
+        var texts = await TextsAsync(db, [.. types.Select(x => GamedataTextKeys.PetType(x))], ct)
             .ConfigureAwait(false);
         var sold = await SoldPetTypesAsync(db, ct).ConfigureAwait(false);
 
@@ -585,7 +576,7 @@ public sealed partial class AdminCatalogBuilder(
             var type = types[i];
             var key = $"pet:{Number(type)}";
             var productName = names.GetValueOrDefault(codes[i]);
-            var text = texts.GetValueOrDefault(PET_TYPE_TEXT_PREFIX + Number(type));
+            var text = texts.GetValueOrDefault(GamedataTextKeys.PetType(type));
             var pageTitle = FirstNamed(text, WithoutStarterFood(productName))
                 ?? $"Pet {Number(type)}";
 
@@ -751,7 +742,7 @@ public sealed partial class AdminCatalogBuilder(
         var texts = (
             await db
                 .GamedataTexts.AsNoTracking()
-                .Where(x => x.Key.StartsWith(EFFECT_TEXT_PREFIX))
+                .Where(x => x.Key.StartsWith(GamedataTextKeys.EFFECT_PREFIX))
                 .Select(x => new { x.Key, x.Value })
                 .ToListAsync(ct)
                 .ConfigureAwait(false)

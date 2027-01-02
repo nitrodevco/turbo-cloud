@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Content;
 using Turbo.Primitives.Bots.Snapshots;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Messages.Outgoing.Room.Engine;
 using Turbo.Primitives.Messages.Outgoing.Room.Pets;
 using Turbo.Primitives.Pets;
@@ -162,7 +163,12 @@ public sealed class PetBotStaffTests : IDisposable
     {
         var breeds = new PetBreedProvider(_db, NullLogger<IPetBreedProvider>.Instance);
         var speech = new PetSpeechProvider(_db, NullLogger<IPetSpeechProvider>.Instance);
-        var editor = new AdminPetEditor(_db, breeds, speech);
+        var editor = new AdminPetEditor(
+            _db,
+            breeds,
+            speech,
+            _harness.Fakes.Create<IGamedataTextService>()
+        );
 
         await editor.SaveBreedAsync(0, new PetBreedRequest(1, 7, 2, 3, false, true, -1), Ct);
         await editor.SaveSpeechAsync(0, new PetSpeechRequest(1, "Meow!"), Ct);

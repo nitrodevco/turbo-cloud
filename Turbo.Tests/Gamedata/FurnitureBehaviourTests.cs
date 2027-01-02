@@ -8,6 +8,7 @@ using Turbo.Gamedata.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.ExtraData;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Tests.Support;
@@ -112,7 +113,10 @@ public sealed class FurnitureBehaviourTests
         string canonical
     ) =>
         FurnitureBehaviourContentSection
-            .BehaviourOf($$"""{"furni":"machine","vending":{{written}}}""")
+            .BehaviourOf(
+                $$"""{"furni":"machine","vending":{{written}}}""",
+                ContentNumbers.Habbos.ToHotel()
+            )
             .Data.ToJsonString()
             .Should()
             .Be(canonical);
@@ -194,7 +198,8 @@ public sealed class FurnitureBehaviourTests
     )]
     public void An_item_that_cannot_work_says_why(string item, string why)
     {
-        var read = () => FurnitureBehaviourContentSection.BehaviourOf(item);
+        var read = () =>
+            FurnitureBehaviourContentSection.BehaviourOf(item, ContentNumbers.Habbos.ToHotel());
 
         read.Should().Throw<ArgumentException>().WithMessage($"*{why}*");
     }
@@ -206,7 +211,8 @@ public sealed class FurnitureBehaviourTests
     [InlineData("""{"furni":"machine","vending":{"handItems":[4]},"walkable":true}""")]
     public void An_item_with_a_member_nothing_reads_is_refused(string item)
     {
-        var read = () => FurnitureBehaviourContentSection.BehaviourOf(item);
+        var read = () =>
+            FurnitureBehaviourContentSection.BehaviourOf(item, ContentNumbers.Habbos.ToHotel());
 
         read.Should()
             .Throw<Exception>()

@@ -21,12 +21,14 @@ namespace Turbo.Admin.Content.Sections;
 /// <see cref="AdminRewardTracks"/> as a track staff save on the panel is. A furni prize names
 /// its furni by classname, since the number the client draws it by is the hotel's own, and a
 /// track waits for the furni the hotel lacks: a prize can neither be drawn nor given without
-/// its furni.
+/// its furni. An effect, a pet or a bot's clothes of the hotel's own are named in braces and
+/// waited for the same way.
 /// </summary>
 internal sealed class RewardTrackContentSection(
     AdminRewardTracks tracks,
     IRewardTrackStore store,
-    IFurnitureDefinitionProvider definitions
+    IFurnitureDefinitionProvider definitions,
+    IContentNumbers numbers
 ) : JsonContentSection<RewardTrackContentItem>
 {
     public const string NAME = "reward-tracks";
@@ -72,11 +74,11 @@ internal sealed class RewardTrackContentSection(
                 )
                 : null,
             [.. (item.Tasks ?? []).Select(Normalize)],
-            [.. (item.Prizes ?? []).Select(Normalize)]
+            [.. (item.Prizes ?? []).Select(x => Write(Normalize(x), ContentNumbers.Tidy()))]
         );
     }
 
-    public override Task<ImmutableArray<ContentRow>> ReadAsync(
+    public override async Task<ImmutableArray<ContentRow>> ReadAsync(
         ContentLookup? lookup,
         CancellationToken ct
     )
@@ -84,15 +86,18 @@ internal sealed class RewardTrackContentSection(
         var keys = lookup?.Keys.ToHashSet(StringComparer.Ordinal);
         var ids = lookup?.TargetIds.ToHashSet(StringComparer.Ordinal);
 
-        return Task.FromResult<ImmutableArray<ContentRow>>([
+        var toPack = (await numbers.ReadAsync(ct).ConfigureAwait(false)).ToPack();
+
+        return
+        [
             .. store
                 .Tracks.Where(x => lookup is null || keys!.Contains(x.Id) || ids!.Contains(x.Id))
                 // A track is its id: saved again, it is the same track under a new row.
-                .Select(x => new ContentRow(x.Id, x.Id, ValueOf(ItemOf(x)))),
-        ]);
+                .Select(x => new ContentRow(x.Id, x.Id, ValueOf(ItemOf(x, toPack)))),
+        ];
     }
 
-    public override Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
+    public override async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
         PackInstallOptions options,
         CancellationToken ct
@@ -102,24 +107,33 @@ internal sealed class RewardTrackContentSection(
             StringComparer.Ordinal
         );
 
+        var held = await numbers.ReadAsync(ct).ConfigureAwait(false);
+
         foreach (var item in items)
         {
+            var prizes = ItemOf(item.Value).Prizes ?? [];
+            var toHotel = held.ToHotel();
+
+            foreach (var prize in prizes)
+                Write(prize, toHotel);
+
             ImmutableArray<string> names =
             [
-                .. (ItemOf(item.Value).Prizes ?? [])
+                .. prizes
                     .Where(x => KindOf(x.Type) is not null)
                     .SelectMany(x => new[] { x.Reward, x.Gives })
                     .OfType<string>()
                     .Where(x => x.Length > 0 && definitions.TryGetDefinitionByName(x) is null)
                     .Distinct(StringComparer.Ordinal)
                     .Select(ContentNames.Furni),
+                .. toHotel.Missing,
             ];
 
             if (!names.IsEmpty)
                 missing[item.Key] = names;
         }
 
-        return Task.FromResult(missing.ToImmutable());
+        return missing.ToImmutable();
     }
 
     public override async Task<ImmutableArray<ContentWritten>> WriteAsync(
@@ -131,6 +145,7 @@ internal sealed class RewardTrackContentSection(
         var drafts = new List<(ContentWrite Write, RewardTrackDefinition Track)>(
             batch.Items.Length
         );
+        var held = await numbers.ReadAsync(ct).ConfigureAwait(false);
 
         foreach (var write in batch.Items)
         {
@@ -140,9 +155,20 @@ internal sealed class RewardTrackContentSection(
                 continue;
             }
 
+            var toHotel = held.ToHotel();
+            var item = ItemOf(write.Value);
+
+            item = item with { Prizes = [.. item.Prizes!.Value.Select(x => Write(x, toHotel))] };
+
+            if (toHotel.Refusal is { } lacks)
+            {
+                answers[write.Key] = ContentWritten.Refused(write.Key, lacks);
+                continue;
+            }
+
             try
             {
-                drafts.Add((write, DefinitionOf(ItemOf(write.Value))));
+                drafts.Add((write, DefinitionOf(item)));
             }
             catch (ArgumentException ex)
             {
@@ -213,10 +239,42 @@ internal sealed class RewardTrackContentSection(
     }
 
     /// <summary>
-    /// One of the hotel's tracks as a pack would hold it. A furni prize names the furni drawn
-    /// and the furni given by classname; one whose furni the hotel no longer has names none.
+    /// The prize with the effect, the pet or the bot's outfit it gives written over by
+    /// <paramref name="numbers"/>: an effect is its reward, a pet its reward and the first field
+    /// of its figure, and a bot's outfit its extra parameters.
     /// </summary>
-    private RewardTrackContentItem ItemOf(RewardTrackDefinition track) =>
+    private static RewardTrackContentPrize Write(
+        RewardTrackContentPrize prize,
+        ContentTranslation numbers
+    ) =>
+        prize.Type switch
+        {
+            ProductDisplayType.Effect when prize.Reward is { Length: > 0 } effect => prize with
+            {
+                Reward = numbers.Token(ContentNumberKind.Effect, effect),
+            },
+            ProductDisplayType.Pet => prize with
+            {
+                Reward = prize.Reward is { Length: > 0 } type
+                    ? numbers.Token(ContentNumberKind.Pet, type)
+                    : prize.Reward,
+                ExtraParams = prize.ExtraParams is { } look
+                    ? numbers.FirstField(ContentNumberKind.Pet, look)
+                    : null,
+            },
+            ProductDisplayType.Bot when prize.ExtraParams is { } figure => prize with
+            {
+                ExtraParams = numbers.Figure(figure),
+            },
+            _ => prize,
+        };
+
+    /// <summary>
+    /// One of the hotel's tracks as a pack would hold it. A furni prize names the furni drawn
+    /// and the furni given by classname; one whose furni the hotel no longer has names none. What
+    /// else the hotel numbers is as <paramref name="toPack"/> writes it.
+    /// </summary>
+    private RewardTrackContentItem ItemOf(RewardTrackDefinition track, ContentTranslation toPack) =>
         Normalize(
             new RewardTrackContentItem(
                 track.Id,
@@ -248,21 +306,26 @@ internal sealed class RewardTrackContentSection(
                     )),
                 ],
                 [
-                    .. track.Prizes.Select(prize => new RewardTrackContentPrize(
-                        prize.Id,
-                        prize.RequiredPoints,
-                        prize.ProductType,
-                        KindOf(prize.ProductType) is { } kind
-                            ? DrawnBy(prize, kind)
-                            : prize.RewardTypeId,
-                        prize.FurnitureDefinitionId is { } given
-                            ? definitions.TryGetDefinition(given)?.Name
-                            : null,
-                        prize.ExtraParams,
-                        prize.Amount,
-                        prize.Premium,
-                        prize.Name
-                    )),
+                    .. track.Prizes.Select(prize =>
+                        Write(
+                            new RewardTrackContentPrize(
+                                prize.Id,
+                                prize.RequiredPoints,
+                                prize.ProductType,
+                                KindOf(prize.ProductType) is { } kind
+                                    ? DrawnBy(prize, kind)
+                                    : prize.RewardTypeId,
+                                prize.FurnitureDefinitionId is { } given
+                                    ? definitions.TryGetDefinition(given)?.Name
+                                    : null,
+                                prize.ExtraParams,
+                                prize.Amount,
+                                prize.Premium,
+                                prize.Name
+                            ),
+                            toPack
+                        )
+                    ),
                 ]
             )
         );

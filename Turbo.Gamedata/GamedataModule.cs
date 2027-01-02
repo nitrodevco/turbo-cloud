@@ -97,8 +97,10 @@ public sealed class GamedataModule : IHostPluginModule
             sp.GetRequiredService<IThemeFileService>()
         );
         services.AddSingleton(sp => new FurnitureBehaviourLibrary(
-            sp.GetService<IInstalledPacks>()
+            sp.GetService<IInstalledPacks>(),
+            sp.GetRequiredService<IContentNumbers>()
         ));
+        services.AddSingleton<IContentNumbers, ContentNumberReader>();
         services.AddSingleton<GamedataFurnitureService>();
         services.AddSingleton<IGamedataFurnitureService>(sp =>
             sp.GetRequiredService<GamedataFurnitureService>()
@@ -121,10 +123,15 @@ public sealed class GamedataModule : IHostPluginModule
         services.AddSingleton<FigureLibraries>();
         services.AddSingleton<IAvatarEffectProvider, AvatarEffectProvider>();
         services.AddSingleton<EffectLibraries>();
+        services.AddSingleton<IContentSection, EffectContentSection>();
         services.AddSingleton<PetLibraries>();
         services.AddHostedService<LibraryAdoption>();
         services.AddSingleton<IGamedataFigureService, GamedataFigureService>();
-        services.AddSingleton<IGamedataClothingService, GamedataClothingService>();
+        services.AddSingleton<GamedataClothingService>();
+        services.AddSingleton<IGamedataClothingService>(sp =>
+            sp.GetRequiredService<GamedataClothingService>()
+        );
+        services.AddSingleton<IContentSection, ClothingContentSection>();
         services.AddSingleton<IFigureDataProvider, FigureDataProvider>();
         services.AddSingleton<IGamedataImportJobs, FurnitureImportJobs>();
         services.AddAssetBundleServices();

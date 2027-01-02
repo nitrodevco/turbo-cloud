@@ -18,6 +18,7 @@ using Turbo.Primitives.Moderation;
 using Turbo.Primitives.Movements;
 using Turbo.Primitives.Navigator;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Pets.Providers;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Copies;
@@ -43,6 +44,7 @@ internal sealed class RoomCopyService(
     IAssetMovementRecorder movements,
     IWordFilter wordFilter,
     IImageLibraryCopies library,
+    IContentNumbers numbers,
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IGrainFactory grainFactory,
     IOptions<RoomConfig> roomConfig,
@@ -76,8 +78,11 @@ internal sealed class RoomCopyService(
             .WriteAsync(dbCtx, room, ct)
             .ConfigureAwait(false);
 
+        // Another hotel has other numbers for what is this one's own.
+        var toPack = (await numbers.ReadAsync(ct).ConfigureAwait(false)).ToPack();
+
         // The places are as this hotel keeps them, in the scale it sends its rooms at.
-        return copy with
+        return RoomCopyNumbers.Write(copy, toPack, definitions) with
         {
             Model = copy.Model! with { WallScale = _roomConfig.DefaultRoomScale },
         };
@@ -98,7 +103,7 @@ internal sealed class RoomCopyService(
         CancellationToken ct
     )
     {
-        var drafted = Draft(copy);
+        var drafted = await DraftAsync(copy, ct).ConfigureAwait(false);
 
         if (!drafted.Succeeded)
             return RoomCopyOutcome<RoomCopyPlan>.Refused(drafted.Problem);
@@ -125,7 +130,7 @@ internal sealed class RoomCopyService(
         CancellationToken ct
     )
     {
-        var drafted = Draft(copy);
+        var drafted = await DraftAsync(copy, ct).ConfigureAwait(false);
 
         if (!drafted.Succeeded)
             return RoomCopyOutcome<BuiltRoomCopy>.Refused(drafted.Problem);
@@ -266,8 +271,14 @@ internal sealed class RoomCopyService(
             : ("This hotel has no room model to make a room on.", name, string.Empty);
     }
 
-    private RoomCopyOutcome<RoomCopyDraft> Draft(RoomCopy copy) =>
-        new RoomCopyDrafter(definitions, models, _roomConfig, wiredConfig.Value).Draft(copy);
+    private async Task<RoomCopyOutcome<RoomCopyDraft>> DraftAsync(
+        RoomCopy copy,
+        CancellationToken ct
+    ) =>
+        new RoomCopyDrafter(definitions, models, _roomConfig, wiredConfig.Value).Draft(
+            copy,
+            (await numbers.ReadAsync(ct).ConfigureAwait(false)).ToHotel()
+        );
 
     private RoomCopyWiring WiringOf(RoomCopyDraft draft) =>
         new(draft, new RoomCopyContracts(definitions, chestConfig.Value), time.GetUtcNow());
@@ -293,6 +304,7 @@ internal sealed class RoomCopyService(
             Bots = draft.Bots.Count,
             Pets = draft.Pets.Count,
             Missing = draft.Missing,
+            MissingContent = draft.MissingContent,
             Notes = draft.Notes.ToImmutable(),
         };
     }

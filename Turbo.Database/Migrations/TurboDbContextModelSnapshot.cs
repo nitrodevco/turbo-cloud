@@ -16,7 +16,7 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270101120600_WidenOutfitFigure";
+    public override string LastMigrationId => "20270101120700_NameClothingPieces";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -3157,6 +3157,11 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("varchar(255)")
                     .HasColumnName("hidden_layers");
 
+                b.Property<string>("Name")
+                    .HasMaxLength(160)
+                    .HasColumnType("varchar(160)")
+                    .HasColumnName("name");
+
                 b.Property<bool>("Preselectable")
                     .HasColumnType("tinyint(1)")
                     .HasColumnName("preselectable");
@@ -3176,6 +3181,9 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                     .HasColumnName("type");
 
                 b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
 
                 b.HasIndex("Type");
 

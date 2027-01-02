@@ -17,6 +17,7 @@ using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Settings;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
@@ -47,7 +48,8 @@ internal sealed class FigureHotel : IDisposable
 
     private int _bundleId = 1000;
 
-    public FigureHotel()
+    /// <param name="retry">Told of what its bundles and figure data bring, for a test that installs packs.</param>
+    public FigureHotel(IPackRetry? retry = null)
     {
         var config = Options.Create(new GamedataConfig());
 
@@ -73,7 +75,8 @@ internal sealed class FigureHotel : IDisposable
             Folder.EffectLibraries,
             Folder.PetLibraries,
             TimeProvider.System,
-            NullLogger<IAssetBundleService>.Instance
+            NullLogger<IAssetBundleService>.Instance,
+            retry
         );
         FigureData = new FigureDataProvider(Db, config, TimeProvider.System);
         Figures = new GamedataFigureService(
@@ -86,7 +89,8 @@ internal sealed class FigureHotel : IDisposable
             new HabboReleaseItems(Db, config),
             Writes,
             TimeProvider.System,
-            NullLogger<GamedataFigureService>.Instance
+            NullLogger<GamedataFigureService>.Instance,
+            retry
         );
     }
 

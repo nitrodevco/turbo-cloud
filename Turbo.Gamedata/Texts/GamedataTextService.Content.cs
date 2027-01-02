@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Entities.Gamedata;
 using Turbo.Database.Extensions;
+using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Packs;
 
@@ -24,7 +25,8 @@ internal sealed partial class GamedataTextService
     /// <summary>
     /// The texts under one of <paramref name="keys"/> or numbered one of <paramref name="ids"/>,
     /// and, when both are null, the hotel's own: every one that isn't Habbo's as it was last
-    /// taken in.
+    /// taken in. What names an effect or a pet of the hotel's own is not listed: its key has
+    /// this hotel's number, so the effect's or the pet's item says it.
     /// </summary>
     internal async Task<List<GamedataTextEntity>> HeldAsync(
         IReadOnlyCollection<string>? keys,
@@ -49,7 +51,37 @@ internal sealed partial class GamedataTextService
             texts = texts.Where(x => wanted.Contains(x.Key) || numbered.Contains(x.Id));
         }
 
-        return await texts.OrderBy(x => x.Key).ToListAsync(ct).ConfigureAwait(false);
+        var rows = await texts.OrderBy(x => x.Key).ToListAsync(ct).ConfigureAwait(false);
+
+        if (keys is null && ids is null)
+        {
+            var effects = await dbCtx
+                .AvatarEffects.AsNoTracking()
+                .Where(x => x.HabboId == null)
+                .Select(x => x.Id)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            var pets = await dbCtx
+                .PetTypes.AsNoTracking()
+                .Where(x => x.HabboId == null)
+                .Select(x => x.Id)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            var said = effects
+                .SelectMany(x =>
+                    new[] { GamedataTextKeys.Effect(x), GamedataTextKeys.EffectDescription(x) }
+                )
+                .Concat(pets.Select(GamedataTextKeys.PetType))
+                .ToHashSet(StringComparer.Ordinal);
+            var breeds = pets.Select(GamedataTextKeys.PetBreeds).ToList();
+
+            rows.RemoveAll(x =>
+                said.Contains(x.Key)
+                || breeds.Exists(breed => x.Key.StartsWith(breed, StringComparison.Ordinal))
+            );
+        }
+
+        return rows;
     }
 
     /// <summary>

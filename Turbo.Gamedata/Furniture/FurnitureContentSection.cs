@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -19,9 +20,13 @@ namespace Turbo.Gamedata.Furniture;
 /// (<c>content/bundles/furniture/</c>, <see cref="Assets.AssetBundleContentSection"/>), and what
 /// a furni does is another (<see cref="Behaviours.FurnitureBehaviourContentSection"/>). Habbo's
 /// furni come with Habbo's releases: a pack adds furni, and is never written over one of those.
+/// A furni that names clothing, an effect or a pet of the hotel's own names it in braces
+/// (<see cref="FurnitureContentNumbers"/>), and waits while the hotel has nothing of that name.
 /// </summary>
-internal sealed class FurnitureContentSection(GamedataFurnitureService furniture)
-    : JsonContentSection<JsonObject>
+internal sealed class FurnitureContentSection(
+    GamedataFurnitureService furniture,
+    IContentNumbers numbers
+) : JsonContentSection<JsonObject>
 {
     public const string NAME = "furniture";
 
@@ -44,7 +49,10 @@ internal sealed class FurnitureContentSection(GamedataFurnitureService furniture
 
     /// <summary>Whole, and written as the hotel's own definition reads back: only what a plain definition lacks.</summary>
     protected override JsonObject Normalize(JsonObject item) =>
-        FurnitureContentItems.Of(FurnitureContentItems.Definition(item));
+        FurnitureContentNumbers.Write(
+            FurnitureContentItems.Of(FurnitureContentItems.Definition(item)),
+            ContentNumbers.Tidy()
+        );
 
     protected override IEnumerable<string> Brings(JsonObject item) =>
         [ContentNames.Furni(FurnitureContentItems.ClassNameOf(item))];
@@ -52,7 +60,11 @@ internal sealed class FurnitureContentSection(GamedataFurnitureService furniture
     public override async Task<ImmutableArray<ContentRow>> ReadAsync(
         ContentLookup? lookup,
         CancellationToken ct
-    ) =>
+    )
+    {
+        var toPack = (await numbers.ReadAsync(ct).ConfigureAwait(false)).ToPack();
+
+        return
         [
             .. (
                 await furniture
@@ -69,17 +81,49 @@ internal sealed class FurnitureContentSection(GamedataFurnitureService furniture
                         ct
                     )
                     .ConfigureAwait(false)
-            ).Select(x => RowOf(FurnitureContentItems.Of(x), x.Id)),
+            ).Select(x =>
+                RowOf(FurnitureContentNumbers.Write(FurnitureContentItems.Of(x), toPack), x.Id)
+            ),
         ];
+    }
 
-    public override Task<ImmutableArray<ContentWritten>> WriteAsync(
+    public override async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
+        ImmutableArray<ContentItem> items,
+        PackInstallOptions options,
+        CancellationToken ct
+    )
+    {
+        var held = await numbers.ReadAsync(ct).ConfigureAwait(false);
+        var missing = ImmutableDictionary.CreateBuilder<string, ImmutableArray<string>>(
+            StringComparer.Ordinal
+        );
+
+        foreach (var item in items)
+        {
+            var toHotel = held.ToHotel();
+
+            FurnitureContentNumbers.Write(ItemOf(item.Value), toHotel);
+
+            if (!toHotel.Missing.IsEmpty)
+                missing[item.Key] = toHotel.Missing;
+        }
+
+        return missing.ToImmutable();
+    }
+
+    public override async Task<ImmutableArray<ContentWritten>> WriteAsync(
         ContentBatch batch,
         CancellationToken ct
-    ) =>
-        furniture.GiveDefinitionsAsync(
-            [.. batch.Items.Select(x => (x.Key, IdOf(x.TargetId), ItemOf(x.Value)))],
-            batch.Actor,
-            batch.DryRun,
-            ct
-        );
+    )
+    {
+        var held = await numbers.ReadAsync(ct).ConfigureAwait(false);
+
+        return await GiveAsync(
+                batch,
+                held,
+                (value, toHotel) => FurnitureContentNumbers.Write(ItemOf(value), toHotel),
+                given => furniture.GiveDefinitionsAsync(given, batch.Actor, batch.DryRun, ct)
+            )
+            .ConfigureAwait(false);
+    }
 }

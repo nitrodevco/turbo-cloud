@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Database.Entities.Navigator;
 using Turbo.Database.Entities.Room;
+using Turbo.Gamedata;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
@@ -137,6 +138,7 @@ internal sealed class RoomCopyWorld : IDisposable
             recorder,
             new PassThroughWordFilter(),
             Library ?? World.Fakes.Create<IImageLibraryCopies>(),
+            new ContentNumberReader(World.Db),
             World.Db,
             World.Fakes.Create<IGrainFactory>(),
             Options.Create(new RoomConfig()),

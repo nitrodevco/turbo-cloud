@@ -16,12 +16,15 @@ namespace Turbo.Primitives.Packs;
 /// path as the section reads it, and its value the file's hash, which is all the ledger keeps
 /// of a file. The hotel's row is the record it keeps of the file it took, with the hash it has
 /// of it, so a file the hotel keeps as the pack has it reads back equal. A derived section says
-/// which files are items, reads the hotel's rows, and keeps one.
+/// which files are items, reads the hotel's rows, and keeps one; where the hotel does not keep
+/// a file as it came, it also says what a file's value is (<see cref="ValueOf(string, byte[])"/>).
 /// </summary>
 public abstract class FileContentSection : IContentSection
 {
     private const char PATH_MARK = '/';
-    private const string HASH_KEY = "hash";
+
+    /// <summary>What a value calls the file's hash.</summary>
+    protected const string HASH_KEY = "hash";
 
     public abstract string Name { get; }
 
@@ -53,6 +56,9 @@ public abstract class FileContentSection : IContentSection
 
     /// <summary>The hash the hotel keeps of a file it takes, so a row reads back as its pack's item.</summary>
     protected abstract string HashOf(byte[] data);
+
+    /// <summary>The value of the item the file under <paramref name="key"/> is: its hash.</summary>
+    protected virtual string ValueOf(string key, byte[] data) => ValueOf(HashOf(data));
 
     /// <summary>
     /// Keeps <paramref name="data"/>, the file of <paramref name="write"/>, as the hotel's, over
@@ -114,10 +120,9 @@ public abstract class FileContentSection : IContentSection
                     new ContentItem(
                         key,
                         ValueOf(
-                            HashOf(
-                                await File.ReadAllBytesAsync(Path.Combine(root, FullOf(path)), ct)
-                                    .ConfigureAwait(false)
-                            )
+                            key,
+                            await File.ReadAllBytesAsync(Path.Combine(root, FullOf(path)), ct)
+                                .ConfigureAwait(false)
                         )
                     )
                 );
@@ -151,9 +156,9 @@ public abstract class FileContentSection : IContentSection
 
             var data = await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
 
-            // The ledger records the hash the item was read with: a file swapped since is not it.
+            // The ledger records the value the item was read with: a file swapped since is not it.
             answers.Add(
-                HashOf(data) == HashIn(write.Value)
+                ValueOf(write.Key, data) == write.Value
                     ? await KeepAsync(write, data, batch, ct).ConfigureAwait(false)
                     : ContentWritten.Refused(
                         write.Key,
@@ -209,11 +214,8 @@ public abstract class FileContentSection : IContentSection
             : null;
 
     /// <summary>An item's value: its file's hash, null for a row whose file the hotel has not.</summary>
-    private static string ValueOf(string? hash) =>
+    protected static string ValueOf(string? hash) =>
         new JsonObject { [HASH_KEY] = hash }.ToJsonString();
-
-    private static string? HashIn(string value) =>
-        JsonNode.Parse(value)?[HASH_KEY]?.GetValue<string>();
 
     /// <summary>A path of the section as this machine writes one.</summary>
     private static string FullOf(string path) =>

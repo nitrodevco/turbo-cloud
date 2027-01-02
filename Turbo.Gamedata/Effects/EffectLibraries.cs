@@ -236,26 +236,71 @@ internal sealed class EffectLibraries(
     /// Sets how long one use of an effect lasts, or - null - leaves it to the hotel's usual
     /// length; false when no effect has the number.
     /// </summary>
-    public async Task<bool> SetDurationAsync(int effectId, int? seconds, CancellationToken ct)
+    public async Task<bool> SetDurationAsync(int effectId, int? seconds, CancellationToken ct) =>
+        await SetDurationsAsync(new Dictionary<int, int?> { [effectId] = seconds }, ct)
+            .ConfigureAwait(false) > 0;
+
+    /// <summary>
+    /// Sets how long one use of each effect lasts (<see cref="SetDurationAsync"/>); how many of
+    /// them there are.
+    /// </summary>
+    public async Task<int> SetDurationsAsync(
+        IReadOnlyDictionary<int, int?> seconds,
+        CancellationToken ct
+    )
     {
+        var ids = seconds.Keys.ToList();
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        List<AvatarEffectEntity> rows;
 
         await using (dbCtx.ConfigureAwait(false))
         {
-            var row = await dbCtx
-                .AvatarEffects.FirstOrDefaultAsync(x => x.Id == effectId, ct)
+            rows = await dbCtx
+                .AvatarEffects.Where(x => ids.Contains(x.Id))
+                .ToListAsync(ct)
                 .ConfigureAwait(false);
 
-            if (row is null)
-                return false;
+            foreach (var row in rows)
+                row.DurationSeconds = seconds[row.Id];
 
-            row.DurationSeconds = seconds;
             await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         }
 
-        await effects.ReloadAsync(ct).ConfigureAwait(false);
+        if (rows.Count > 0)
+            await effects.ReloadAsync(ct).ConfigureAwait(false);
 
-        return true;
+        return rows.Count;
+    }
+
+    /// <summary>The effects drawn by one of <paramref name="libraries"/> or numbered one of <paramref name="ids"/>, Habbo's too.</summary>
+    public async Task<List<AvatarEffectEntity>> FindAsync(
+        IReadOnlyCollection<string> libraries,
+        IReadOnlyCollection<int> ids,
+        CancellationToken ct
+    )
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        return await dbCtx
+            .AvatarEffects.AsNoTracking()
+            .Where(x => libraries.Contains(x.Library) || ids.Contains(x.Id))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>The hotel's own effects, by library.</summary>
+    public async Task<List<AvatarEffectEntity>> OwnAsync(CancellationToken ct)
+    {
+        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
+
+        return await dbCtx
+            .AvatarEffects.AsNoTracking()
+            .Where(x => x.HabboId == null)
+            .OrderBy(x => x.Library)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
     }
 
     /// <summary>

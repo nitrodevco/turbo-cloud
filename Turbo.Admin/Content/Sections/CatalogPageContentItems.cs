@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using Turbo.Admin.Catalog;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Packs;
+using Turbo.Primitives.Pets;
 using Turbo.Primitives.Players.Wallet;
 
 namespace Turbo.Admin.Content.Sections;
@@ -43,7 +46,7 @@ internal static class CatalogPageContentItems
             item.FolderOnly ?? false,
             item.MinRank ?? EVERYONE,
             Said(item.RequiredNode),
-            [.. (item.Offers ?? []).Select(x => Whole(x))]
+            [.. (item.Offers ?? []).Select(x => Write(Whole(x), ContentNumbers.Tidy()))]
         );
 
     /// <summary>One of the hotel's pages as a pack would hold it, under the page named <paramref name="parent"/>.</summary>
@@ -73,43 +76,117 @@ internal static class CatalogPageContentItems
         );
 
     /// <summary>
-    /// One of the hotel's offers as a pack would hold it: its currency by its key and its furni
-    /// by their classnames, which <paramref name="classNameOf"/> gives for a definition's id.
+    /// One of the hotel's offers as a pack would hold it: its currency by its key, its furni by
+    /// their classnames, which <paramref name="classNameOf"/> gives for a definition's id, and
+    /// its effects, pets and clothing as <paramref name="toPack"/> writes them.
     /// </summary>
     public static CatalogPageContentOffer Of(
         CatalogOfferEntity offer,
         IReadOnlyDictionary<int, string> currencies,
-        Func<int, string?> classNameOf
+        Func<int, string?> classNameOf,
+        ContentTranslation toPack
     ) =>
-        Whole(
-            new CatalogPageContentOffer(
-                offer.LocalizationId,
-                offer.CostCredits,
-                offer.CurrencyTypeId is { } currency
-                    ? currencies.GetValueOrDefault(currency)
-                    : null,
-                offer.CostCurrency,
-                offer.CanGift,
-                offer.CanBundle,
-                offer.ClubLevel,
-                offer.Visible,
-                offer.ClubGiftDaysRequired,
-                [
-                    .. (offer.Products ?? [])
-                        .OrderBy(x => x.Id)
-                        .Select(x => new CatalogPageContentProduct(
-                            x.ProductType,
-                            x.FurnitureDefinitionEntityId is { } definition
-                                ? classNameOf(definition)
-                                : null,
-                            x.ExtraParam,
-                            x.Quantity,
-                            x.SubscriptionType,
-                            x.SubscriptionDays
-                        )),
-                ]
-            )
+        Write(
+            Whole(
+                new CatalogPageContentOffer(
+                    offer.LocalizationId,
+                    offer.CostCredits,
+                    offer.CurrencyTypeId is { } currency
+                        ? currencies.GetValueOrDefault(currency)
+                        : null,
+                    offer.CostCurrency,
+                    offer.CanGift,
+                    offer.CanBundle,
+                    offer.ClubLevel,
+                    offer.Visible,
+                    offer.ClubGiftDaysRequired,
+                    [
+                        .. (offer.Products ?? [])
+                            .OrderBy(x => x.Id)
+                            .Select(x => new CatalogPageContentProduct(
+                                x.ProductType,
+                                x.FurnitureDefinitionEntityId is { } definition
+                                    ? classNameOf(definition)
+                                    : null,
+                                x.ExtraParam,
+                                x.Quantity,
+                                x.SubscriptionType,
+                                x.SubscriptionDays
+                            )),
+                    ]
+                )
+            ),
+            toPack
         );
+
+    /// <summary>
+    /// The offer with the effect, the pet and the bot's outfit each of its products gives written
+    /// over by <paramref name="numbers"/>. The client reads the pet an offer sells from the
+    /// number its name ends in, and an effect's offer is named by its number too, so a name that
+    /// ends in the product's is written over with it.
+    /// </summary>
+    public static CatalogPageContentOffer Write(
+        CatalogPageContentOffer offer,
+        ContentTranslation numbers
+    )
+    {
+        var name = offer.Name;
+        var products = (offer.Products ?? []).ToBuilder();
+
+        for (var i = 0; i < products.Count; i++)
+        {
+            var product = products[i];
+
+            switch (product.Type)
+            {
+                case ProductType.Robot when product.Param is { } figure:
+                    products[i] = product with { Param = numbers.Figure(figure) };
+                    break;
+                case ProductType.Effect when product.Param is { } effect:
+                    Number(i, effect, ContentNumberKind.Effect);
+                    break;
+                // The item a pet is named by says its type by number, which only Habbo's has.
+                case ProductType.Pet when PetProductCodes.TryGetTypeId(product.Furni, out var type):
+                    Number(
+                        i,
+                        type.ToString(CultureInfo.InvariantCulture),
+                        ContentNumberKind.Pet,
+                        named: true
+                    );
+                    break;
+                case ProductType.Pet when product.Param is { } pet:
+                    Number(i, pet, ContentNumberKind.Pet);
+                    break;
+            }
+        }
+
+        return offer with
+        {
+            Name = name,
+            Products = products.ToImmutable(),
+        };
+
+        void Number(int at, string before, ContentNumberKind kind, bool named = false)
+        {
+            var written = numbers.Token(kind, before);
+
+            if (written == before)
+                return;
+
+            products[at] = products[at] with
+            {
+                Param = written,
+                Furni = named ? null : products[at].Furni,
+            };
+
+            if (
+                name is not null
+                && name.EndsWith(before, StringComparison.OrdinalIgnoreCase)
+                && (name.Length == before.Length || !char.IsAsciiDigit(name[^(before.Length + 1)]))
+            )
+                name = name[..^before.Length] + written;
+        }
+    }
 
     /// <summary>Whether two offers, each whole, are the same offer.</summary>
     public static bool Same(CatalogPageContentOffer a, CatalogPageContentOffer b) =>

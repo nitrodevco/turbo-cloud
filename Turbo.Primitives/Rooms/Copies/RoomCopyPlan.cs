@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Primitives.Rooms.Copies;
 
@@ -25,5 +26,11 @@ public sealed record RoomCopyPlan
     public required int Bots { get; init; }
     public required int Pets { get; init; }
     public required ImmutableArray<RoomCopyMissingFurni> Missing { get; init; }
+
+    /// <summary>
+    /// The clothing, effects and pets of another hotel's own that it names and this hotel has
+    /// not, as <see cref="ContentNames"/> names each. The room is built without them.
+    /// </summary>
+    public ImmutableArray<string> MissingContent { get; init; } = [];
     public required ImmutableArray<RoomCopyNote> Notes { get; init; }
 }

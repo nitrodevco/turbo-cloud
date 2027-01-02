@@ -11,8 +11,11 @@ using Turbo.Achievements.Configuration;
 using Turbo.Admin.Commands;
 using Turbo.Admin.Content;
 using Turbo.Admin.Content.Sections;
+using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Entities.Pets;
 using Turbo.Database.Entities.Players;
 using Turbo.Database.Entities.Quests;
+using Turbo.Gamedata;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
@@ -82,7 +85,15 @@ public sealed class RewardTrackContentTests : IDisposable
             NullLogger<AdminRewardTracks>.Instance
         );
 
-        _packs = new PackHarness(_db, new RewardTrackContentSection(_tracks, _store, definitions));
+        _packs = new PackHarness(
+            _db,
+            new RewardTrackContentSection(
+                _tracks,
+                _store,
+                definitions,
+                new ContentNumberReader(_db)
+            )
+        );
     }
 
     public void Dispose()
@@ -268,6 +279,52 @@ public sealed class RewardTrackContentTests : IDisposable
             .Select(x => (x.RewardTypeId, x.FurnitureDefinitionId))
             .Should()
             .Equal(("4031", null), ("4031", 32));
+    }
+
+    [Fact]
+    public async Task A_prize_names_the_packs_effect_pet_and_clothes_and_is_given_under_the_hotels_numbers()
+    {
+        const string PRIZES = """
+            { "id": "neon", "theme": "red", "prizes": [
+              { "id": "effect", "requiredPoints": 10, "type": "Effect", "reward": "{neonglow}" },
+              { "id": "pet", "requiredPoints": 20, "type": "Pet", "reward": "{dragonfly}", "extraParams": "{dragonfly} 1 D4D4D4" },
+              { "id": "bot", "requiredPoints": 30, "type": "Bot", "reward": "bot", "extraParams": "hd-180-1.cc-{neon-jacket}-92" }
+            ] }
+            """;
+
+        (await InstallAsync("1.0.0", PRIZES))
+            .Report!.Sections.Single()
+            .Items.Single()
+            .Missing.Should()
+            .BeEquivalentTo([
+                ContentNames.Effect("neonglow"),
+                ContentNames.Pet("dragonfly"),
+                ContentNames.ClothingPiece("neon-jacket"),
+            ]);
+
+        _db.Insert(
+            new FigureSetEntity
+            {
+                Id = 20_001,
+                Name = "neon-jacket",
+                Type = "cc",
+                Gender = "U",
+                HiddenLayers = string.Empty,
+            }
+        );
+        _db.Insert(new AvatarEffectEntity { Id = 501, Library = "NeonGlow" });
+        _db.Insert(new PetTypeEntity { Id = 101, Library = "dragonfly" });
+
+        PackHarness.Outcomes(await RetryAsync()).Should().Equal(("neon", Given));
+        _store
+            .Tracks.Single()
+            .Prizes.Select(x => (x.RewardTypeId, x.ExtraParams))
+            .Should()
+            .Equal(("501", string.Empty), ("101", "101 1 D4D4D4"), ("bot", "hd-180-1.cc-20001-92"));
+        PackHarness
+            .Outcomes(await InstallAsync("1.0.1", PRIZES))
+            .Should()
+            .Equal(("neon", Unchanged));
     }
 
     /// <summary>

@@ -20,7 +20,8 @@ namespace Turbo.Admin.Content.Sections;
 /// the offers on it, by its internal name. A page and its offers are saved through the
 /// catalog's editor as staff's edits are, one step of its history for each page, and nothing is
 /// in front of players until the catalog is published. An offer names its furni by classname
-/// and its currency by key, and a page waits for those the hotel lacks.
+/// and its currency by key, and an effect, a pet or a bot's clothes of the hotel's own in braces,
+/// and a page waits for those the hotel lacks.
 /// <para>
 /// Where a page sits is staff's: a page is put under the page its pack names, else under the
 /// one staff chose for the install, else it is a tab, and that only as it is made. A page staff
@@ -33,7 +34,8 @@ internal sealed class CatalogPageContentSection(
     CatalogPageContentRows pages,
     MediaLibrary media,
     IAssetBundleStore store,
-    IFurnitureDefinitionProvider definitions
+    IFurnitureDefinitionProvider definitions,
+    IContentNumbers numbers
 ) : JsonContentSection<CatalogPageContentItem>, IPruningContentSection
 {
     public const string NAME = "catalog-pages";
@@ -138,6 +140,7 @@ internal sealed class CatalogPageContentSection(
     )
     {
         var currencies = await pages.CurrencyIdsAsync(ct).ConfigureAwait(false);
+        var held = await numbers.ReadAsync(ct).ConfigureAwait(false);
         var lacking = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal);
         var parents = new Dictionary<string, string?>(StringComparer.Ordinal);
 
@@ -145,6 +148,10 @@ internal sealed class CatalogPageContentSection(
         {
             var page = ItemOf(item.Value);
             var offers = page.Offers ?? [];
+            var toHotel = held.ToHotel();
+
+            foreach (var offer in offers)
+                CatalogPageContentItems.Write(offer, toHotel);
 
             parents[item.Key] = page.Parent;
             lacking[item.Key] =
@@ -162,6 +169,7 @@ internal sealed class CatalogPageContentSection(
                     .Distinct(StringComparer.Ordinal)
                     .Where(x => !currencies.ContainsKey(x))
                     .Select(ContentNames.Currency),
+                .. toHotel.Missing,
             ];
         }
 
@@ -196,6 +204,7 @@ internal sealed class CatalogPageContentSection(
     {
         var (root, places, parentOf) = await pages.PlacesAsync(ct).ConfigureAwait(false);
         var currencies = await pages.CurrencyIdsAsync(ct).ConfigureAwait(false);
+        var held = await numbers.ReadAsync(ct).ConfigureAwait(false);
         var answers = new Dictionary<string, ContentWritten>(StringComparer.Ordinal);
         var left = batch.Items.Select(x => (Write: x, Item: ItemOf(x.Value))).ToList();
         // The pages this batch makes: the hotel has no row yet to put another under.
@@ -226,7 +235,7 @@ internal sealed class CatalogPageContentSection(
                 if (write.TargetId is { } target)
                     answer =
                         IdOf(target) is { } id && parentOf.ContainsKey(id)
-                            ? await SaveAsync(write, item, id, null, currencies, batch, ct)
+                            ? await SaveAsync(write, item, id, null, currencies, held, batch, ct)
                                 .ConfigureAwait(false)
                             : ContentWritten.Refused(write.Key, GONE);
                 else
@@ -242,7 +251,7 @@ internal sealed class CatalogPageContentSection(
                     );
 
                     answer = refusal is null
-                        ? await SaveAsync(write, item, null, parent, currencies, batch, ct)
+                        ? await SaveAsync(write, item, null, parent, currencies, held, batch, ct)
                             .ConfigureAwait(false)
                         : ContentWritten.Refused(write.Key, refusal);
                 }
@@ -394,6 +403,7 @@ internal sealed class CatalogPageContentSection(
         int? pageId,
         int? parentId,
         IReadOnlyDictionary<string, int> currencies,
+        ContentNumbers held,
         ContentBatch batch,
         CancellationToken ct
     )
@@ -420,7 +430,7 @@ internal sealed class CatalogPageContentSection(
 
         foreach (var offer in wanted)
         {
-            var (draft, refusal) = DraftOf(offer, pageId ?? 0, currencies);
+            var (draft, refusal) = DraftOf(offer, pageId ?? 0, currencies, held);
 
             if (draft is null)
                 return ContentWritten.Refused(write.Key, refusal!);
@@ -653,18 +663,25 @@ internal sealed class CatalogPageContentSection(
     }
 
     /// <summary>
-    /// The offer as the editor takes it, its furni and its currency found here by their names;
+    /// The offer as the editor takes it, its furni, its currency and what it has of the hotel's own found here by their names;
     /// or why it can't be: a name the hotel has nothing under, or no name to save it by.
     /// </summary>
     private (CatalogOfferDraft? Draft, string? Refusal) DraftOf(
         CatalogPageContentOffer offer,
         int pageId,
-        IReadOnlyDictionary<string, int> currencies
+        IReadOnlyDictionary<string, int> currencies,
+        ContentNumbers held
     )
     {
+        var toHotel = held.ToHotel();
+        var ours = CatalogPageContentItems.Write(offer, toHotel);
+
+        if (toHotel.Refusal is { } lacks)
+            return (null, Of(offer, lacks));
+
         // The editor would name it itself, by a membership's length or a pet's type, and the
         // row would then never be as its pack has it.
-        if (offer.Name is not { Length: > 0 } name)
+        if (ours.Name is not { Length: > 0 } name)
             return (null, "An offer that gives no furni first needs a name.");
 
         int? currency = null;
@@ -679,7 +696,7 @@ internal sealed class CatalogPageContentSection(
 
         var products = new List<CatalogProductDraft>();
 
-        foreach (var product in offer.Products ?? [])
+        foreach (var product in ours.Products ?? [])
         {
             int? definition = null;
 

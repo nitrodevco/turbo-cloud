@@ -21,5 +21,8 @@ internal sealed record RoomCopyDraft
     public required IReadOnlyList<RoomCopyPet> Pets { get; init; }
     public required IReadOnlyList<RoomCopyVariable> Variables { get; init; }
     public required ImmutableArray<RoomCopyMissingFurni> Missing { get; init; }
+
+    /// <summary>The clothing, effects and pets it names that the hotel has not (<see cref="RoomCopyNumbers"/>).</summary>
+    public required ImmutableArray<string> MissingContent { get; init; }
     public required RoomCopyNotes Notes { get; init; }
 }

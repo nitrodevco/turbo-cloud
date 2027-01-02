@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,9 +13,14 @@ namespace Turbo.Gamedata.Furniture.Behaviours;
 /// The furni library asks it what a furni does as it makes a definition, sets a logic or names the
 /// logic a definition should run, so a crafting table arrives with its recipes, a pack's own table
 /// included. On a host without packs, and on a hotel with no such pack, it is the
-/// server's own alone (<see cref="FurnitureBehaviourSet.BuiltIn"/>).
+/// server's own alone (<see cref="FurnitureBehaviourSet.BuiltIn"/>). A behaviour that names an
+/// effect the hotel has not yet is none: its item waits for the effect, and is read again once
+/// it is given.
 /// </summary>
-internal sealed class FurnitureBehaviourLibrary(IInstalledPacks? installed = null)
+internal sealed class FurnitureBehaviourLibrary(
+    IInstalledPacks? installed = null,
+    IContentNumbers? numbers = null
+)
 {
     private Read? _read;
 
@@ -32,13 +38,25 @@ internal sealed class FurnitureBehaviourLibrary(IInstalledPacks? installed = nul
         if (_read is { } read && read.Revision == revision)
             return read.Set;
 
-        var set = new FurnitureBehaviourSet(
-            (
-                await installed
-                    .ItemsAsync(FurnitureBehaviourContentSection.NAME, ct)
-                    .ConfigureAwait(false)
-            ).Select(x => FurnitureBehaviourContentSection.BehaviourOf(x.Value))
-        );
+        var held = numbers is null
+            ? ContentNumbers.Habbos
+            : await numbers.ReadAsync(ct).ConfigureAwait(false);
+        var behaviours = new List<FurnitureBehaviour>();
+
+        foreach (
+            var item in await installed
+                .ItemsAsync(FurnitureBehaviourContentSection.NAME, ct)
+                .ConfigureAwait(false)
+        )
+        {
+            var toHotel = held.ToHotel();
+            var behaviour = FurnitureBehaviourContentSection.BehaviourOf(item.Value, toHotel);
+
+            if (toHotel.Missing.IsEmpty)
+                behaviours.Add(behaviour);
+        }
+
+        var set = new FurnitureBehaviourSet(behaviours);
 
         _read = new Read(revision, set);
 

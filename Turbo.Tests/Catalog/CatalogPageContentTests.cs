@@ -11,6 +11,9 @@ using Turbo.Admin.Media;
 using Turbo.Catalog.Editing;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Catalog;
+using Turbo.Database.Entities.Gamedata;
+using Turbo.Database.Entities.Pets;
+using Turbo.Gamedata;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture.Enums;
@@ -800,6 +803,59 @@ public sealed class CatalogPageContentTests
             .Equal("pack_fine");
     }
 
+    /// <summary>
+    /// An offer of an effect, a pet or a bot names what the hotel numbers itself. A pet's offer
+    /// says its type in its name too, which is where the client reads it.
+    /// </summary>
+    [Fact]
+    public async Task A_page_sells_the_packs_effect_pet_and_bot_under_the_hotels_numbers()
+    {
+        const string PAGE = """
+            [{ "name": "pack_neon", "parent": "furniture", "title": "Neon", "offers": [
+              { "name": "fx:{neonglow}", "credits": 5, "products": [{ "type": "Effect", "param": "{neonglow}" }] },
+              { "name": "a0 pet{dragonfly}", "credits": 20, "products": [{ "type": "Pet", "param": "{dragonfly}" }] },
+              { "name": "pack_bot", "credits": 10, "products": [{ "type": "Robot", "param": "hd-180-1.cc-{neon-jacket}-92" }] }
+            ] }]
+            """;
+
+        using var hotel = new Hotel();
+        using var other = new Hotel();
+
+        SectionOf(await hotel.InstallAsync("1.0.0", Pages(PAGE)), CatalogPageContentSection.NAME)
+            .Items.Single()
+            .Missing.Should()
+            .BeEquivalentTo([
+                ContentNames.Effect("neonglow"),
+                ContentNames.Pet("dragonfly"),
+                ContentNames.ClothingPiece("neon-jacket"),
+            ]);
+
+        hotel.HasOfItsOwn(piece: 20_001, effect: 501, pet: 101);
+        other.HasOfItsOwn(piece: 20_007, effect: 507, pet: 107);
+        await hotel.InstallAsync("1.0.1", Pages(PAGE));
+
+        (await hotel.OffersAsync((await hotel.PagesAsync())["pack_neon"].Id))
+            .Select(x => x.Split(' ', 2)[1].Split(": ")[1])
+            .Should()
+            .Equal("Effect 501 x1", "Pet 101 x1", "Robot hd-180-1.cc-20001-92 x1");
+        (await hotel.OfferIdsAsync((await hotel.PagesAsync())["pack_neon"].Id))
+            .Keys.Should()
+            .BeEquivalentTo(["fx:501", "a0 pet101", "pack_bot"]);
+        Outcomes(await hotel.InstallAsync("1.0.2", Pages(PAGE)), CatalogPageContentSection.NAME)
+            .Should()
+            .Equal(("pack_neon", Unchanged));
+
+        var files = await hotel.Packs.Installer.ExportAsync(
+            [new ContentSelection(CatalogPageContentSection.NAME, ["pack_neon"])],
+            Ct
+        );
+
+        await other.InstallAsync("1.0.0", [.. files.Select(x => (x.Key, x.Value))]);
+        (await other.OfferIdsAsync((await other.PagesAsync())["pack_neon"].Id))
+            .Keys.Should()
+            .BeEquivalentTo(["fx:507", "a0 pet107", "pack_bot"]);
+    }
+
     private static (string Name, byte[] Data) Pages(string items) =>
         (PAGES, Encoding.UTF8.GetBytes(items));
 
@@ -865,6 +921,8 @@ public sealed class CatalogPageContentTests
                 NullLogger<MediaLibrary>.Instance
             );
 
+            var numbers = new ContentNumberReader(Catalog.Db);
+
             Packs = new PackHarness(
                 Catalog.Db,
                 new ImageContentSection(
@@ -879,10 +937,11 @@ public sealed class CatalogPageContentTests
                 ),
                 new CatalogPageContentSection(
                     Editor,
-                    new CatalogPageContentRows(Catalog.Db, Catalog.Definitions, media),
+                    new CatalogPageContentRows(Catalog.Db, Catalog.Definitions, media, numbers),
                     media,
                     _assets.Store,
-                    Catalog.Definitions
+                    Catalog.Definitions,
+                    numbers
                 ),
                 new CatalogFrontPageContentSection(Editor, Catalog.Db)
             );
@@ -919,6 +978,23 @@ public sealed class CatalogPageContentTests
         /// <summary>Staff install the pack again, as asked.</summary>
         public Task<PackResult> RetryAsync(PackInstallOptions options) =>
             Packs.InstallAgainAsync(options, KEY);
+
+        /// <summary>A piece of clothing, an effect and a pet the hotel has of its own, under these numbers.</summary>
+        public void HasOfItsOwn(int piece, int effect, int pet)
+        {
+            Catalog.Db.Insert(
+                new FigureSetEntity
+                {
+                    Id = piece,
+                    Name = "neon-jacket",
+                    Type = "cc",
+                    Gender = "U",
+                    HiddenLayers = string.Empty,
+                }
+            );
+            Catalog.Db.Insert(new AvatarEffectEntity { Id = effect, Library = "NeonGlow" });
+            Catalog.Db.Insert(new PetTypeEntity { Id = pet, Library = "dragonfly" });
+        }
 
         /// <summary>A catalog picture of Habbo's, as a sync brought it.</summary>
         public void HabboHasPicture(string name)

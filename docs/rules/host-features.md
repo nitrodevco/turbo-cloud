@@ -326,6 +326,14 @@ only says what an item is and how the hotel reads and saves its rows.
   (`IAchievementPack.IdRanges`, 1001 for Habbo's, 100000 for a hotel's own) so that two packs
   could not collide, and the catalog refused an id outside its owner's range. The key was
   already unique, and the client compares an achievement's id only with itself.
+- **Nor does it hold a number of the hotel's inside a value.** Clothing, effects and pets are
+  numbered by each hotel, and their numbers are in outfits, furni params, offers, prizes and wired.
+  A section writes each through `ContentNumbers.ToPack` as it reads the hotel's row and through
+  `ToHotel` as it gives one (`docs/packs.md`, *Names in place of numbers*), asks `ToHotel().Missing` in
+  `MissingAsync`, and passes `Normalize` through `ContentNumbers.Tidy`. Where the numbers are is said
+  once for each kind of data (`FurnitureContentNumbers`, `RoomCopyNumbers`, `EffectCustomParams`,
+  `ContentTranslation.Figure`), and the same function goes both ways. A new place that holds such a
+  number goes in there, or a pack of it puts the wrong clothes on somebody in the next hotel.
 - **Waiting is for what the hotel can be given; refusing is for what is wrong with the item.**
   `MissingAsync` asks the domain's own check (`AchievementCatalog.LackingAsync` uses the lookups
   `Validate` uses) and never restates it. Installed at startup, the Habbo achievements were one
@@ -465,7 +473,8 @@ only says what an item is and how the hotel reads and saves its rows.
 - **What an install gives has arrived.** The installer queues what each given item brings
   (`Brings`) for the retry, so an item of a later section or another pack that waited for it
   is given with no section saying so. A section calls `IPackRetry.ArrivedAsync`
-  itself only for rows that are made outside an install (the furni library's own writes).
+  itself only for rows that are made outside an install (the furni library's own writes, an uploaded
+  bundle's parts, effect or pet, a piece of clothing staff make).
 - **What a section ends an install with goes in `InstalledAsync`, not at the end of
   `WriteAsync`.** After a section's write come the ledger's save, the rows the install deletes
   and every later section. The catalog pages' section published at the end of its write: a

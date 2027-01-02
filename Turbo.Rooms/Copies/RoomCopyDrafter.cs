@@ -6,6 +6,7 @@ using Turbo.Primitives.Furniture;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Rooms;
 using Turbo.Primitives.Rooms.Copies;
 using Turbo.Primitives.Rooms.Enums;
@@ -27,7 +28,8 @@ internal sealed class RoomCopyDrafter(
     WiredConfig wiredConfig
 )
 {
-    public RoomCopyOutcome<RoomCopyDraft> Draft(RoomCopy copy)
+    /// <param name="toHotel">Writes what the copy names of clothing, effects and pets in this hotel's numbers.</param>
+    public RoomCopyOutcome<RoomCopyDraft> Draft(RoomCopy copy, ContentTranslation toHotel)
     {
         if (copy.Format != RoomCopy.FORMAT)
             return RoomCopyOutcome<RoomCopyDraft>.Refused(
@@ -63,6 +65,10 @@ internal sealed class RoomCopyDrafter(
             notes.Add("The script was stopped before it finished, so the room is not whole");
 
         RoomCopySettingsWriter.Note(room, notes);
+        copy = RoomCopyNumbers.Write(copy, toHotel, definitions);
+
+        foreach (var name in toHotel.Missing)
+            notes.Add($"This hotel has no {name}: what has it in the file comes without it");
 
         var missing = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         var furni = new List<RoomCopyDraftFurni>(copy.FloorItems.Count + copy.WallItems.Count);
@@ -103,6 +109,7 @@ internal sealed class RoomCopyDrafter(
                         .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
                         .Select(x => new RoomCopyMissingFurni(x.Key, x.Value)),
                 ],
+                MissingContent = toHotel.Missing,
                 Notes = notes,
             }
         );

@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 
 namespace Turbo.Primitives.Packs;
 
@@ -20,4 +23,17 @@ public sealed record ContentBatch(
     /// file from another, never the file.
     /// </summary>
     public string Folder { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The items of the pack's other sections, by section, for which the hotel kept a row of its
+    /// own that differs. What names such an item by its key finds the hotel's, so a section
+    /// whose items only fit the pack's (the parts of a clothing bundle) refuses them.
+    /// </summary>
+    public IReadOnlyDictionary<string, HashSet<string>> HotelsOwn { get; init; } =
+        ImmutableDictionary<string, HashSet<string>>.Empty;
+
+    /// <summary>Whether the hotel kept a row of its own for an item of another section (<see cref="HotelsOwn"/>), whatever the case its key is written in.</summary>
+    public bool IsHotelsOwn(string section, string key) =>
+        HotelsOwn.TryGetValue(section, out var kept)
+        && kept.Contains(key, StringComparer.OrdinalIgnoreCase);
 }

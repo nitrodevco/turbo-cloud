@@ -660,7 +660,7 @@ A **pack** brings rooms too ([Content packs](packs.md#rooms)). Installing one ne
 `admin.rooms.import`, and `admin.content.view` for the Packs page. Its plan makes nothing and says,
 for each room, whether it would be built, waits (with each furni this hotel has no definition for), or is
 refused and why. On it, name the player the rooms are built for, or leave the hotel's owner, and say
-whether a room that waits is built without the furni the hotel lacks. A pack's room is built once:
+whether a room that waits is built without what the hotel lacks. A pack's room is built once:
 installing the pack again builds no second one.
 
 **Backgrounds and billboards.** A room background (`ads_background`, Arcturus' `ads_bg`) and the
@@ -2037,7 +2037,7 @@ with the hotel's value beside the pack's and a tick:
 
 Then what would become of every other item, by section: added, updated, adopted (the hotel had it, equal),
 unchanged, waiting for something the hotel lacks, or refused with why. A pack with rooms asks whose they become
-and whether to build without the furni the hotel lacks. One with catalog pages asks which page the new ones go
+and whether to build without what the hotel lacks. One with catalog pages asks which page the new ones go
 under, whether to publish the catalog, and whether to delete the pages it gave before and no longer has.
 
 The list shows each pack's version and when it was installed. Opening one shows what the hotel holds of it, and

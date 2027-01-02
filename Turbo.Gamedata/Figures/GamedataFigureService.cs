@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -21,6 +22,7 @@ using Turbo.Primitives.Figures;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
 
 namespace Turbo.Gamedata.Figures;
@@ -38,6 +40,10 @@ namespace Turbo.Gamedata.Figures;
 /// and the hotel's. A record the hotel removed stays removed unless Habbo changes it; one Habbo
 /// drops stays. A change records the whole record before and after.
 /// </para>
+/// <para>
+/// A piece of the hotel's own has a name besides (<see cref="PieceNames"/>), which packs call it
+/// by; a pack's content that waited for it is given once it is made (<paramref name="retry"/>).
+/// </para>
 /// </summary>
 internal sealed class GamedataFigureService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -49,7 +55,8 @@ internal sealed class GamedataFigureService(
     HabboReleaseItems habboItems,
     GamedataWriteLock writes,
     TimeProvider time,
-    ILogger<GamedataFigureService> logger
+    ILogger<GamedataFigureService> logger,
+    IPackRetry? retry = null
 )
     : HabboMirroredService<
         HabboFigureVersionEntity,
@@ -62,6 +69,9 @@ internal sealed class GamedataFigureService(
 {
     /// <summary>Whether the import being written gave one of Habbo's pieces a number of its own. Under the write lock.</summary>
     private bool _pieceMoved;
+
+    /// <summary>What a write made that packs may wait for, until its turn is over.</summary>
+    private readonly ConcurrentQueue<string> _arrived = new();
 
     protected override string What => "figure data";
 
@@ -307,7 +317,7 @@ internal sealed class GamedataFigureService(
         string data,
         PlayerId player,
         CancellationToken ct
-    ) => Writes.RunAsync(() => SaveLockedAsync(kind, data, player, ct), ct);
+    ) => InTurnAsync(() => SaveLockedAsync(kind, data, player, ct), ct);
 
     private async Task<FigureEntrySnapshot> SaveLockedAsync(
         FigureRecordKind kind,
@@ -417,7 +427,7 @@ internal sealed class GamedataFigureService(
         string summary,
         PlayerId player,
         CancellationToken ct
-    ) => Writes.RunAsync(() => SaveBatchLockedAsync(kind, save, delete, summary, player, ct), ct);
+    ) => InTurnAsync(() => SaveBatchLockedAsync(kind, save, delete, summary, player, ct), ct);
 
     private Task<int> SaveBatchLockedAsync(
         FigureRecordKind kind,
@@ -454,16 +464,16 @@ internal sealed class GamedataFigureService(
     }
 
     public Task<ImmutableArray<int>> SavePiecesAsync(
-        IReadOnlyList<string> pieces,
+        IReadOnlyList<FigurePieceDraft> pieces,
         string summary,
-        PlayerId player,
+        PlayerId? player,
         CancellationToken ct
-    ) => Writes.RunAsync(() => SavePiecesLockedAsync(pieces, summary, player, ct), ct);
+    ) => InTurnAsync(() => SavePiecesLockedAsync(pieces, summary, player, ct), ct);
 
     private async Task<ImmutableArray<int>> SavePiecesLockedAsync(
-        IReadOnlyList<string> pieces,
+        IReadOnlyList<FigurePieceDraft> pieces,
         string summary,
-        PlayerId player,
+        PlayerId? player,
         CancellationToken ct
     )
     {
@@ -474,11 +484,12 @@ internal sealed class GamedataFigureService(
             numbers = await NumbersAsync(dbCtx, FigureRecordKind.Set, ct).ConfigureAwait(false);
 
         var records = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
         var ids = ImmutableArray.CreateBuilder<int>(pieces.Count);
 
-        foreach (var data in pieces)
+        foreach (var piece in pieces)
         {
-            var record = Given(FigureRecordKind.Set, data, nameof(pieces), numbers);
+            var record = Given(FigureRecordKind.Set, piece.Data, nameof(pieces), numbers);
             var key = FigureRecords.KeyOf(FigureRecordKind.Set, record);
 
             if (!records.TryAdd(key, record))
@@ -487,10 +498,13 @@ internal sealed class GamedataFigureService(
                     nameof(pieces)
                 );
 
+            if (piece.Name is { } name)
+                names[key] = name;
+
             ids.Add(record[FigureRecords.ID]!.GetValue<int>());
         }
 
-        await WriteAsync(FigureRecordKind.Set, records, [], _ => summary, player, ct)
+        await WriteAsync(FigureRecordKind.Set, records, [], _ => summary, player, ct, names)
             .ConfigureAwait(false);
 
         return ids.MoveToImmutable();
@@ -554,13 +568,15 @@ internal sealed class GamedataFigureService(
     /// The records saved and the keys removed, as one change set; how many records changed. Run
     /// under the write lock.
     /// </summary>
+    /// <param name="names">What pieces are called, by their key: a new one that is not in it is named for its bundle.</param>
     private async Task<int> WriteAsync(
         FigureRecordKind kind,
         Dictionary<string, JsonObject> records,
         IReadOnlyList<string> removed,
         Func<IReadOnlyList<GamedataChangeEntity>, string> summary,
-        PlayerId player,
-        CancellationToken ct
+        PlayerId? player,
+        CancellationToken ct,
+        IReadOnlyDictionary<string, string>? names = null
     )
     {
         var dbCtx = await DbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -582,11 +598,24 @@ internal sealed class GamedataFigureService(
             .LoadAsync(dbCtx, tracked: true, ct, numbers: PartNumbers(records.Values))
             .ConfigureAwait(false);
         var writer = await FigureRowWriter.CreateAsync(dbCtx, parts, ct).ConfigureAwait(false);
+        var taken =
+            kind == FigureRecordKind.Set
+                ? await PieceNames
+                    .LoadAsync(
+                        dbCtx,
+                        [.. records.Values.Select(x => x[FigureRecords.ID]!.GetValue<int>())],
+                        ct
+                    )
+                    .ConfigureAwait(false)
+                : null;
         var changes = new List<(GamedataChangeEntity Change, TurboEntity Row)>();
+        var made = new List<string>();
+        var renamed = false;
 
         foreach (var (key, record) in records)
         {
             var json = FigureRecords.Json(record);
+            var name = names?.GetValueOrDefault(key);
 
             if (!rows.TryGetValue(key, out var row))
             {
@@ -595,14 +624,26 @@ internal sealed class GamedataFigureService(
                         $"{Describe(kind, key)} can't be numbered past {RangeOf(kind).Last}: the hotel's own {RangeOf(kind).What} are numbered {RangeOf(kind).First} to {RangeOf(kind).Last}."
                     );
 
-                changes.Add(
-                    (
-                        Change(GamedataRecordType.Figure, kind, key, null, json),
-                        writer.Add(kind, record)
-                    )
-                );
+                var added = writer.Add(kind, record);
+
+                if (added is FigureSetEntity piece)
+                {
+                    piece.Name = name ?? taken!.TakeFor(record, parts);
+
+                    if (piece.Name is not null)
+                        made.Add(piece.Name);
+                }
+
+                changes.Add((Change(GamedataRecordType.Figure, kind, key, null, json), added));
 
                 continue;
+            }
+
+            if (name is not null && row.Entity is FigureSetEntity held && held.Name != name)
+            {
+                held.Name = name;
+                made.Add(name);
+                renamed = true;
             }
 
             if (row.Data == json)
@@ -621,8 +662,17 @@ internal sealed class GamedataFigureService(
             writer.Remove(row);
         }
 
+        // What a piece is called is for packs to name it by: no client file says it, and the
+        // history is of what one does.
         if (changes.Count == 0)
+        {
+            if (renamed)
+                await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+
+            Arrived(made);
+
             return 0;
+        }
 
         var tx = await dbCtx.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using var txScope = tx.ConfigureAwait(false);
@@ -643,8 +693,49 @@ internal sealed class GamedataFigureService(
         await tx.CommitAsync(ct).ConfigureAwait(false);
 
         Changed();
+        Arrived(made);
 
         return changes.Count;
+    }
+
+    /// <summary>What packs wait for that a write under the lock made: said once the lock is let go (<see cref="InTurnAsync"/>).</summary>
+    private void Arrived(IEnumerable<string> pieces)
+    {
+        foreach (var name in pieces)
+            _arrived.Enqueue(ContentNames.ClothingPiece(name));
+    }
+
+    /// <summary>
+    /// A write in its turn among the gamedata's writes. Once it is done and the turn given up,
+    /// pack content that waited for a piece it made is given: that may be a figure write of its
+    /// own, so it could not run inside this one.
+    /// </summary>
+    private async Task<T> InTurnAsync<T>(Func<Task<T>> write, CancellationToken ct)
+    {
+        var result = await Writes.RunAsync(write, ct).ConfigureAwait(false);
+
+        await TellPacksAsync(ct).ConfigureAwait(false);
+
+        return result;
+    }
+
+    /// <summary>Habbo's pieces and parts came in: a pack's piece may wait for a part of one.</summary>
+    protected override Task ImportedAsync(CancellationToken ct)
+    {
+        _arrived.Enqueue(ContentNames.HABBO_CLOTHING);
+
+        return TellPacksAsync(ct);
+    }
+
+    private async Task TellPacksAsync(CancellationToken ct)
+    {
+        var arrived = new List<string>();
+
+        while (_arrived.TryDequeue(out var name))
+            arrived.Add(name);
+
+        if (retry is not null && arrived.Count > 0)
+            await retry.ArrivedAsync(arrived, ct).ConfigureAwait(false);
     }
 
     /// <summary>

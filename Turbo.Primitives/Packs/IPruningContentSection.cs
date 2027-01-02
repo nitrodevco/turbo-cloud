@@ -13,6 +13,12 @@ namespace Turbo.Primitives.Packs;
 public interface IPruningContentSection : IContentSection
 {
     /// <summary>
+    /// Why no install deletes a row of it, for a section that refuses every one; null where an
+    /// install that is asked to may. The plan says it of what a newer pack no longer has.
+    /// </summary>
+    public string? WhyRowsStay => null;
+
+    /// <summary>
     /// Deletes these rows the pack gave, each answering in <paramref name="rows"/>' order. A row
     /// the hotel stands on is refused with why, and stays. On a dry run nothing is deleted, and
     /// each row answers as it would.
