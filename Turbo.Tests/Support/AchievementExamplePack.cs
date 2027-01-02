@@ -1,3 +1,5 @@
+using System.Text.Json;
+using Turbo.Gamedata.Texts;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Players.Wallet;
 
@@ -23,13 +25,14 @@ internal static class AchievementExamplePack
     /// <summary>Its <c>content/achievements.json</c>.</summary>
     public static string Achievements => Read("achievements.json");
 
-    /// <summary>Its <c>gamedata/external_texts.txt</c>, which a loaded plugin gives the hotel.</summary>
+    /// <summary>Its <c>content/texts.json</c>.</summary>
+    public static string TextsFile => Read("texts.json");
+
+    /// <summary>The texts of <see cref="TextsFile"/>, by key.</summary>
     public static Dictionary<string, string> Texts =>
-        Read("external_texts.txt")
-            .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
-            .Where(x => !x.StartsWith('#'))
-            .Select(x => x.Split('=', 2))
-            .ToDictionary(x => x[0], x => x[1], StringComparer.Ordinal);
+        JsonSerializer
+            .Deserialize<TextContentItem[]>(TextsFile, JsonSerializerOptions.Web)!
+            .ToDictionary(x => x.Key!, x => x.Value!, StringComparer.Ordinal);
 
     /// <summary>Gives a hotel what the pack's achievements name: its texts and their badge images.</summary>
     public static void Prepare(AchievementHotel hotel)
@@ -47,7 +50,7 @@ internal static class AchievementExamplePack
         using var hotel = new AchievementHotel();
 
         Prepare(hotel);
-        await hotel.InstallAsync(Achievements, ct);
+        await hotel.InstallAsync(Achievements);
 
         return (await hotel.StoredAsync(ct)).Single(x => x.Key == key);
     }

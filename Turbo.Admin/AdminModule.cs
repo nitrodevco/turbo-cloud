@@ -22,7 +22,7 @@ using Turbo.Admin.Rooms;
 using Turbo.Admin.Search;
 using Turbo.Admin.Telemetry;
 using Turbo.Contracts.Plugins;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 using Turbo.WebApi;
 
 namespace Turbo.Admin;

@@ -9,7 +9,7 @@ using Turbo.Database.Context;
 namespace Turbo.Admin.Content;
 
 /// <summary>
-/// How an editor saves or removes several rows at once, one of them or a plugin's whole section
+/// How an editor saves several rows at once, one of them or a pack's whole section
 /// (<c>docs/packs.md</c>): every item is checked as one row is, an item that is refused is left
 /// out with why, and the rest are saved together. The editor's own save of one row is a batch of
 /// one, so both paths check the same things.
@@ -58,42 +58,5 @@ internal static class BatchSaves
                 : new BatchSaved(idOf(x.Row), null)
             ),
         ];
-    }
-
-    /// <summary>
-    /// Removes the rows with these ids together; on a dry run nothing is removed, and each
-    /// answers as it would. One that is not among <paramref name="rows"/> is gone already; one
-    /// <paramref name="refuse"/> gives a reason for stays.
-    /// </summary>
-    public static async Task<ImmutableArray<BatchSaved>> RemoveAsync<TRow>(
-        TurboDbContext db,
-        IReadOnlyList<int> ids,
-        IReadOnlyDictionary<int, TRow> rows,
-        Func<TRow, string?> refuse,
-        bool dryRun,
-        CancellationToken ct
-    )
-        where TRow : class
-    {
-        var removed = ImmutableArray.CreateBuilder<BatchSaved>(ids.Count);
-        var seen = new HashSet<int>();
-
-        foreach (var id in ids)
-        {
-            if (!seen.Add(id) || !rows.TryGetValue(id, out var row))
-                removed.Add(new BatchSaved(id, null, Gone: true));
-            else if (refuse(row) is { } why)
-                removed.Add(new BatchSaved(id, why));
-            else
-            {
-                db.Remove(row);
-                removed.Add(new BatchSaved(id, null));
-            }
-        }
-
-        if (!dryRun && removed.Any(x => x.Done))
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-
-        return removed.MoveToImmutable();
     }
 }

@@ -22,6 +22,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
     releases/<timestamp>-<sha>/    one publish per deploy (last TURBO_KEEP_RELEASES kept)
     current -> releases/...        what the daemon runs
     shared/plugins/                plugin folder, kept across releases
+    shared/packs/                  the files of installed content packs (Turbo:Packs:Directory), kept across releases
     shared/assets/                 asset bundles (Turbo:Assets:Directory), kept across releases
     shared/camera/                 camera photos, room thumbnails, starter room pictures, kept across releases
     shared/client-releases/        the client's code and the live build of it (Turbo:ClientUpdate:Directory)

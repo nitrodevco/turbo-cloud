@@ -249,16 +249,16 @@ Whether it is floor or wall furniture is not edited: that changes which fields i
   definitions and Habbo's items of its kind use (or the `id` given), as one change set that rolls
   back as a whole. Its fields are checked as an edit's; a classname or sprite id another definition
   of its kind has is refused.
-- **A plugin's furni** (`content/furniture.json`, with the bundles beside it:
-  [Content packs](packs.md#furniture)) are definitions of the hotel's own, made by the plugin's
+- **A pack's furni** (`content/furniture.json`, with the bundles beside it:
+  [Content packs](packs.md#furniture)) are definitions of the hotel's own, made by the pack's
   install as one change set and checked as an edit's. A classname Habbo has is refused: a
-  plugin adds furni and never replaces Habbo's.
+  pack adds furni and never replaces Habbo's.
 - **History.** Every import, edit and rollback is a change set in `gamedata_change_sets` and
   `gamedata_changes`. Each change records the fields before and after.
   - Rolling a set back restores each field unless it has changed again since.
   - It removes each definition the set made, unless something uses it: a player's furni, an
     offer, a voucher, a marketplace sale, a prize, bound clothing, a pet's saddle or a Builders
-    Club placement (`FurnitureDefinitionUse`, which a plugin's uninstall asks too).
+    Club placement (`FurnitureDefinitionUse`).
   - It restores Habbo's items as last taken in, so the next import sees Habbo's changes again.
   - What it leaves alone is reported. A rollback can't itself be rolled back.
 - **The offers** are stamped whenever the file is built, from the catalogs players see:
@@ -295,18 +295,18 @@ documentation; those entries do not all have direct XML evidence.
 
 A behaviour is stored on the furni's definition: the `crackable`, `vending` or `crafting`
 section of its extra data, with the logic that reads it, its usage and (a crackable's) its
-states. The furni library reads the behaviours of every installed plugin from their folders
-(`FurnitureBehaviourLibrary`; of two plugins with one classname, the first by key), and looks a
+states. The furni library reads the behaviours of every installed pack from the files the server
+keeps of it (`FurnitureBehaviourLibrary`; of two packs with one classname, the first by key), and looks a
 furni up there first and in the server's lists after (`FurnitureBehaviourSet`). It uses what it
 finds wherever it makes a definition or sets a logic:
 
 - **A furni as it is made** arrives with its behaviour: an import of Habbo's release, the
   Furniture page's create. A pack's item for it is then tied to the furni as adopted.
 - **A furni the hotel had before the pack** is given the pack's by its install, as one change set
-  of the history (`Behaviours of 12 furniture from the plugin my-furni`). What the server gave it
-  is replaced. What staff changed is kept, unless the install overwrites.
+  of the history (`Behaviours of 12 furniture from the pack my-furni`). What the server gave it
+  is replaced. Where staff made it do something else, the plan shows both and they choose.
 - **A furni the pack names that the hotel lacks** makes the item wait. The furni library tells
-  the plugin content of each furni it makes, once its own write is over, and the item is given
+  the installed packs of each furni it makes, once its own write is over, and the item is given
   then.
 - **The logic fix** gives a furni moved to one of the three logics its behaviour, when it holds
   none.

@@ -244,64 +244,34 @@ public sealed partial class AdminCurrencyEditor(
     /// </summary>
     public async Task<bool> DeleteAsync(int id, string actor, CancellationToken ct)
     {
-        var removed = (await DeleteManyAsync([id], actor, dryRun: false, ct).ConfigureAwait(false))[
-            0
-        ];
-
-        removed.Require();
-
-        return !removed.Gone;
-    }
-
-    /// <summary>
-    /// Deletes several currencies at once, each as <see cref="DeleteAsync"/> deletes one: credits
-    /// and a currency in use stay, with why. On a dry run none is deleted.
-    /// </summary>
-    public async Task<ImmutableArray<BatchSaved>> DeleteManyAsync(
-        IReadOnlyList<int> ids,
-        string actor,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .CurrencyTypes.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
-            .ConfigureAwait(false);
-        var inUse = await InUseAsync(dbCtx, [.. rows.Keys], ct).ConfigureAwait(false);
-
-        var removed = await BatchSaves
-            .RemoveAsync(
-                dbCtx,
-                ids,
-                rows,
-                row =>
-                    row.CurrencyType == CurrencyType.Credits
-                        ? "Credits can't be deleted; every wallet has them."
-                    : inUse.TryGetValue(row.Id, out var use) ? $"{use}; turn it off instead."
-                    : null,
-                dryRun,
-                ct
-            )
+        var row = await dbCtx
+            .CurrencyTypes.FirstOrDefaultAsync(x => x.Id == id, ct)
             .ConfigureAwait(false);
 
-        if (dryRun || !removed.Any(x => x.Done))
-            return removed;
+        if (row is null)
+            return false;
 
+        if (row.CurrencyType == CurrencyType.Credits)
+            throw new ArgumentException("Credits can't be deleted; every wallet has them.");
+
+        if ((await InUseAsync(dbCtx, [id], ct).ConfigureAwait(false)).TryGetValue(id, out var use))
+            throw new ArgumentException($"{use}; turn it off instead.");
+
+        dbCtx.CurrencyTypes.Remove(row);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         await currencies.ReloadAsync(ct).ConfigureAwait(false);
 
-        foreach (var gone in removed.Where(x => x.Done))
-            logger.LogInformation(
-                "{Actor} deleted the currency {CurrencyId} ({Name})",
-                actor,
-                gone.Id,
-                rows[gone.Id].Name
-            );
+        logger.LogInformation(
+            "{Actor} deleted the currency {CurrencyId} ({Name})",
+            actor,
+            id,
+            row.Name
+        );
 
-        return removed;
+        return true;
     }
 
     /// <summary>What keeps each of these currencies in use, in words; one nothing uses is left out.</summary>

@@ -56,7 +56,7 @@ public sealed partial class GamedataImportTests : IDisposable
     private readonly Arrivals _arrived;
 
     // The hotel has the example pack of furniture behaviours installed.
-    private readonly InstalledContent _packs = FurnitureBehaviourExamplePack.Installed();
+    private readonly InstalledPackItems _packs = FurnitureBehaviourExamplePack.Installed();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 

@@ -6,15 +6,14 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Rooms;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Rooms.Enums;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The hotel's room models as plugin content (<c>content/room-models.json</c>), by name, saved
-/// through <see cref="AdminRoomModelEditor"/>. A room's own floor plan is never part of it, and a
-/// model rooms are built on is not taken back with its plugin.
+/// The hotel's room models as pack content (<c>content/room-models.json</c>), by name, saved
+/// through <see cref="AdminRoomModelEditor"/>. A room's own floor plan is never part of it.
 /// </summary>
 internal sealed class RoomModelContentSection(AdminRoomModelEditor editor)
     : EditorContentSection<RoomModelContentItem, RoomModelRequest>
@@ -78,11 +77,4 @@ internal sealed class RoomModelContentSection(AdminRoomModelEditor editor)
         bool dryRun,
         CancellationToken ct
     ) => editor.SaveManyAsync(items, dryRun, ct);
-
-    protected override Task<ImmutableArray<BatchSaved>> DeleteAsync(
-        IReadOnlyList<int> ids,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => editor.DeleteManyAsync(ids, dryRun, ct);
 }

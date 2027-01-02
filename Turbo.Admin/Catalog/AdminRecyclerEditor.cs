@@ -16,12 +16,12 @@ using Turbo.Primitives.Furniture.Providers;
 namespace Turbo.Admin.Catalog;
 
 /// <summary>
-/// The recycler's prize table as staff and plugins fill it: its levels, each with the odds a
+/// The recycler's prize table as staff and packs fill it: its levels, each with the odds a
 /// recycle gives a prize of it, and the furni of each level. The server keeps the table in
 /// <see cref="IRecyclerPrizeProvider"/>, which each change reloads, so the next recycle draws
 /// from it. A prize is kept by its level's number and the furni's classname whether or not the
 /// table has that level and the hotel that furni: the provider leaves it out until both are
-/// there, so a plugin's prizes may come before the level or the furni they are of.
+/// there, so a pack's prizes may come before the level or the furni they are of.
 /// </summary>
 public sealed class AdminRecyclerEditor(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
@@ -186,62 +186,37 @@ public sealed class AdminRecyclerEditor(
     }
 
     /// <summary>Deletes a level with its prizes; false when there is none.</summary>
-    public async Task<bool> DeleteLevelAsync(int id, string actor, CancellationToken ct) =>
-        !(
-            await DeleteLevelsAsync([id], actor, withPrizes: true, dryRun: false, ct)
-                .ConfigureAwait(false)
-        )[0].Gone;
-
-    /// <summary>
-    /// Deletes several levels at once. With <paramref name="withPrizes"/> each goes with its
-    /// prizes, as staff delete one; without, its prizes stay under its number and are given
-    /// again once the table has that level, so a plugin taking back the level it gave never
-    /// takes prizes that are not its own. On a dry run none is deleted.
-    /// </summary>
-    public async Task<ImmutableArray<BatchSaved>> DeleteLevelsAsync(
-        IReadOnlyList<int> ids,
-        string actor,
-        bool withPrizes,
-        bool dryRun,
-        CancellationToken ct
-    )
+    public async Task<bool> DeleteLevelAsync(int id, string actor, CancellationToken ct)
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .RecyclerLevels.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
+        var row = await dbCtx
+            .RecyclerLevels.FirstOrDefaultAsync(x => x.Id == id, ct)
             .ConfigureAwait(false);
-        var numbers = rows.Values.Select(x => x.Level).ToList();
-        var theirs = withPrizes
-            ? await dbCtx
-                .RecyclerPrizes.Where(x => numbers.Contains(x.Level))
-                .ToListAsync(ct)
-                .ConfigureAwait(false)
-            : [];
 
-        // Staged with the levels, so a level and its prizes go in the one save or not at all.
+        if (row is null)
+            return false;
+
+        var theirs = await dbCtx
+            .RecyclerPrizes.Where(x => x.Level == row.Level)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        // In one save: a level and its prizes go together or not at all.
         dbCtx.RecyclerPrizes.RemoveRange(theirs);
-
-        var removed = await BatchSaves
-            .RemoveAsync(dbCtx, ids, rows, _ => null, dryRun, ct)
-            .ConfigureAwait(false);
-
-        if (dryRun || !removed.Any(x => x.Done))
-            return removed;
-
+        dbCtx.RecyclerLevels.Remove(row);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         await prizes.ReloadAsync(ct).ConfigureAwait(false);
 
-        foreach (var gone in removed.Where(x => x.Done))
-            logger.LogInformation(
-                "{Actor} deleted the recycler's level {Level} with {Prizes} prizes",
-                actor,
-                rows[gone.Id].Level,
-                theirs.Count(x => x.Level == rows[gone.Id].Level)
-            );
+        logger.LogInformation(
+            "{Actor} deleted the recycler's level {Level} with {Prizes} prizes",
+            actor,
+            row.Level,
+            theirs.Count
+        );
 
-        return removed;
+        return true;
     }
 
     /// <summary>
@@ -355,42 +330,29 @@ public sealed class AdminRecyclerEditor(
     }
 
     /// <summary>Deletes a prize; false when there is none.</summary>
-    public async Task<bool> DeletePrizeAsync(int id, string actor, CancellationToken ct) =>
-        !(await DeletePrizesAsync([id], actor, dryRun: false, ct).ConfigureAwait(false))[0].Gone;
-
-    /// <summary>Deletes several prizes at once; on a dry run none is deleted.</summary>
-    public async Task<ImmutableArray<BatchSaved>> DeletePrizesAsync(
-        IReadOnlyList<int> ids,
-        string actor,
-        bool dryRun,
-        CancellationToken ct
-    )
+    public async Task<bool> DeletePrizeAsync(int id, string actor, CancellationToken ct)
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .RecyclerPrizes.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
+        var row = await dbCtx
+            .RecyclerPrizes.FirstOrDefaultAsync(x => x.Id == id, ct)
             .ConfigureAwait(false);
 
-        var removed = await BatchSaves
-            .RemoveAsync(dbCtx, ids, rows, _ => null, dryRun, ct)
-            .ConfigureAwait(false);
+        if (row is null)
+            return false;
 
-        if (dryRun || !removed.Any(x => x.Done))
-            return removed;
-
+        dbCtx.RecyclerPrizes.Remove(row);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
         await prizes.ReloadAsync(ct).ConfigureAwait(false);
 
-        foreach (var gone in removed.Where(x => x.Done))
-            logger.LogInformation(
-                "{Actor} deleted the recycler prize {Furni} of level {Level}",
-                actor,
-                rows[gone.Id].Furni,
-                rows[gone.Id].Level
-            );
+        logger.LogInformation(
+            "{Actor} deleted the recycler prize {Furni} of level {Level}",
+            actor,
+            row.Furni,
+            row.Level
+        );
 
-        return removed;
+        return true;
     }
 }

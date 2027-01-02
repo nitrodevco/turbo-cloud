@@ -4,14 +4,14 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// A content section over one of the panel's editors (<c>docs/packs.md</c>): what a plugin brings
-/// is saved and removed through the editor's own batch methods, so it is checked, reloaded and
+/// A content section over one of the panel's editors (<c>docs/packs.md</c>): what a pack brings
+/// is saved through the editor's own batch method, so it is checked, reloaded and
 /// logged as a row staff typed is. The section says what an item is, what the editor is asked to
 /// save for it, and how the hotel's rows read as items.
 /// </summary>
@@ -42,13 +42,6 @@ internal abstract class EditorContentSection<TItem, TRequest> : JsonContentSecti
 
     protected abstract Task<ImmutableArray<BatchSaved>> SaveAsync(
         IReadOnlyList<BatchSave<TRequest>> items,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    );
-
-    protected abstract Task<ImmutableArray<BatchSaved>> DeleteAsync(
-        IReadOnlyList<int> ids,
         ContentActor actor,
         bool dryRun,
         CancellationToken ct
@@ -96,32 +89,6 @@ internal abstract class EditorContentSection<TItem, TRequest> : JsonContentSecti
                 : x.Gone ? ContentWritten.Refused(item.Key, GONE)
                 // A dry run has no id for a row it would add.
                 : ContentWritten.Done(item.Key, x.Id == 0 ? string.Empty : TargetOf(x.Id))
-            ),
-        ];
-    }
-
-    public sealed override async Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        var removed = await DeleteAsync(
-                [.. rows.Select(x => IdOf(x.TargetId) ?? NO_ROW)],
-                actor,
-                dryRun,
-                ct
-            )
-            .ConfigureAwait(false);
-
-        // A row that is gone already is as removed as one this removed.
-        return
-        [
-            .. rows.Zip(removed, (row, x) =>
-                x.Refusal is { } why
-                    ? ContentWritten.Refused(row.Key, why)
-                    : ContentWritten.Done(row.Key, row.TargetId)
             ),
         ];
     }

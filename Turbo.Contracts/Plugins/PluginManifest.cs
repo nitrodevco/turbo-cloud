@@ -13,9 +13,8 @@ public sealed class PluginManifest
     /// Its server code: globs of the C# files the server compiles it from, relative to its folder
     /// (<c>*</c> and <c>?</c> within a name, <c>**</c> any folders); <c>server/**/*.cs</c> when
     /// it names none. A plugin with no source file is a <b>data plugin</b>: its folder's files only
-    /// (<c>wwwroot/</c>, <c>gamedata/</c>, <c>theme.json</c>, <c>chatstyles/</c>,
-    /// <c>content/</c>), loaded, listed and unloaded as any other, and running no code
-    /// (<c>docs/plugin-data.md</c>, <c>docs/plugin-loading.md</c>, <c>docs/packs.md</c>).
+    /// (<c>wwwroot/</c>, <c>gamedata/</c>, <c>theme.json</c>), loaded, listed and unloaded as any
+    /// other, and running no code (<c>docs/plugin-data.md</c>, <c>docs/plugin-loading.md</c>).
     /// </summary>
     public List<string>? Sources { get; init; }
     public List<PluginDependency> Dependencies { get; init; } = [];

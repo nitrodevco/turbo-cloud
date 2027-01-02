@@ -10,7 +10,7 @@ using Turbo.Assets.Nitro;
 using Turbo.Database.Entities.Assets;
 using Turbo.Habbo.Libraries;
 using Turbo.Primitives.Gamedata.Enums;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Gamedata.Assets;
 
@@ -115,50 +115,14 @@ internal sealed partial class AssetBundleService
         await KeepAsync(kind, name, data, actor.Player, ct).ConfigureAwait(false);
 
         logger.LogInformation(
-            "The asset bundle {Kind} {Name} is the plugin {PluginKey}'s",
+            "The asset bundle {Kind} {Name} is the pack {PackKey}'s",
             kind,
             name,
-            actor.PluginKey
+            actor.PackKey
         );
 
         return (await HeldAsync([kind], [(kind, name)], null, ct).ConfigureAwait(false))
             .Single()
             .Id;
-    }
-
-    /// <summary>
-    /// Which of these bundles the hotel names, by their row's id: furniture is drawn from it, a
-    /// pet has breeds of it (<see cref="AssetBundleUsage"/>). The furniture definitions numbered
-    /// one of <paramref name="leaving"/> are not counted: they go first.
-    /// </summary>
-    internal async Task<IReadOnlySet<int>> UsedAsync(
-        IReadOnlyCollection<AssetBundleEntity> rows,
-        IReadOnlyCollection<int> leaving,
-        CancellationToken ct
-    )
-    {
-        var used = new HashSet<int>();
-
-        if (rows.Count == 0)
-            return used;
-
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        foreach (var kind in rows.GroupBy(x => x.Kind))
-        {
-            var usage = await AssetBundleUsage
-                .LoadAsync(dbCtx, kind.Key, ct, leaving)
-                .ConfigureAwait(false);
-            var numbers = await AssetBundleNumbers
-                .LoadAsync(dbCtx, kind.Key, ct, [.. kind.Select(x => x.Name)])
-                .ConfigureAwait(false);
-
-            used.UnionWith(
-                kind.Where(x => usage.IsUsed(x.Kind, x.Name, numbers)).Select(x => x.Id)
-            );
-        }
-
-        return used;
     }
 }

@@ -210,19 +210,6 @@ public sealed class AdminNavigatorEditorTests : IDisposable
             .Contexts.Select(x => (x.SearchCode, x.Visible, x.OrderNum))
             .Should()
             .Equal(("official_view", false, 0), ("hotel_view", true, 1));
-
-        (bool Done, bool Gone)[] gone = [(true, false), (false, true)];
-
-        (await _editor.DeleteContextsAsync([saved[0].Id, 77], dryRun: true, Ct))
-            .Select(x => (x.Done, x.Gone))
-            .Should()
-            .Equal(gone);
-        (await _editor.GetAsync(Ct)).Contexts.Should().HaveCount(2, "a dry run removes nothing");
-
-        var removed = await _editor.DeleteContextsAsync([saved[0].Id, 77], dryRun: false, Ct);
-
-        removed.Select(x => (x.Done, x.Gone)).Should().Equal(gone);
-        (await _editor.GetAsync(Ct)).Contexts.Should().ContainSingle();
     }
 
     [Fact]

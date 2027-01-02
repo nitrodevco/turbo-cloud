@@ -452,7 +452,7 @@ is brought up to date by running the installer again.
 | --- | --- |
 | `/srv/turbo/server`, `panel`, `site` | The repositories |
 | `/srv/turbo/server/appsettings.Production.json` | The hotel's settings, with the database's password |
-| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, artwork, camera pictures and client they share |
+| `/srv/turbo/server/.deploy` | The server's releases, and the plugins, content packs, artwork, camera pictures and client they share |
 | `/srv/turbo/www` | The built panel, site and client, and `assets` for published artwork |
 | `/srv/turbo/caddy` | The hotel's addresses, for Caddy |
 | `/etc/turbo/certs` | A certificate and its key for each name, from what certbot keeps in `/etc/letsencrypt` |

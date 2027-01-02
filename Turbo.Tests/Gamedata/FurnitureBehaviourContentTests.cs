@@ -1,18 +1,17 @@
 using System.Text.Json.Nodes;
 using FluentAssertions;
-using Turbo.Database.Furniture.Defaults;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Plugins.Enums;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Rooms.Enums;
 using Turbo.Tests.Support;
 using Xunit;
-using static Turbo.Primitives.Plugins.Enums.PluginContentOutcome;
+using static Turbo.Primitives.Packs.Enums.PackOutcome;
 
 namespace Turbo.Tests.Gamedata;
 
 /// <summary>
-/// Furniture behaviours as plugin content (<c>docs/packs.md</c>), over the real plugin system and
-/// furni library: a pack's item is given to the floor definition of its classname, waits while
+/// Furniture behaviours in a pack (<c>docs/packs.md</c>), over the real installer and furni
+/// library: a pack's item is given to the floor definition of its classname, waits while
 /// the hotel has no such furni and is given when a furniture write makes it, and a furni made
 /// after the pack was installed arrives with what the pack says it does.
 /// </summary>
@@ -36,7 +35,7 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
         // A logic staff chose stands: the pack does not take a furni over.
         _hotel.Add(3, "spa_c20_bath", "gate");
 
-        var items = (await _hotel.InstallAsync(PACK, Example, Ct))
+        var items = (await _hotel.InstallAsync(PACK, Example))
             .Sections.Single()
             .Items.ToDictionary(x => x.Key);
 
@@ -72,13 +71,13 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
         // One set of changes in the furniture's history, as an edit staff make is.
         (await _hotel.HistoryAsync(Ct))
             .Should()
-            .Equal("Behaviours of 2 furniture from the plugin furni-pack");
+            .Equal("Behaviours of 2 furniture from the pack furni-pack");
     }
 
     [Fact]
     public async Task A_furni_made_after_its_pack_arrives_with_its_behaviour_and_its_item_stops_waiting()
     {
-        await _hotel.InstallAsync(PACK, Example, Ct);
+        await _hotel.InstallAsync(PACK, Example);
 
         (await _hotel.LedgerAsync(PACK, Ct)).Should().OnlyContain(x => x.Outcome == Waiting);
 
@@ -108,7 +107,7 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
     public async Task A_furni_renamed_to_the_name_an_item_waits_for_is_given_what_waited()
     {
         _hotel.Add(1, "fridge_old");
-        await _hotel.InstallAsync(PACK, Example, Ct);
+        await _hotel.InstallAsync(PACK, Example);
 
         await _hotel.Furniture.UpdateDefinitionAsync(
             1,
@@ -151,7 +150,7 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
         (await _hotel.HistoryAsync(Ct)).Should().BeEmpty("nothing was written");
 
         // Staff ask for the pack's: the hotel's own row is replaced, its other sections kept.
-        var again = await OutcomesAsync(Example, version: "1.0.1", overwrite: true);
+        var again = await OutcomesAsync(Example, version: "1.0.1", take: "fridge");
 
         again["fridge"].Should().Be(Updated);
         again["rare_icecream*3"].Should().Be(Unchanged);
@@ -181,66 +180,16 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
             .Select(x => x!["furni"]!.GetValue<string>())
             .Should()
             .BeEquivalentTo(Furni);
-        // Another plugin with the exported file finds every furni as it says.
-        (await _hotel.InstallAsync("exported", exported, Ct))
+        // Another pack with the exported file finds every furni as it says.
+        (await _hotel.InstallAsync("exported", exported))
             .Sections.Single()
             .Items.Should()
             .OnlyContain(x => x.Outcome == Adopted);
     }
 
-    [Fact]
-    public async Task Deleting_the_plugins_data_takes_the_behaviour_back_and_leaves_the_logic()
-    {
-        _hotel.Add(1, "my_fridge", extraData: """{"staff":{"note":"kept"}}""");
-        _hotel.Add(2, "my_box");
-        await _hotel.InstallAsync(
-            PACK,
-            """
-            [{"furni":"my_fridge","vending":{"handItems":[7]}},
-             {"furni":"my_box","states":3,"crackable":{"rewards":[{"subscription":"HabboClub","subscriptionDays":1}]}},
-             {"furni":"spa_c20_bath","crafting":{"recipes":[]}}]
-            """,
-            Ct
-        );
-
-        await _hotel.UninstallAsync(PACK, Ct);
-
-        var definitions = await _hotel.DefinitionsAsync(Ct);
-
-        definitions["my_fridge"].Logic.Should().Be("vending_machine");
-        definitions["my_fridge"].ExtraData.Should().Be("""{"staff":{"note":"kept"}}""");
-        definitions["my_box"].Logic.Should().Be("crackable");
-        definitions["my_box"].ExtraData.Should().BeNull();
-        (await _hotel.HistoryAsync(Ct))
-            .Should()
-            .Equal(
-                "Behaviours of 2 furniture from the plugin furni-pack",
-                "Behaviours of 2 furniture taken back with the data of the plugin furni-pack"
-            );
-
-        // The pack is gone, so a furni made now does what the server knows of it.
-        await _hotel.Furniture.CreateDefinitionsAsync(
-            ProductType.Floor,
-            new JsonObject { ["classname"] = "spa_c20_bath" },
-            [],
-            FurnitureBehaviourHotel.STAFF,
-            Ct
-        );
-
-        var bath = (await _hotel.DefinitionsAsync(Ct))["spa_c20_bath"];
-
-        bath.Logic.Should().Be("crafting");
-        JsonNode.Parse(bath.ExtraData!)!["crafting"]!["recipes"]!
-            .AsArray()
-            .Should()
-            .HaveCount(
-                FurnitureCraftingDefaults.Entries.Single(x => x.Name == bath.Name).Recipes.Length
-            );
-    }
-
     // Habbo's furni arrive with what the server knows of them, which nobody at the hotel chose.
     [Fact]
-    public async Task A_pack_replaces_what_the_server_gave_and_keeps_what_staff_changed()
+    public async Task A_pack_replaces_what_the_server_gave_and_keeps_what_staff_chose()
     {
         foreach (
             var (name, colours) in new (string, int[])[] { ("fridge", []), ("rare_icecream", [3]) }
@@ -275,7 +224,7 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
         (await OutcomesAsync(PACKS))
             .Should()
             .BeEquivalentTo(
-                new Dictionary<string, PluginContentOutcome>
+                new Dictionary<string, PackOutcome>
                 {
                     ["fridge"] = Given,
                     ["rare_icecream*3"] = Given,
@@ -287,15 +236,6 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
 
         definitions["fridge"].ExtraData.Should().Be("""{"vending":{"handItems":[99]}}""");
         definitions["rare_icecream*3"].ExtraData.Should().Be("""{"vending":{"handItems":[98]}}""");
-        definitions["ads_711"].ExtraData.Should().Be("""{"vending":{"handItems":[33]}}""");
-
-        // The plugin's data deleted, they hand out what the server knows again.
-        await _hotel.UninstallAsync(PACK, Ct);
-
-        definitions = await _hotel.DefinitionsAsync(Ct);
-
-        definitions["fridge"].ExtraData.Should().Be("""{"vending":{"handItems":[3,4,5,6]}}""");
-        definitions["rare_icecream*3"].ExtraData.Should().Be("""{"vending":{"handItems":[4]}}""");
         definitions["ads_711"].ExtraData.Should().Be("""{"vending":{"handItems":[33]}}""");
     }
 
@@ -316,8 +256,7 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
                   { "furni": "typo_fridge", "vending": { "handItem": [3] } },
                   { "furni": "stateless_egg", "crackable": { "rewards": [{ "credits": 5 }] } }
                 ]
-                """,
-                Ct
+                """
             )
         ).Sections.Single();
 
@@ -338,12 +277,12 @@ public sealed class FurnitureBehaviourContentTests : IDisposable
         "spa_c20_bath",
     ];
 
-    private async Task<Dictionary<string, PluginContentOutcome>> OutcomesAsync(
+    private async Task<Dictionary<string, PackOutcome>> OutcomesAsync(
         string behaviours,
         string version = "1.0.0",
-        bool overwrite = false
+        string? take = null
     ) =>
-        (await _hotel.InstallAsync(PACK, behaviours, Ct, version, overwrite))
+        (await _hotel.InstallAsync(PACK, behaviours, version, take))
             .Sections.Single()
             .Items.ToDictionary(x => x.Key, x => x.Outcome);
 }

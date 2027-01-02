@@ -170,13 +170,13 @@ internal sealed partial class ChatStyleService(
     /// one, a later style checked against the earlier ones, and the bundle built once after them
     /// all. Each answers its row id, or why it can't be kept; a style that is refused leaves the
     /// others saved. On a dry run everything is checked and nothing is kept, and a style it would
-    /// add answers the id 0. <paramref name="pluginKey"/> is the plugin whose content the styles
+    /// add answers the id 0. <paramref name="packKey"/> is the pack the styles
     /// are, which the log then names.
     /// </summary>
     internal async Task<ImmutableArray<(int Id, string? Refusal)>> SaveManyAsync(
         IReadOnlyList<(int Id, ChatStyleEdit Edit)> saves,
         PlayerId player,
-        string? pluginKey,
+        string? packKey,
         bool dryRun,
         CancellationToken ct
     )
@@ -219,7 +219,7 @@ internal sealed partial class ChatStyleService(
             foreach (var row in rows)
                 logger.LogInformation(
                     "{Who} saved chat style {ClientStyleId} ({AssetId}) with {Bitmaps} bitmaps",
-                    WhoOf(player, pluginKey),
+                    WhoOf(player, packKey),
                     row.ClientStyleId,
                     row.Name,
                     row.Bitmaps?.Count ?? 0
@@ -235,9 +235,9 @@ internal sealed partial class ChatStyleService(
         }
     }
 
-    /// <summary>Who a change is logged as made by: the player, or the plugin whose content it is and who installed it.</summary>
-    private static string WhoOf(PlayerId player, string? pluginKey) =>
-        pluginKey is null ? $"Player {player}" : $"Plugin {pluginKey} (player {player})";
+    /// <summary>Who a change is logged as made by: the player, or the pack it came in and who installed it.</summary>
+    private static string WhoOf(PlayerId player, string? packKey) =>
+        packKey is null ? $"Player {player}" : $"Pack {packKey} (player {player})";
 
     /// <summary>
     /// One style checked and saved on <paramref name="dbCtx"/>, which the caller's transaction
@@ -382,27 +382,6 @@ internal sealed partial class ChatStyleService(
 
     public async Task<bool> DeleteAsync(int id, PlayerId player, CancellationToken ct)
     {
-        var (removed, refusal) = (
-            await DeleteManyAsync([id], player, null, dryRun: false, ct).ConfigureAwait(false)
-        )[0];
-
-        return refusal is { } why ? throw new ArgumentException(why) : removed;
-    }
-
-    /// <summary>
-    /// Several styles removed as one, the bundle built once after them: each answers whether it
-    /// was there to remove, or why it stays (the normal bubble, a style players own). On a dry
-    /// run nothing is removed, and each answers as it would. <see cref="DeleteAsync"/> is a batch
-    /// of one.
-    /// </summary>
-    internal async Task<ImmutableArray<(bool Removed, string? Refusal)>> DeleteManyAsync(
-        IReadOnlyList<int> ids,
-        PlayerId player,
-        string? pluginKey,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
         await _writes.WaitAsync(ct).ConfigureAwait(false);
 
         try
@@ -410,59 +389,40 @@ internal sealed partial class ChatStyleService(
             var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
             await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-            var rows = await dbCtx
-                .PlayerChatStyles.Where(x => ids.Contains(x.Id))
-                .ToDictionaryAsync(x => x.Id, ct)
+            var row = await dbCtx
+                .PlayerChatStyles.FirstOrDefaultAsync(x => x.Id == id, ct)
                 .ConfigureAwait(false);
+
+            if (row is null)
+                return false;
+
+            if (row.ClientStyleId == ChatStyleLibrary.DEFAULT_STYLE_ID)
+                throw new ArgumentException(
+                    "The normal bubble (0) can't be removed: lines fall back to it."
+                );
+
             var owners = await dbCtx
-                .PlayerOwnedChatStyles.Where(x => ids.Contains(x.ChatStyleId))
-                .GroupBy(x => x.ChatStyleId)
-                .Select(x => new { x.Key, Count = x.Count() })
-                .ToDictionaryAsync(x => x.Key, x => x.Count, ct)
+                .PlayerOwnedChatStyles.CountAsync(x => x.ChatStyleId == id, ct)
                 .ConfigureAwait(false);
-            var answers = ImmutableArray.CreateBuilder<(bool Removed, string? Refusal)>(ids.Count);
-            var removed = new List<PlayerChatStyleEntity>();
 
-            foreach (var id in ids)
-            {
-                // Gone already, or named twice.
-                if (!rows.Remove(id, out var row))
-                    answers.Add((false, null));
-                else if (row.ClientStyleId == ChatStyleLibrary.DEFAULT_STYLE_ID)
-                    answers.Add(
-                        (false, "The normal bubble (0) can't be removed: lines fall back to it.")
-                    );
-                else if (owners.GetValueOrDefault(id) is > 0 and var count)
-                    answers.Add(
-                        (
-                            false,
-                            $"{count} {(count == 1 ? "player owns" : "players own")} it; make it a system style instead to stop it being used."
-                        )
-                    );
-                else
-                {
-                    removed.Add(row);
-                    answers.Add((true, null));
-                }
-            }
+            if (owners > 0)
+                throw new ArgumentException(
+                    $"{owners} {(owners == 1 ? "player owns" : "players own")} it; make it a system style instead to stop it being used."
+                );
 
-            if (dryRun || removed.Count == 0)
-                return answers.MoveToImmutable();
-
-            dbCtx.PlayerChatStyles.RemoveRange(removed);
+            dbCtx.PlayerChatStyles.Remove(row);
             await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
-            foreach (var row in removed)
-                logger.LogInformation(
-                    "{Who} removed chat style {ClientStyleId} ({AssetId})",
-                    WhoOf(player, pluginKey),
-                    row.ClientStyleId,
-                    row.Name
-                );
+            logger.LogInformation(
+                "Player {PlayerId} removed chat style {ClientStyleId} ({AssetId})",
+                player,
+                row.ClientStyleId,
+                row.Name
+            );
 
             await AfterChangeAsync(dbCtx, ct).ConfigureAwait(false);
 
-            return answers.MoveToImmutable();
+            return true;
         }
         finally
         {

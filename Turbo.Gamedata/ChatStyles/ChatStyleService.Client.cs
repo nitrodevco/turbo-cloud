@@ -289,7 +289,7 @@ internal sealed partial class ChatStyleService
 
     /// <summary>
     /// The client ids of the styles whose look was taken from Habbo's client: Habbo's own, which
-    /// a plugin's content is never written over.
+    /// a pack is never written over.
     /// </summary>
     internal async Task<IReadOnlySet<int>> HabboStyleIdsAsync(CancellationToken ct) =>
         (await ReadClientLooksAsync(ct).ConfigureAwait(false)).Looks.Keys.ToHashSet();

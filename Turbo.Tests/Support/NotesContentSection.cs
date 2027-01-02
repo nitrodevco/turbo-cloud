@@ -1,31 +1,27 @@
 using System.Collections.Immutable;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Tests.Support;
 
 /// <summary>
-/// A content section over a list in memory, for tests of what the plugin system does with any
+/// A content section over a list in memory, for tests of what installing a pack does with any
 /// section: notes by name. It behaves as a hotel's editor would where a test needs it to: a note
-/// whose text is <see cref="REFUSED"/> is refused, one that needs something <see cref="Has"/>
-/// lacks is missing it, and one whose text starts with <see cref="HELD"/> is not taken back.
-/// It prunes only when a test sets <see cref="Pruning"/>.
-/// A note brings its own name: what a note of a later section may need.
+/// whose text is <see cref="REFUSED"/> is refused, and one that needs something
+/// <see cref="Has"/> lacks is missing it. A note brings its own name: what a note of a later
+/// section may need. <see cref="PruningNotesContentSection"/> is one whose notes may be deleted
+/// with their items.
 /// </summary>
-internal sealed class NotesContentSection(
-    string name = "notes",
-    string title = "Notes",
-    int order = 1
-) : JsonContentSection<NoteContentItem>
+internal class NotesContentSection(string name = "notes", string title = "Notes", int order = 1)
+    : JsonContentSection<NoteContentItem>
 {
     /// <summary>
     /// The nodes of the hotel's own content sections: the panel resolves only nodes the hotel
     /// registers, so one made up here would be held by nobody.
     /// </summary>
     public const string INSTALL_NODE = PermissionNodes.Content.MANAGE;
-    public const string EXPORT_NODE = PermissionNodes.Admin.CONTENT_VIEW;
+    public const string EXPORT_NODE = PermissionNodes.Admin.GAMEDATA_VIEW;
     public const string REFUSED = "refuse me";
-    public const string HELD = "held";
 
     private int _nextId = 1;
 
@@ -45,7 +41,7 @@ internal sealed class NotesContentSection(
     public int Writes { get; private set; }
 
     /// <summary>How the content was last asked for: the options of the install that ran it.</summary>
-    public PluginContentOptions? Asked { get; private set; }
+    public PackInstallOptions? Asked { get; private set; }
 
     /// <summary>What a real write does first: a write that itself changes what the hotel has.</summary>
     public Func<Task>? Writing { get; set; }
@@ -59,11 +55,6 @@ internal sealed class NotesContentSection(
     public override string InstallNode => INSTALL_NODE;
 
     public override string ExportNode => EXPORT_NODE;
-
-    /// <summary>Whether an install may delete the notes its pack no longer has; a test says so.</summary>
-    public bool Pruning { get; set; }
-
-    public override bool Prunes => Pruning;
 
     /// <summary>A note staff made, or what they changed one to; answers its id.</summary>
     public int Put(string note, string text)
@@ -111,7 +102,7 @@ internal sealed class NotesContentSection(
 
     public override Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     )
     {
@@ -183,36 +174,5 @@ internal sealed class NotesContentSection(
         }
 
         return written.MoveToImmutable();
-    }
-
-    public override Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        var removed = ImmutableArray.CreateBuilder<ContentWritten>(rows.Length);
-
-        foreach (var row in rows)
-        {
-            var id = IdOf(row.TargetId) ?? 0;
-
-            if (
-                Rows.TryGetValue(id, out var note)
-                && note.Text!.StartsWith(HELD, StringComparison.Ordinal)
-            )
-            {
-                removed.Add(ContentWritten.Refused(row.Key, "Players hold it."));
-                continue;
-            }
-
-            if (!dryRun)
-                Rows.Remove(id);
-
-            removed.Add(ContentWritten.Done(row.Key, row.TargetId));
-        }
-
-        return Task.FromResult(removed.MoveToImmutable());
     }
 }

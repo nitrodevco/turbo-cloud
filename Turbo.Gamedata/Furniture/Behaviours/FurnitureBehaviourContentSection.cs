@@ -3,13 +3,13 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Gamedata.Furniture.Behaviours;
 
 /// <summary>
-/// What furni do that Habbo's furni data does not say, as plugin content
+/// What furni do that Habbo's furni data does not say, as pack content
 /// (<c>content/furniture-behaviours.json</c>): a crackable's contents, a vending furni's hand
 /// items, a crafting table's recipes, each by the furni's classname
 /// (<see cref="FurnitureBehaviourItem"/>). A behaviour lives on the furni's definition (its
@@ -69,7 +69,7 @@ internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService 
 
     public override async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     ) =>
         (
@@ -92,11 +92,4 @@ internal sealed class FurnitureBehaviourContentSection(GamedataFurnitureService 
             batch.DryRun,
             ct
         );
-
-    public override Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => RemoveByIdAsync(rows, held => furniture.TakeBehavioursAsync(held, actor, dryRun, ct));
 }

@@ -1,7 +1,7 @@
 using FluentAssertions;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
-using Turbo.Primitives.Plugins.Enums;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -22,7 +22,7 @@ public sealed class AchievementExampleTests : IDisposable
     [Fact]
     public async Task On_a_hotel_with_nothing_prepared_the_plan_lists_exactly_what_it_lacks()
     {
-        var plan = await _hotel.PlanAsync(AchievementExamplePack.Achievements, Ct);
+        var plan = await _hotel.PlanAsync(AchievementExamplePack.Achievements);
         var section = plan.Sections.Single();
 
         section.Faults.Should().BeEmpty();
@@ -30,8 +30,8 @@ public sealed class AchievementExampleTests : IDisposable
             .Items.Select(x => (x.Key, x.Outcome))
             .Should()
             .Equal(
-                ("twelve-days-of-christmas", PluginContentOutcome.Waiting),
-                ("visit-the-christmas-rooms", PluginContentOutcome.Waiting)
+                ("twelve-days-of-christmas", PackOutcome.Waiting),
+                ("visit-the-christmas-rooms", PackOutcome.Waiting)
             );
         section
             .Items[0]
@@ -56,12 +56,12 @@ public sealed class AchievementExampleTests : IDisposable
     [Fact]
     public async Task With_the_packs_own_texts_and_the_badge_images_both_are_given_in_one_step()
     {
-        // Its gamedata/external_texts.txt is every text its achievements wait for.
+        // Its content/texts.json is every text its achievements wait for.
         AchievementExamplePack.Prepare(_hotel);
 
-        var install = await _hotel.InstallAsync(AchievementExamplePack.Achievements, Ct);
+        var install = await _hotel.InstallAsync(AchievementExamplePack.Achievements);
 
-        install.Count(PluginContentOutcome.Given).Should().Be(2, install.Summary());
+        install.Count(PackOutcome.Given).Should().Be(2, install.Summary());
 
         var stored = await _hotel.StoredAsync(Ct);
 

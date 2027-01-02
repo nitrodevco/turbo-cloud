@@ -2,20 +2,20 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
+using Turbo.Primitives.Packs;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players.Wallet;
-using Turbo.Primitives.Plugins.Content;
-using Turbo.Primitives.Plugins.Enums;
 using Turbo.Tests.Support;
 using Xunit;
-using static Turbo.Primitives.Plugins.Enums.PluginContentOutcome;
+using static Turbo.Primitives.Packs.Enums.PackOutcome;
 
 namespace Turbo.Tests.Achievements;
 
 /// <summary>
-/// Achievements as plugin content (<c>docs/achievements.md</c>, "Achievements in a pack"): an
+/// Achievements in a pack (<c>docs/achievements.md</c>): an
 /// item names no number, so the hotel numbers it; a change is its next revision; what it names
 /// that the hotel lacks makes it wait; and what the catalog refuses is told without stopping the
-/// rest. <c>ContentSectionsTests</c> packages and uninstalls the section with the others.
+/// rest. <c>ContentSectionsTests</c> makes a pack of the section with the others.
 /// </summary>
 public sealed class AchievementContentSectionTests : IDisposable
 {
@@ -31,7 +31,7 @@ public sealed class AchievementContentSectionTests : IDisposable
         // The hotel has one of its own, numbered as an older server numbered them.
         await _hotel.Catalog.ImportAsync([Own(1500, "own")], true, "tests", "seed", "seed", Ct);
 
-        var first = await _hotel.InstallAsync(Pack(Hidden("walker"), Hidden("talker")), Ct);
+        var first = await _hotel.InstallAsync(Pack(Hidden("walker"), Hidden("talker")));
 
         Outcomes(first).Should().Equal(("walker", Given), ("talker", Given));
         (await _hotel.StoredAsync(Ct))
@@ -41,7 +41,6 @@ public sealed class AchievementContentSectionTests : IDisposable
 
         var update = await _hotel.InstallAsync(
             Pack(Hidden("walker", requirement: 5), Hidden("talker")),
-            Ct,
             version: "1.1.0"
         );
 
@@ -51,12 +50,12 @@ public sealed class AchievementContentSectionTests : IDisposable
             .Should()
             .Equal((1500, 1, 1), (50_000, 2, 5), (50_001, 1, 1));
 
-        // Each write is one audited batch under the plugin's name, as staff's are under theirs.
+        // Each write is one audited batch under the pack's name, as staff's are under theirs.
         await using var db = await _hotel.Db.CreateDbContextAsync(Ct);
 
         (await db.AchievementAudit.OrderBy(x => x.Id).Select(x => x.Actor).ToListAsync(Ct))
             .Should()
-            .Equal("tests", "plugin:pack", "plugin:pack");
+            .Equal("tests", "pack:pack", "pack:pack");
     }
 
     [Fact]
@@ -76,8 +75,8 @@ public sealed class AchievementContentSectionTests : IDisposable
             ]
             """;
 
-        var plan = await _hotel.PlanAsync(PACK, Ct);
-        var install = await _hotel.InstallAsync(PACK, Ct);
+        var plan = await _hotel.PlanAsync(PACK);
+        var install = await _hotel.InstallAsync(PACK);
 
         foreach (var report in new[] { plan, install })
         {
@@ -99,7 +98,7 @@ public sealed class AchievementContentSectionTests : IDisposable
         _hotel.AddBadges("ACH_Walker1", "ACH_Walker2");
         _hotel.AddBadgeTexts("ACH_Walker");
 
-        Outcomes(await _hotel.InstallAsync(PACK, Ct)).Should().Equal(("walker", Given));
+        Outcomes(await _hotel.InstallAsync(PACK)).Should().Equal(("walker", Given));
 
         var walker = (await _hotel.StoredAsync(Ct)).Single();
 
@@ -122,14 +121,14 @@ public sealed class AchievementContentSectionTests : IDisposable
     {
         var pack = Pack(Hidden("heist", source: "myplugin.heist-completed"));
 
-        var waiting = await _hotel.InstallAsync(pack, Ct);
+        var waiting = await _hotel.InstallAsync(pack);
 
         waiting
             .Sections.Single()
             .Items.Single()
             .Should()
             .BeEquivalentTo(
-                new PluginContentItemReport(
+                new PackItemReport(
                     "heist",
                     Waiting,
                     null,
@@ -146,7 +145,7 @@ public sealed class AchievementContentSectionTests : IDisposable
             ),
         ]);
 
-        Outcomes(await _hotel.InstallAsync(pack, Ct)).Should().Equal(("heist", Given));
+        Outcomes(await _hotel.InstallAsync(pack)).Should().Equal(("heist", Given));
     }
 
     [Fact]
@@ -158,8 +157,7 @@ public sealed class AchievementContentSectionTests : IDisposable
                 Hidden("second", badge: "ACH_First1"),
                 """{ "key": "empty", "category": "identity", "source": "identity.figure-change", "reducer": "Counter", "state": "Disabled" }""",
                 Hidden("third")
-            ),
-            Ct
+            )
         );
 
         report
@@ -192,8 +190,7 @@ public sealed class AchievementContentSectionTests : IDisposable
                 """,
                 """{ "key": "numbered", "id": 7, "category": "identity", "source": "identity.figure-change", "reducer": "Counter" }""",
                 Hidden("fine")
-            ),
-            Ct
+            )
         );
         var section = report.Sections.Single();
 
@@ -219,7 +216,7 @@ public sealed class AchievementContentSectionTests : IDisposable
         );
 
         var pack = Pack(Hidden("online"), Hidden("talker", requirement: 9));
-        var report = await _hotel.InstallAsync(pack, Ct);
+        var report = await _hotel.InstallAsync(pack);
 
         report
             .Sections.Single()
@@ -234,10 +231,10 @@ public sealed class AchievementContentSectionTests : IDisposable
             .Should()
             .Equal((1001, 2, 1), (10042, 1, 1));
 
-        // Told to overwrite, the pack's is the next revision of the hotel's own achievement.
-        var overwritten = await _hotel.InstallAsync(pack, Ct, overwrite: true);
+        // Told to take the pack's, it is the next revision of the hotel's own achievement.
+        var taken = await _hotel.InstallAsync(pack, take: "talker");
 
-        Outcomes(overwritten).Should().Equal(("online", Unchanged), ("talker", Updated));
+        Outcomes(taken).Should().Equal(("online", Unchanged), ("talker", Updated));
         (await _hotel.StoredAsync(Ct))
             .Select(x => (x.Id, x.Revision, x.Levels[0].Requirement))
             .Should()
@@ -252,9 +249,9 @@ public sealed class AchievementContentSectionTests : IDisposable
               "levels": [{ "requirement": 1, "badgeCode": "ACH_Walker1" }, { "requirement": 5, "badgeCode": "ACH_Walker2" }] }
             """;
 
-        await _hotel.InstallAsync(Pack(TWO), Ct);
+        await _hotel.InstallAsync(Pack(TWO));
 
-        var update = await _hotel.InstallAsync(Pack(Hidden("walker")), Ct, version: "1.1.0");
+        var update = await _hotel.InstallAsync(Pack(Hidden("walker")), version: "1.1.0");
 
         update
             .Sections.Single()
@@ -298,7 +295,6 @@ public sealed class AchievementContentSectionTests : IDisposable
 
     private static string Pack(params string[] items) => $"[{string.Join(",", items)}]";
 
-    private static IEnumerable<(string Key, PluginContentOutcome Outcome)> Outcomes(
-        PluginContentReport report
-    ) => report.Sections.Single().Items.Select(x => (x.Key, x.Outcome));
+    private static IEnumerable<(string Key, PackOutcome Outcome)> Outcomes(PackReport report) =>
+        report.Sections.Single().Items.Select(x => (x.Key, x.Outcome));
 }

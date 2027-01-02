@@ -34,7 +34,7 @@ namespace Turbo.Gamedata.Texts;
 /// </list>
 /// A key Habbo drops stays. A change records <c>{ key, value }</c> before and after.
 /// </summary>
-internal sealed class GamedataTextService(
+internal sealed partial class GamedataTextService(
     IDbContextFactory<TurboDbContext> dbCtxFactory,
     IOptions<GamedataConfig> config,
     IGamedataFileService files,
@@ -490,22 +490,18 @@ internal sealed class GamedataTextService(
         key = key.Trim();
 
         if (key.Length == 0)
-            throw new ArgumentException("A text needs a key.", nameof(key));
+            throw new ArgumentException("A text needs a key.");
 
         if (key.Length > GamedataTextEntity.KEY_MAX_LENGTH)
             throw new ArgumentException(
-                $"A key can be at most {GamedataTextEntity.KEY_MAX_LENGTH} characters.",
-                nameof(key)
+                $"A key can be at most {GamedataTextEntity.KEY_MAX_LENGTH} characters."
             );
 
         if (key.Contains('=', StringComparison.Ordinal) || key.AsSpan().IndexOfAny('\r', '\n') >= 0)
-            throw new ArgumentException("A key can't hold = or a line break.", nameof(key));
+            throw new ArgumentException("A key can't hold = or a line break.");
 
         if (key.StartsWith('#'))
-            throw new ArgumentException(
-                "A key can't start with #: the line would be a comment.",
-                nameof(key)
-            );
+            throw new ArgumentException("A key can't start with #: the line would be a comment.");
 
         return key;
     }
@@ -514,10 +510,7 @@ internal sealed class GamedataTextService(
     internal static string CheckValue(string value)
     {
         if (value.AsSpan().IndexOfAny('\r', '\n') >= 0)
-            throw new ArgumentException(
-                "A text is one line: write a line break as \\n.",
-                nameof(value)
-            );
+            throw new ArgumentException("A text is one line: write a line break as \\n.");
 
         return value.Trim();
     }

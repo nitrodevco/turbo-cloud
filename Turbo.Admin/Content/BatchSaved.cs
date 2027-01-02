@@ -3,9 +3,9 @@ using System;
 namespace Turbo.Admin.Content;
 
 /// <summary>
-/// What became of one item of a batch an editor saved or removed: the row's id (0 for a row a
+/// What became of one item of a batch an editor saved: the row's id (0 for a row a
 /// dry run would add), why the editor refused it, or <see cref="Gone"/> when the row to change
-/// or remove was not there.
+/// was not there.
 /// </summary>
 public sealed record BatchSaved(int Id, string? Refusal, bool Gone = false)
 {

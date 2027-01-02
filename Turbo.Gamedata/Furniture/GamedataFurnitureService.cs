@@ -32,8 +32,8 @@ using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Rooms.Providers;
 
 namespace Turbo.Gamedata.Furniture;
@@ -62,7 +62,7 @@ internal sealed partial class GamedataFurnitureService(
     FurnitureBehaviourLibrary behaviours,
     TimeProvider time,
     ILogger<GamedataFurnitureService> logger,
-    IPluginContentRetry? retry = null
+    IPackRetry? retry = null
 ) : IGamedataFurnitureService
 {
     // specialtype, which with the sprite id tells the client's furniture apart.
@@ -1338,7 +1338,7 @@ internal sealed partial class GamedataFurnitureService(
 
     /// <summary>
     /// A write in its turn among the gamedata's writes. Once it is done and the turn given up,
-    /// plugin content that waited for a furni it made is given: that is a furniture write of its
+    /// pack content that waited for a furni it made is given: that is a furniture write of its
     /// own, so it could not run inside this one.
     /// </summary>
     private async Task<T> InTurnAsync<T>(Func<Task<T>> write, CancellationToken ct)

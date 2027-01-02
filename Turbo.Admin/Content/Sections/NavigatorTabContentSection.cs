@@ -5,12 +5,12 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Admin.Api.Contracts;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The navigator's tabs as plugin content (<c>content/navigator-tabs.json</c>), by search code,
+/// The navigator's tabs as pack content (<c>content/navigator-tabs.json</c>), by search code,
 /// saved through <see cref="AdminNavigatorEditor"/>.
 /// </summary>
 internal sealed class NavigatorTabContentSection(AdminNavigatorEditor editor)
@@ -53,11 +53,4 @@ internal sealed class NavigatorTabContentSection(AdminNavigatorEditor editor)
         bool dryRun,
         CancellationToken ct
     ) => editor.SaveContextsAsync(items, dryRun, ct);
-
-    protected override Task<ImmutableArray<BatchSaved>> DeleteAsync(
-        IReadOnlyList<int> ids,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => editor.DeleteContextsAsync(ids, dryRun, ct);
 }

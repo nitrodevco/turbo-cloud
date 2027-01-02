@@ -47,6 +47,7 @@
     - [Chat styles](#chat-styles)
 - [Media library](#media-library)
 - [Hotel view](#hotel-view)
+- [Packs](#packs)
 - [Plugins](#plugins)
 - [Server settings](#server-settings)
 - [The client](#the-client)
@@ -109,7 +110,7 @@ and show as tabs along its header:
 |  | **Overview** | the dashboard, Performance, Client health, Usage |
 | Community | **Players**, **Moderation**, **Rooms**, **Groups** | Moderation: Reports, Word filter; Rooms: Rooms, Room models, Room polls, Import; Groups: Groups, Badge parts |
 | Shop | **Catalog** | Editor, Images, Audit (furni not sold, furni sold twice), Import, Backups, Vouchers, Songs, Recycler, Discounts |
-| World | **Hotel view**, **Notices**, **Reward tracks**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Online rewards**, **Content** | their own |
+| World | **Hotel view**, **Notices**, **Reward tracks**, **Campaigns** (gift calendars: [campaign-calendar.md](campaign-calendar.md)), **Online rewards**, **Content**, **Packs** | their own |
 | Appearance | **Themes** (all of a theme in one place: [plugin-data.md](plugin-data.md), "In the panel"), **Chat bubbles** | Themes: Theme studio, Themes (with the template patches), Images, Texts; Texts: By window, By shown text |
 | Gamedata | **Sync & publish**, **Library**, **Media library**, **Texts & variables** | Sync & publish: From Habbo, Publish (with the sources), Gamedata, Checks (with the broken assets), History: see [asset-bundles.md](asset-bundles.md) |
 | Staff | **Access** | Groups, Players, Who has a node, Nodes, Staff passkeys |
@@ -610,18 +611,16 @@ rooms isn't in the panel yet.
 
 ### Importing and exporting rooms
 
-A room moves between hotels in a pack: a plugin whose `content/rooms/` folder holds the room as a
-JSON file ([Content packs](packs.md#rooms)). One hotel makes the pack and another installs it on
-its Plugins page.
+A room moves between hotels in a [content pack](packs.md#rooms), whose `content/rooms/` folder holds
+the room as a JSON file. One hotel makes the pack and another installs it on its [Packs](#packs) page.
 
-**Export.** Staff with `admin.rooms.export` who may make a plugin (`admin.plugins.view` and
-`admin.plugins.manage`) get an **Export** button on a room's page. It opens the Plugins page's
-**Make a pack** with the room chosen, to add other rooms by id, or other data, before the zip is
-downloaded. The room's file has the whole room in it: plan, look and settings, every furni with its
-state and wired, bots and pets. It is read from the database once the room's waiting writes are
-made, so an empty room is not loaded for it; in a room somebody is in, a change of the last
-seconds may be missing. Each pack made is in the [command log](#command-log) as
-`package hotel as <key> <version>`.
+**Export.** Staff with `admin.rooms.export` and `admin.content.view` get an **Export** button on a
+room's page. It opens the Packs page's **Make a pack** with the room chosen, to add other rooms by
+id, or other data, before the zip is downloaded. The room's file has the whole room in it: plan, look
+and settings, every furni with its state and wired, bots and pets. It is read from the database once
+the room's waiting writes are made, so an empty room is not loaded for it; in a room somebody is in, a
+change of the last seconds may be missing. Each pack made is in the [command log](#command-log) as
+`make <key> <version>`.
 
 The wired comes along whoever may read it in the room, so the node is worth as much as reading any
 room's wired. These are never in the file:
@@ -655,7 +654,7 @@ nothing, so the node is worth as much as giving furni out.
    `room copy <owner id> <name> as <room id>`, a refused one without the `as`.
 
 A **pack** brings rooms too ([Content packs](packs.md#rooms)). Installing one needs
-`admin.rooms.import` beside the nodes for plugins ([Plugins](#plugins)). Its plan makes nothing and says,
+`admin.rooms.import`, and `admin.content.view` for the Packs page. Its plan makes nothing and says,
 for each room, whether it would be built, waits (with each furni this hotel has no definition for), or is
 refused and why. On it, name the player the rooms are built for, or leave the hotel's owner, and say
 whether a room that waits is built without the furni the hotel lacks. A pack's room is built once:
@@ -1235,14 +1234,14 @@ from the Builders Club alone leaves them as they are too.
 
 ### A catalogue from a pack
 
-Pages, their pictures and the front page's featured items also move between hotels as a plugin's
-content: `content/catalog-pages.json`, `content/catalog-images/` and `content/catalog-front-page.json`
-([Content packs](packs.md#catalog-pages)). The pack is installed on the Plugins page, behind a plan
-that lists what each page becomes, and **Make a pack** there writes one from the pages chosen here.
+Pages, their pictures and the front page's featured items also move between hotels in a
+[content pack](packs.md#catalog-pages). It is installed on the [Packs](#packs) page, behind a plan
+that lists what each page becomes, and **Make a pack** there writes one from the hotel's pages.
 
 What a pack saves are edits like any other: a step of the editor's history for each page, live
-once the catalog is published. A page staff changed since its plugin gave it is kept when the
-plugin is updated, and a page no plugin gave is never touched by one.
+once the catalog is published. Installing a newer version of the pack puts its version over a page
+staff changed since, unless they untick it on the plan, which shows both. A page no pack gave is never
+touched without a tick.
 
 ### Catalog pictures
 
@@ -1673,8 +1672,8 @@ passkey; they add more while signed in instead.
 | `admin.passkeys.reset` | Making setup and reset links for other players (Access → Staff passkeys, `:adminsetup <name>`), within the rule above. |
 | `admin.rooms.view` | The Rooms page: finding any room and seeing its settings, who is inside, rights and bans. |
 | `admin.rooms.transfer` | With `admin.rooms.view`: giving any room to another player. |
-| `admin.rooms.import` | With `admin.rooms.view`: [importing a room](#importing-and-exporting-rooms) from a file, furni, bots and pets included, for any player. Also installing a plugin that brings rooms. |
-| `admin.rooms.export` | [Putting any room into a new plugin](#importing-and-exporting-rooms) to share, its wired included. |
+| `admin.rooms.import` | With `admin.rooms.view`: [importing a room](#importing-and-exporting-rooms) from a file, furni, bots and pets included, for any player. Also installing a [pack](#packs) that brings rooms. |
+| `admin.rooms.export` | [Putting any room into a new pack](#importing-and-exporting-rooms) to share, its wired included. |
 | `admin.players.view` | The Players page: finding any player and seeing their profile, wallet, rooms and sanctions; and the Room visits and Sanctions logs. |
 | `admin.approvals.view` | The Approvals page: what plugins, AI agents and MCP tools asked to do and wait for a yes, and what became of each. Deciding one needs its own node as well (`approvals.decide` unless it names another). |
 | `admin.commandlog.view` | The Command log page: every logged command, who ran it, where from, and how it went. |
@@ -1810,7 +1809,7 @@ The **Content** page is the game's content, each change made at once and on reco
   `GET` (`q`, `kind` `stock`, `own` or `all`, `page`, `sort` `name` or `id`), `GET /{id}`, `POST`,
   `PUT /{id}`, `DELETE /{id}`. Every change, refused ones too, is in the command log as
   `room model add|save|delete <id> <name>`. Models move between hotels as a pack's `room-models`
-  section (`docs/packs.md`): the Plugins page's **Make a pack** packages the ones chosen, and
+  section (`docs/packs.md`): the Packs page's **Make a pack** writes the ones chosen, and
   installing it adds the names a hotel lacks; **Packs** on this tab leads there.
 - **Groups** (`/api/admin/content/groups`; in the panel a place of its own under Community, not a
   tab of Content): found by name, owner, group or room id. Staff rename a group (as typed, not
@@ -1885,8 +1884,8 @@ the picker reads the flags from the chat bundle, so it follows once that is publ
 Under the stage the game draws it too: the client's preview host in a frame (`Turbo:Admin:ClientPreviewUrl`,
 its `preview.allowed_origins` naming the panel) is sent the draft on every change - each bitmap as saving
 would send it, the reg points, the flags, the speaker and the bubble width - and the line says the size it
-drew, or why it could not; nothing is saved. A plugin brings bubbles of its own as content, in its
-`content/chat-styles.json` (`docs/plugin-data.md`, "Chat bubbles").
+drew, or why it could not; nothing is saved. Another hotel's bubbles, or a theme's, come in a content
+pack (`docs/packs.md`, *Chat styles*).
 
 The stage draws the style picked as a room does: the client's own text renderer and fonts (vendored
 from nitro-theme into the panel), the room's bubble widths and chat font sizes, the speaker's head
@@ -1910,7 +1909,7 @@ publish**, under **From Habbo** > **Chat styles**, not on Chat bubbles. That cat
 taking in the client's styles would do (`GET /api/admin/content/chat-styles/import-client`, which writes
 nothing): the styles the hotel lacks, those whose look differs, and those changed here that Habbo
 has drawn anew since, each listed with what of its look differs; **Take in** takes them, **Packs**
-leads to the Plugins page, where another hotel's styles come in as a plugin's content
+leads to the Packs page, where another hotel's styles come in
 (`docs/packs.md`, *Chat styles*), and **Reset to Habbo's**
 (`POST /api/admin/content/chat-styles/reset-client`) puts every style the client has back to the
 client's own - its look, the hotel's changes replaced, and who may speak with it - leaving the
@@ -1955,6 +1954,38 @@ switch kept as one, and is saved with **Save** like any other change. On a hotel
 library of its own, the view's pictures it lacks are copied from Habbo as an asset job at once;
 players see them once the assets are published. Ticking the hotel's variables that are not among
 Habbo's removes those too: promos that are over, and any staff made themselves.
+
+## Packs
+
+The **Packs** page (World) installs and makes [content packs](packs.md): a zip of data for the hotel's own
+tables, such as furni, catalog pages, rooms, chat bubbles, achievements and the texts that name them. What a pack
+brings is the hotel's from then on, so a pack is not turned off, rolled back or uninstalled. A zip that is a
+plugin is refused here, and a pack is refused on the Plugins page, each with the page it belongs on.
+
+The page needs `admin.content.view`. Installing a pack, and seeing its plan, needs the node of each section it
+brings, as making one does ([Who may install what](packs.md#who-may-install-what)).
+
+**Install** takes the zip and shows its plan, with nothing installed. First comes what staff choose over, each
+with the hotel's value beside the pack's and a tick:
+
+- a row staff changed since the pack gave it takes the pack's value, unless unticked;
+- a row of the hotel's own that differs stays, unless ticked;
+- a row staff deleted stays deleted, unless ticked.
+
+Then what would become of every other item, by section: added, updated, adopted (the hotel had it, equal),
+unchanged, waiting for something the hotel lacks, or refused with why. A pack with rooms asks whose they become
+and whether to build without the furni the hotel lacks. One with catalog pages asks which page the new ones go
+under, whether to publish the catalog, and whether to delete the pages it gave before and no longer has.
+
+The list shows each pack's version and when it was installed. Opening one shows what the hotel holds of it, and
+**Install again** plans it afresh from the files the server kept: for what waits or was refused, and to bring
+back what staff changed or deleted. A newer version is installed by uploading its zip.
+
+**Make a pack** writes the hotel's own rows, chosen by section and by key (rooms by their id), into a zip
+another hotel installs.
+
+Installs and made packs are in the [command log](#command-log), refused ones included; a plan that goes
+through is not. The routes are in [Content packs](packs.md#routes).
 
 ## Plugins
 
@@ -2003,7 +2034,6 @@ template patches: `docs/plugin-data.md`) is the same zip with no C# source. Who 
 | --- | --- |
 | A data plugin: no C# source, and only JSON, text, Markdown and PNG, GIF, JPEG or WebP files (or files with no extension) | `admin.plugins.manage` |
 | A data plugin with a `gamedata/` folder (external texts or variables) | `admin.plugins.manage` and `gamedata.manage` |
-| A data plugin with a `content/` folder (rows for the hotel's own tables) | `admin.plugins.manage` and the node of each section it brings: `content.manage`, or `catalog.manage` for the catalog's root, pages, pictures and front page (`docs/packs.md`, "Who may install what") |
 | Anything else: C# sources, any other file (a page or script could run from the address a plugin's files are served at), or one replacing an installed plugin that has code | `admin.plugins.manage` and `admin.plugins.install`, which no wildcard grants: it is server code that runs with the hotel's own access |
 
 The manifest is checked first (it needs `Name`, `Key` and `Version`, its key only letters,
@@ -2014,28 +2044,6 @@ a refusal says what it needs. The page always shows **Install**, **Link from Git
 and a link to their own page under Access, where **Nodes** grants it. It is installed into `<plugin folder>/<key>`, replacing that
 plugin's files if it is installed already, and loaded. `Turbo:Plugin:MaxUploadBytes` (16 MB)
 bounds the package, packed and unpacked. A plugin from `DevPluginPaths` can't be replaced this way.
-
-**Content.** A package with a `content/` folder (`docs/packs.md`) gives the hotel rows of its
-own: room layouts, navigator tabs and categories, currencies, the catalog's root, whole rooms. They are
-written once the plugin is in place, through the editors the panel saves that data with, and the
-install answers what became of each item: added, adopted (the hotel had it, equal), kept (the
-hotel's own differs, or staff changed it since), refused with why, or left removed. `POST
-/plugins/install/plan` runs the same checks and answers the same report with nothing installed;
-a rollback has `/plugins/{key}/rollback/plan`. `GET /plugins/{key}/content` is what the hotel
-holds of a plugin, and `POST /plugins/{key}/content` installs its content again from its folder
-(`dryRun` for the plan, `overwrite` to write the plugin's values over rows the hotel keeps as its
-own); it needs what installing the package needed. Nothing is installed as the server starts or
-as a plugin loads. On the page, **Install** and **Roll back** show that plan first, with a tick
-to replace the rows the hotel keeps as its own, and then what was done. A plugin that brings
-rooms has two more choices on its plan: the player they are built for (the hotel's owner unless
-one is named, `roomOwner`), and whether a room that waits for furni the hotel lacks is built
-without them (`roomsWithoutMissingFurni`). One that brings catalog pages has three: the page its
-new pages go under (`catalogParentId`; a new tab each unless one is picked or the pack names
-one), whether the catalog is published once they are saved (`publishCatalog`), and whether the
-pages it gave before and no longer has are deleted (`prune`). A plugin with content has a **Content** tab on its
-row (what the hotel holds of it, and **Install its content again**); and **Make a pack** packages
-the hotel's own rows, chosen by section and by key (rooms by their id), into a plugin that holds
-nothing else.
 
 Every install keeps the version it replaces, zipped, in `<plugin folder>/.versions/<key>/`
 (the newest `Turbo:Plugin:KeepVersions`, 3); the plugin's **Earlier versions** roll back to one,
@@ -2077,20 +2085,15 @@ installed from, and its data with how much of each:
 - the **grants** of its permission nodes and meta keys to groups and players: `plugin.<key>.*` (its
   panel nodes) and `<key>.*` (an `IPermissionNodeSource`'s prefix is the plugin id), wildcards and
   denials included, unless core uses that root.
-- its **content** (`docs/packs.md`): per section, the rows it gave that are still as it gave them
-  and that the section would remove, with what stays in words (rows staff changed since, rows the
-  hotel had already, rows in use such as a currency players hold or a model rooms are built on).
 
 Then one of two:
 
 - **Uninstall, keep data** unloads it and deletes its folder, kept versions and links, and takes it
-  out of `plugins.json`. Its tables, settings, grants and content stay: installing it again picks
-  them up (its migrations are applied already, its settings and grants apply as it loads, and its
-  content reads as unchanged).
+  out of `plugins.json`. Its tables, settings and grants stay: installing it again picks them up
+  (its migrations are applied already, its settings and grants apply as it loads).
 - **Uninstall and delete data** does that, then drops its tables, puts its settings back (each
-  written to the settings history), takes its grants away through the permission groups and
-  players, so each removal is in the permission audit and reaches the players online, and removes
-  the content listed through each section's editor.
+  written to the settings history) and takes its grants away through the permission groups and
+  players, so each removal is in the permission audit and reaches the players online.
 
 Either needs the plugin's key typed again. **Download SQL** first writes its tables (each dropped
 if there, created as it is now, and its rows inserted) to a file to keep. An uninstall is refused
@@ -2101,9 +2104,7 @@ could not be looked at.
 
 Every action on the page, refused ones included, is written to the command log as `plugin
 <action> <key>` (`plugin source add owner/repo`, `plugin update owner/repo`, `plugin rollback key
-version`, `plugin uninstall key delete-data`, `plugin export key`, `plugin content install key`,
-...) from the `panel`, whoever takes it. A plan that goes through changes nothing and is not
-logged; a refused one is (`plugin install plan key version`).
+version`, `plugin uninstall key delete-data`, `plugin export key`, ...) from the `panel`, whoever takes it.
 
 ## Server settings
 

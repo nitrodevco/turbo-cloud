@@ -9,7 +9,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Turbo.Plugins.Configuration;
 using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
 using Turbo.Runtime.GitHub;
 
 namespace Turbo.Plugins.Sources;
@@ -18,10 +17,9 @@ namespace Turbo.Plugins.Sources;
 /// <see cref="IPluginSources"/>: links kept in <c>plugins.json</c> (<see cref="PluginStateFile"/>),
 /// GitHub asked through <see cref="GitHubClient"/>, and every check or update a
 /// <see cref="PluginJobs"/> job. An update installs through
-/// <see cref="PluginAdministration.InstallAsync(System.IO.Stream, string?, System.Func{PluginPackage, string?}, PluginContentOptions, CancellationToken)"/>,
+/// <see cref="PluginAdministration.InstallAsync(System.IO.Stream, string?, System.Func{PluginPackage, string?}, CancellationToken)"/>,
 /// the same checks as an uploaded package, so a release is kept to roll back to and put back when
-/// its successor does not load. Its content is installed as an upload's is with nothing chosen,
-/// and the job's log says what became of it.
+/// its successor does not load.
 /// </summary>
 internal sealed class PluginSources(
     PluginManager manager,
@@ -323,7 +321,7 @@ internal sealed class PluginSources(
                     $"Update from {source.Repository}",
                     UPDATE_STEPS,
                     player,
-                    (progress, ct) => UpdateAsync(source.Id, player, progress, ct)
+                    (progress, ct) => UpdateAsync(source.Id, progress, ct)
                 ),
             message
         );
@@ -367,7 +365,6 @@ internal sealed class PluginSources(
 
     private async Task<string> UpdateAsync(
         string id,
-        int player,
         IPluginJobProgress progress,
         CancellationToken ct
     )
@@ -422,17 +419,8 @@ internal sealed class PluginSources(
         // From here on the plugin folder changes: not stopped halfway. Any package: linking
         // and updating need admin.plugins.install, which allows code.
         var result = await plugins
-            .InstallAsync(
-                package,
-                source.Key,
-                _ => null,
-                new PluginContentOptions(player),
-                CancellationToken.None
-            )
+            .InstallAsync(package, source.Key, _ => null, CancellationToken.None)
             .ConfigureAwait(false);
-
-        foreach (var section in result.Content?.Sections ?? [])
-            progress.Log(section.Describe());
 
         if (!result.Ok)
         {

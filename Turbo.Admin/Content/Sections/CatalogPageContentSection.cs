@@ -9,14 +9,14 @@ using Turbo.Admin.Media;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// Catalog pages as plugin content (<c>content/catalog-pages.json</c>): each page whole, with
+/// Catalog pages as pack content (<c>content/catalog-pages.json</c>): each page whole, with
 /// the offers on it, by its internal name. A page and its offers are saved through the
 /// catalog's editor as staff's edits are, one step of its history for each page, and nothing is
 /// in front of players until the catalog is published. An offer names its furni by classname
@@ -24,7 +24,7 @@ namespace Turbo.Admin.Content.Sections;
 /// <para>
 /// Where a page sits is staff's: a page is put under the page its pack names, else under the
 /// one staff chose for the install, else it is a tab, and that only as it is made. A page staff
-/// moved since is still as its plugin gave it (<see cref="Compared"/>), and an update leaves it
+/// moved since is still as its pack gave it (<see cref="Compared"/>), and an update leaves it
 /// where it is.
 /// </para>
 /// </summary>
@@ -34,9 +34,9 @@ internal sealed class CatalogPageContentSection(
     MediaLibrary media,
     IAssetBundleStore store,
     IFurnitureDefinitionProvider definitions
-) : JsonContentSection<CatalogPageContentItem>
+) : JsonContentSection<CatalogPageContentItem>, IPruningContentSection
 {
-    public const string NAME = ContentNames.CATALOG_PAGES;
+    public const string NAME = "catalog-pages";
 
     private const string ICON_FILE = "icon.png";
     private const char PATH_MARK = '/';
@@ -55,9 +55,6 @@ internal sealed class CatalogPageContentSection(
     public override string InstallNode => PermissionNodes.Catalog.MANAGE;
 
     public override string ExportNode => PermissionNodes.Admin.CATALOG_VIEW;
-
-    /// <summary>A pack may hold a whole catalogue, whose pages go as the catalogue drops them.</summary>
-    public override bool Prunes => true;
 
     protected override string KeyOf(CatalogPageContentItem item) => item.Name!;
 
@@ -136,7 +133,7 @@ internal sealed class CatalogPageContentSection(
 
     public override async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     )
     {
@@ -264,11 +261,11 @@ internal sealed class CatalogPageContentSection(
 
     public override Task InstalledAsync(
         ContentActor actor,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     ) => catalog.PublishInstalledAsync(actor, options, ct);
 
-    public override async Task<ImmutableArray<ContentWritten>> RemoveAsync(
+    public async Task<ImmutableArray<ContentWritten>> RemoveAsync(
         ImmutableArray<ContentRow> rows,
         ContentActor actor,
         bool dryRun,
@@ -313,7 +310,7 @@ internal sealed class CatalogPageContentSection(
                 await catalog
                     .GroupAsync(
                         actor.Player,
-                        $"took back the catalog pages of the plugin {actor.PluginKey}",
+                        $"deleted the catalog pages the pack {actor.PackKey} no longer has",
                         async () =>
                         {
                             foreach (var id in going)
@@ -321,7 +318,7 @@ internal sealed class CatalogPageContentSection(
                                 var gone = await catalog
                                     .DeleteManyAsync(
                                         actor.Player,
-                                        $"took back a catalog page of the plugin {actor.PluginKey}",
+                                        $"deleted a catalog page the pack {actor.PackKey} no longer has",
                                         stock[id].OfferIds,
                                         [id],
                                         ct
@@ -457,7 +454,7 @@ internal sealed class CatalogPageContentSection(
         }
 
         var page = PageOf(item, icon);
-        var label = $"saved the page {item.Name} of the plugin {batch.Actor.PluginKey}";
+        var label = $"saved the page {item.Name} of the pack {batch.Actor.PackKey}";
         var before = catalog.History.Undo;
         var id = pageId ?? 0;
         var error = await catalog

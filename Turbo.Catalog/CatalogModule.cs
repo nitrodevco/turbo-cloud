@@ -22,7 +22,7 @@ using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Hotel;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Vault;
 using Turbo.Runtime.AssemblyProcessing;
 

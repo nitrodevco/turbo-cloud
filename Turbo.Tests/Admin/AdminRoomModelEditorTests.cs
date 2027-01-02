@@ -229,32 +229,6 @@ public sealed class AdminRoomModelEditorTests : IDisposable
         db.RoomModels.Single(x => x.Id == OWN).Model.Should().Be("00\r00");
     }
 
-    [Fact]
-    public async Task A_batch_removes_the_models_no_room_is_on()
-    {
-        await _models.ReloadAsync(Ct);
-
-        (bool Done, bool Gone)[] outcome = [(false, false), (true, false), (false, true)];
-
-        (await _editor.DeleteManyAsync([STOCK, BROKEN, 99], dryRun: true, Ct))
-            .Select(x => (x.Done, x.Gone))
-            .Should()
-            .Equal(outcome);
-
-        await using (var before = await _db.CreateDbContextAsync(Ct))
-            before.RoomModels.Count().Should().Be(3, "a dry run removes nothing");
-
-        var removed = await _editor.DeleteManyAsync([STOCK, BROKEN, 99], dryRun: false, Ct);
-
-        removed.Select(x => (x.Done, x.Gone)).Should().Equal(outcome);
-        removed[0].Refusal.Should().Contain("A room is built on it");
-
-        await using var db = await _db.CreateDbContextAsync(Ct);
-
-        db.RoomModels.Select(x => x.Id).Should().BeEquivalentTo([STOCK, OWN]);
-        _models.GetModelById(STOCK).Name.Should().Be("model_a");
-    }
-
     private static RoomModelEntity Model(int id, string name, string model, bool custom) =>
         new()
         {

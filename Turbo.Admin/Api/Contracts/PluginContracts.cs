@@ -89,24 +89,14 @@ public sealed record PluginView(
         };
 }
 
-/// <summary>
-/// What an action did, and the plugin after it (null for a rescan, or a refused package).
-/// <see cref="Content"/> is what became of the plugin's content, or would on a plan; null when it
-/// brings none.
-/// </summary>
-public sealed record PluginActionResponse(
-    bool Ok,
-    string Message,
-    PluginView? Plugin,
-    PluginContentReportView? Content
-)
+/// <summary>What an action did, and the plugin after it (null for a rescan, or a refused package).</summary>
+public sealed record PluginActionResponse(bool Ok, string Message, PluginView? Plugin)
 {
     public static PluginActionResponse From(PluginActionResult result) =>
         new(
             result.Ok,
             result.Message,
-            result.Plugin is { } plugin ? PluginView.From(plugin) : null,
-            result.Content is { } content ? PluginContentReportView.From(content) : null
+            result.Plugin is { } plugin ? PluginView.From(plugin) : null
         );
 }
 
@@ -169,19 +159,8 @@ public sealed record PluginSourceRequest(
     public PluginSourceInput ToInput() => new(Repository, Follow, Tag, Folder, Token, AutoUpdate);
 }
 
-/// <summary>
-/// Rolls a plugin back to a kept version; how that version's content is installed is said as
-/// <see cref="PluginContentRequest"/> says it.
-/// </summary>
-public sealed record PluginRollbackRequest(
-    string? Version,
-    bool? Overwrite = null,
-    string? RoomOwner = null,
-    bool? RoomsWithoutMissingFurni = null,
-    int? CatalogParentId = null,
-    bool? PublishCatalog = null,
-    bool? Prune = null
-);
+/// <summary>Rolls a plugin back to a kept version.</summary>
+public sealed record PluginRollbackRequest(string? Version);
 
 /// <summary>
 /// Uninstalls a plugin: <see cref="Mode"/> <c>keep-data</c> or <c>delete-data</c>, and

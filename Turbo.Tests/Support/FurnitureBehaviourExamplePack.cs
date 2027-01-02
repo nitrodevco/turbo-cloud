@@ -13,9 +13,9 @@ internal static class FurnitureBehaviourExamplePack
         ExampleFiles.Read("FurnitureBehaviours.furniture-behaviours.json");
 
     /// <summary>A hotel's installed content with the pack in it.</summary>
-    public static InstalledContent Installed()
+    public static InstalledPackItems Installed()
     {
-        var installed = new InstalledContent();
+        var installed = new InstalledPackItems();
 
         installed.Install(FurnitureBehaviourContentSection.NAME, Behaviours, "furni");
 

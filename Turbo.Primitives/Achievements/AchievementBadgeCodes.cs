@@ -8,6 +8,9 @@ namespace Turbo.Primitives.Achievements;
 /// </summary>
 public static class AchievementBadgeCodes
 {
+    /// <summary>What the key of the text that names a badge starts with; the badge's code follows.</summary>
+    public const string NAME_KEY = "badge_name_";
+
     /// <summary>The code without its trailing level number; the code itself when it has none.</summary>
     public static string BaseOf(string code) => code[..LevelStart(code)];
 

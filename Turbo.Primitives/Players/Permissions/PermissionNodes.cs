@@ -347,14 +347,14 @@ public static class PermissionNodes
 
         /// <summary>
         /// Build rooms in the panel: one from a room file, for any player (needs
-        /// <see cref="ROOMS_VIEW"/> as well), or those of a plugin's content (<c>docs/packs.md</c>),
+        /// <see cref="ROOMS_VIEW"/> as well), or those of a content pack (<c>docs/packs.md</c>),
         /// for the hotel's owner or the player the install names. The furni, bots and pets in them
         /// are made out of nothing, so it is worth as much as giving furni out.
         /// </summary>
         public const string ROOMS_IMPORT = "admin.rooms.import";
 
         /// <summary>
-        /// Put any room into a new plugin in the panel (Make a plugin), its wired included, which
+        /// Put any room into a new content pack in the panel (Make a pack), its wired included, which
         /// its owner may keep from being read in the room.
         /// </summary>
         public const string ROOMS_EXPORT = "admin.rooms.export";

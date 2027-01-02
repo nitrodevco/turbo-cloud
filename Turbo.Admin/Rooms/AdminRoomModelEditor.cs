@@ -265,66 +265,39 @@ public sealed class AdminRoomModelEditor(
     /// </summary>
     public async Task<bool> DeleteAsync(int id, CancellationToken ct)
     {
-        var removed = (await DeleteManyAsync([id], dryRun: false, ct).ConfigureAwait(false))[0];
-
-        removed.Require();
-
-        return !removed.Gone;
-    }
-
-    /// <summary>
-    /// Removes several models at once, each as <see cref="DeleteAsync"/> removes one: one with
-    /// rooms on it stays, with why. On a dry run none is removed.
-    /// </summary>
-    public async Task<ImmutableArray<BatchSaved>> DeleteManyAsync(
-        IReadOnlyList<int> ids,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .RoomModels.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
+        var row = await dbCtx
+            .RoomModels.FirstOrDefaultAsync(x => x.Id == id, ct)
             .ConfigureAwait(false);
+
+        if (row is null)
+            return false;
+
         var rooms = await dbCtx
             .Rooms.AsNoTracking()
-            .Where(x => ids.Contains(x.RoomModelEntityId))
-            .GroupBy(x => x.RoomModelEntityId)
-            .Select(x => new { Id = x.Key, Count = x.Count() })
-            .ToDictionaryAsync(x => x.Id, x => x.Count, ct)
+            .CountAsync(x => x.RoomModelEntityId == id, ct)
             .ConfigureAwait(false);
 
-        var removed = await BatchSaves
-            .RemoveAsync(
-                dbCtx,
-                ids,
-                rows,
-                row =>
-                    rooms.GetValueOrDefault(row.Id) switch
-                    {
-                        0 => null,
-                        1 => "A room is built on it, so it can't be removed.",
-                        var count => $"{count} rooms are built on it, so it can't be removed.",
-                    },
-                dryRun,
-                ct
-            )
-            .ConfigureAwait(false);
+        if (rooms > 0)
+            throw new ArgumentException(
+                rooms == 1
+                    ? "A room is built on it, so it can't be removed."
+                    : $"{rooms} rooms are built on it, so it can't be removed."
+            );
 
-        if (dryRun)
-            return removed;
+        dbCtx.RoomModels.Remove(row);
 
-        foreach (var gone in removed.Where(x => x.Done))
-            models.ForgetModel(gone.Id);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
 
-        return removed;
+        models.ForgetModel(id);
+
+        return true;
     }
 
     /// <summary>
-    /// The hotel's models as a plugin holds them (<c>docs/packs.md</c>), each with its id: those
+    /// The hotel's models as a pack holds them (<c>docs/packs.md</c>), each with its id: those
     /// with one of these names or ids, or all of them when neither is given. The rooms' own are
     /// not part of it.
     /// </summary>

@@ -1,40 +1,32 @@
 using System.Collections.Immutable;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Achievements;
 using Turbo.Achievements.Configuration;
 using Turbo.Achievements.Content;
-using Turbo.Plugins.Content;
+using Turbo.Packs.Installing;
 using Turbo.Primitives.Achievements;
-using Turbo.Primitives.Players;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Players.Wallet;
-using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Texts;
 
 namespace Turbo.Tests.Support;
 
 /// <summary>
 /// A hotel's achievement catalog over a relational database, with the achievements content
-/// section and the installer of plugin content over it. The hotel has the texts in
+/// section and the hotel's packs over it. The hotel has the texts in
 /// <see cref="Texts"/>, the currencies in <see cref="Currencies"/> and a badge image for each
 /// code given to <see cref="AddBadges"/>: a test adds to them as staff would, between installs.
 /// </summary>
 internal sealed class AchievementHotel : IDisposable
 {
-    /// <summary>The key of the plugin whose content <see cref="InstallAsync"/> installs.</summary>
-    public const string PLUGIN = "pack";
-
-    public static readonly PlayerId STAFF = new(1);
-
     private readonly SqliteDb _db = new();
     private readonly Fakes _fakes = new();
     private readonly string _folder = Path.Combine(
         Path.GetTempPath(),
         "turbo-achievement-hotel-" + Guid.NewGuid().ToString("N")
     );
-    private readonly PluginContent _content;
+    private readonly PackHarness _packs;
 
     public AchievementHotel()
     {
@@ -57,11 +49,7 @@ internal sealed class AchievementHotel : IDisposable
             _fakes.Create<IHotelTextProvider>()
         );
         Section = new AchievementContentSection(Catalog);
-        _content = new PluginContent(
-            new ServiceCollection().AddSingleton<IContentSection>(Section).BuildServiceProvider(),
-            new PluginContentLedger(_db),
-            NullLogger<PluginContent>.Instance
-        );
+        _packs = new PackHarness(_db, Section);
     }
 
     public SqliteDb Db => _db;
@@ -76,10 +64,9 @@ internal sealed class AchievementHotel : IDisposable
 
     private string Badges => Path.Combine(_folder, "badges");
 
-    private string Pack => Path.Combine(_folder, PLUGIN);
-
     public void Dispose()
     {
+        _packs.Dispose();
         _db.Dispose();
 
         if (Directory.Exists(_folder))
@@ -107,44 +94,34 @@ internal sealed class AchievementHotel : IDisposable
     }
 
     /// <summary>
-    /// Installs the plugin's content, its <c>content/achievements.json</c> being
-    /// <paramref name="achievements"/>, as staff installing that version of the plugin do.
+    /// Staff install a pack of achievements at a version, its <c>content/achievements.json</c>
+    /// being <paramref name="achievements"/>; <paramref name="take"/> names one the hotel has of
+    /// its own that they let the pack replace.
     /// </summary>
-    public Task<PluginContentReport> InstallAsync(
+    public async Task<PackReport> InstallAsync(
         string achievements,
-        CancellationToken ct,
         string version = "1.0.0",
-        bool overwrite = false
-    )
-    {
-        Write(achievements);
-
-        return _content.InstallAsync(
-            PLUGIN,
-            Pack,
-            version,
-            new PluginContentOptions(STAFF, overwrite),
-            ct
-        );
-    }
+        string? take = null
+    ) =>
+        (
+            await _packs.InstallAsync(
+                Package(achievements, version),
+                take is null ? null : PackHarness.Choose(Section.Name, (take, true))
+            )
+        ).Report!;
 
     /// <summary>What <see cref="InstallAsync"/> would do, with nothing written.</summary>
-    public Task<PluginContentReport> PlanAsync(string achievements, CancellationToken ct)
-    {
-        Write(achievements);
-
-        return _content.PlanAsync(PLUGIN, Pack, "1.0.0", new PluginContentOptions(STAFF), ct);
-    }
+    public async Task<PackReport> PlanAsync(string achievements) =>
+        (await _packs.PlanAsync(Package(achievements, "1.0.0"))).Report!;
 
     /// <summary>The latest revision of every definition the hotel has, by id.</summary>
     public async Task<ImmutableArray<AchievementDefinition>> StoredAsync(CancellationToken ct) =>
         [.. (await Catalog.StoredAsync(ct)).OrderBy(x => x.Id)];
 
-    private void Write(string achievements)
-    {
-        var content = Path.Combine(Pack, PluginContent.FOLDER);
-
-        Directory.CreateDirectory(content);
-        File.WriteAllText(Path.Combine(content, "achievements.json"), achievements);
-    }
+    private byte[] Package(string achievements, string version) =>
+        PackHarness.Zip(
+            PackHarness.KEY,
+            version,
+            ($"{PackStore.CONTENT}/{Section.Name}.json", achievements)
+        );
 }

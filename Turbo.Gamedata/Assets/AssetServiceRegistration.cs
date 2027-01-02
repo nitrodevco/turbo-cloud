@@ -6,7 +6,7 @@ using Turbo.Gamedata.Assets.Publishing;
 using Turbo.Gamedata.Configuration;
 using Turbo.Habbo;
 using Turbo.Primitives.Gamedata;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Gamedata.Assets;
 

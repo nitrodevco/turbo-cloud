@@ -109,14 +109,18 @@ Read a `Turbo.Tests/Support` file only when you need a member not listed here.
   `NewDefinitions.KeyOf(typeof(TLogic))` the key a logic class registers under. A room runs the
   logic its definition names, so a test of which logic a furni gets asks this, and a room test
   gives its furni that logic.
-- `NotesContentSection(name?, title?, order?)`: a plugin content section (`docs/packs.md`) over
+- `NotesContentSection(name?, title?, order?)`: a content section (`docs/packs.md`) over
   rows it keeps itself, for the rules every section shares. `.Put(note, text)` is a row staff
   saved, `.TextOf(note)`, `.Remove(note)`, `.Writes`; `.Has` is what a note's `needs` may name
   (a note naming something else waits), `.Stores` how the hotel stores a text, `.Fails` an
-  exception a write throws, `.Pruning` whether it deletes what a pack no longer has. A text
-  `REFUSED` is refused, and a note whose text starts with `HELD` can't be removed. Its nodes are the hotel's (`INSTALL_NODE`, `EXPORT_NODE`), since the panel
+  exception a write throws. A text `REFUSED` is refused. `PruningNotesContentSection` is the same one
+  deleting what a pack no longer has, where a note whose text starts with `HELD` can't be removed. Its nodes are the hotel's (`INSTALL_NODE`, `EXPORT_NODE`), since the panel
   resolves only nodes the hotel registers. `ContentSectionsTests` is where a real section is
   tested, over its real editor.
+- `PackHarness(db, sections...)`: the pack installer over those sections and that database, as the Packs page
+  drives it. `.Zip(...)` makes a pack, `.InstallAsync` / `.PlanAsync` take one, `.InstallAgainAsync` and
+  `.PlanAgainAsync` read the kept files, `.LedgerAsync` is what the hotel holds of a pack, and
+  `.Choose(...)` the options with a choice made where the hotel differs.
 - Text a test compares with text the code built is built the same way (`"a\nb\n"`), not a
   multi-line raw string literal: `core.autocrlf` checks the literal out with CRLF on Windows.
 - Copy the shape of the one example test closest to your subject; there is no need to read them all.

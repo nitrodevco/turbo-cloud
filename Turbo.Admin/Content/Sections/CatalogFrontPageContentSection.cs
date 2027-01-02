@@ -9,18 +9,18 @@ using Microsoft.EntityFrameworkCore;
 using Turbo.Database.Context;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The catalog's front page as plugin content (<c>content/catalog-front-page.json</c>, one
+/// The catalog's front page as pack content (<c>content/catalog-front-page.json</c>, one
 /// item): its featured items, which the front page shows whole or not at all, so they are one
 /// thing a hotel takes from a pack or keeps as its own. An item opens a page or an offer by
 /// name, since a pack knows no id of the hotel's, and waits for a page the hotel lacks. Saved
 /// through <see cref="ICatalogEditService"/>, so it is an unpublished change like any other
-/// unless the install publishes; taken back, the front page features nothing.
+/// unless the install publishes.
 /// </summary>
 internal sealed class CatalogFrontPageContentSection(
     ICatalogEditService catalog,
@@ -135,7 +135,7 @@ internal sealed class CatalogFrontPageContentSection(
     /// <summary>An item waits for the pages its featured items open.</summary>
     public override async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     )
     {
@@ -217,37 +217,9 @@ internal sealed class CatalogFrontPageContentSection(
 
     public override Task InstalledAsync(
         ContentActor actor,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     ) => catalog.PublishInstalledAsync(actor, options, ct);
-
-    /// <summary>Taken back, the front page features nothing: there is no front page from before to return to.</summary>
-    public override async Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        if (rows.IsEmpty)
-            return [];
-
-        var refusal =
-            dryRun ? null
-            : await catalog.SaveFeaturedItemsAsync(actor.Player, [], ct).ConfigureAwait(false)
-                is { Saved: false } refused
-                ? refused.Error ?? "It was refused."
-            : null;
-
-        return
-        [
-            .. rows.Select(x =>
-                refusal is null
-                    ? ContentWritten.Done(x.Key, x.TargetId)
-                    : ContentWritten.Refused(x.Key, refusal)
-            ),
-        ];
-    }
 
     /// <summary>
     /// The featured items as the editor saves them, an offer by the id it has here: the first

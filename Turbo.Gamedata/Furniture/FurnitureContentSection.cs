@@ -5,20 +5,20 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Gamedata.Furniture;
 
 /// <summary>
-/// Furniture as plugin content (<c>content/furniture.json</c>, <c>docs/packs.md</c>): floor and
+/// Furniture as pack content (<c>content/furniture.json</c>, <c>docs/packs.md</c>): floor and
 /// wall definitions, each by its kind and classname, with the fields a plain definition lacks
 /// (<see cref="FurnitureContentItems"/>). A pack's furni are made through the furni library,
 /// all of one install as one change set of its history, and the content that waited for a furni
 /// is given once it is made. The bundle a furni is drawn from is an item of its own
 /// (<c>content/bundles/furniture/</c>, <see cref="Assets.AssetBundleContentSection"/>), and what
 /// a furni does is another (<see cref="Behaviours.FurnitureBehaviourContentSection"/>). Habbo's
-/// furni come with Habbo's releases: a plugin adds furni, and is never written over one of those.
+/// furni come with Habbo's releases: a pack adds furni, and is never written over one of those.
 /// </summary>
 internal sealed class FurnitureContentSection(GamedataFurnitureService furniture)
     : JsonContentSection<JsonObject>
@@ -81,23 +81,5 @@ internal sealed class FurnitureContentSection(GamedataFurnitureService furniture
             batch.Actor,
             batch.DryRun,
             ct
-        );
-
-    public override Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => RemoveByIdAsync(rows, held => furniture.TakeDefinitionsAsync(held, actor, dryRun, ct));
-
-    /// <summary>A furni sold or given as a prize only by what goes before it is free to go.</summary>
-    public override Task<ImmutableArray<ContentWritten>> PlanRemovalAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        IReadOnlySet<string> leaving,
-        CancellationToken ct
-    ) =>
-        RemoveByIdAsync(rows, held =>
-            furniture.TakeDefinitionsAsync(held, actor, dryRun: true, ct, leaving)
         );
 }

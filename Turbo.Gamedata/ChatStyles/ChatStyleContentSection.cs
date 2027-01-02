@@ -11,17 +11,17 @@ using Turbo.Assets.Conversion;
 using Turbo.Database.Entities.Players;
 using Turbo.Habbo.Client;
 using Turbo.Primitives.Gamedata.Snapshots;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Gamedata.ChatStyles;
 
 /// <summary>
-/// Chat styles as plugin content (<c>content/chat-styles.json</c>, <c>docs/packs.md</c>): each
+/// Chat styles as pack content (<c>content/chat-styles.json</c>, <c>docs/packs.md</c>): each
 /// style by the id the client knows its bubble by, with its bitmaps beside the list, in
 /// <c>content/chat-styles/&lt;assetId&gt;/&lt;bitmap&gt;.png</c>. A pack's styles are saved through
 /// the chat style service as the panel's are, all of one install as one batch, so the bundle the
-/// client draws them from is built once. A style Habbo's client draws is Habbo's: a plugin adds
+/// client draws them from is built once. A style Habbo's client draws is Habbo's: a pack adds
 /// styles and is never written over one of those, whatever the install was asked to replace.
 /// </summary>
 internal sealed class ChatStyleContentSection(ChatStyleService styles)
@@ -155,7 +155,7 @@ internal sealed class ChatStyleContentSection(ChatStyleService styles)
             else if (id is not null && habbo.Contains(item.ClientStyleId!.Value))
                 answers[i] = ContentWritten.Refused(
                     write.Key,
-                    "Habbo's client draws this style: a plugin adds styles and never replaces Habbo's."
+                    "Habbo's client draws this style: a pack adds styles and never replaces Habbo's."
                 );
             else
                 try
@@ -178,7 +178,7 @@ internal sealed class ChatStyleContentSection(ChatStyleService styles)
             .SaveManyAsync(
                 [.. saves.Select(x => (x.Id, x.Edit))],
                 batch.Actor.Player,
-                batch.Actor.PluginKey,
+                batch.Actor.PackKey,
                 batch.DryRun,
                 ct
             )
@@ -195,39 +195,6 @@ internal sealed class ChatStyleContentSection(ChatStyleService styles)
         }
 
         return [.. answers.Select(x => x!)];
-    }
-
-    public override async Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        var held = rows.Select(x => (Row: x, Id: IdOf(x.TargetId)))
-            .Where(x => x.Id is not null)
-            .ToList();
-        var removed = await styles
-            .DeleteManyAsync(
-                [.. held.Select(x => x.Id!.Value)],
-                actor.Player,
-                actor.PluginKey,
-                dryRun,
-                ct
-            )
-            .ConfigureAwait(false);
-        var refused = held.Zip(removed, (x, answer) => (x.Row.Key, answer.Refusal))
-            .Where(x => x.Refusal is not null)
-            .ToDictionary(x => x.Key, x => x.Refusal!, StringComparer.Ordinal);
-
-        return
-        [
-            .. rows.Select(row =>
-                refused.TryGetValue(row.Key, out var why)
-                    ? ContentWritten.Refused(row.Key, why)
-                    : ContentWritten.Done(row.Key, row.TargetId)
-            ),
-        ];
     }
 
     /// <summary>One of the hotel's styles as a pack would hold it.</summary>

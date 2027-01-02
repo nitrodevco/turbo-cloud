@@ -226,7 +226,7 @@ public sealed class AdminCatalogImages(
     }
 
     /// <summary>
-    /// The pictures a plugin's content may hold, as the hotel records them: those of one of
+    /// The pictures a pack may hold, as the hotel records them: those of one of
     /// <paramref name="names"/> or numbered one of <paramref name="ids"/>, and, when both are
     /// null, the hotel's own: every one staff uploaded. Habbo's come with Habbo's releases.
     /// </summary>
@@ -263,24 +263,6 @@ public sealed class AdminCatalogImages(
             // The database's collation folds case; a file's name is told apart exactly.
             .Where(x => numbered.Contains(x.Id) || files.Contains(x.Name)),
         ];
-    }
-
-    /// <summary>
-    /// The files a page shows, once the pages numbered <paramref name="leaving"/> are gone: what
-    /// a picture can't be taken away from under.
-    /// </summary>
-    internal async Task<IReadOnlySet<string>> ShownAsync(
-        IReadOnlyCollection<int> leaving,
-        CancellationToken ct
-    )
-    {
-        var db = await database.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbScope = db.ConfigureAwait(false);
-
-        return (await UsageAsync(db, ct).ConfigureAwait(false))
-            .Where(x => x.Value.Any(page => !leaving.Contains(page.Id)))
-            .Select(x => x.Key)
-            .ToHashSet(StringComparer.Ordinal);
     }
 
     /// <summary>Deletes a picture's file, and its record when it has one; false when it had neither.</summary>

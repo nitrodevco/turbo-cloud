@@ -7,18 +7,16 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Catalog;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The levels of the recycler's prize table as plugin content
+/// The levels of the recycler's prize table as pack content
 /// (<c>content/recycler-levels.json</c>), by their number, saved through
-/// <see cref="AdminRecyclerEditor"/>. A hotel has one level of each number, so a plugin whose
-/// level 3 has other odds than the hotel's leaves the hotel's as it is. A level taken back with
-/// the plugin that gave it leaves the prizes that are not that plugin's: they are kept under
-/// its number and given again once the table has the level.
+/// <see cref="AdminRecyclerEditor"/>. A hotel has one level of each number, so a pack whose
+/// level 3 has other odds than the hotel's leaves the hotel's as it is.
 /// </summary>
 internal sealed class RecyclerLevelContentSection(AdminRecyclerEditor editor)
     : EditorContentSection<RecyclerLevelContentItem, RecyclerLevelRequest>
@@ -71,11 +69,4 @@ internal sealed class RecyclerLevelContentSection(AdminRecyclerEditor editor)
         bool dryRun,
         CancellationToken ct
     ) => editor.SaveLevelsAsync(items, actor.Name, dryRun, ct);
-
-    protected override Task<ImmutableArray<BatchSaved>> DeleteAsync(
-        IReadOnlyList<int> ids,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => editor.DeleteLevelsAsync(ids, actor.Name, withPrizes: false, dryRun, ct);
 }

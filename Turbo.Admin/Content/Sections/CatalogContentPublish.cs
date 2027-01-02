@@ -1,7 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Primitives.Catalog.Editing;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Admin.Content.Sections;
 
@@ -15,7 +15,7 @@ internal static class CatalogContentPublish
     public static async Task PublishInstalledAsync(
         this ICatalogEditService catalog,
         ContentActor actor,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     )
     {

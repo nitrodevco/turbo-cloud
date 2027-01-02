@@ -337,6 +337,7 @@ public sealed class AdminApiServerTests : IDisposable
                 typeof(ILoginTicketService),
                 typeof(Turbo.Primitives.Plugins.IPluginAdministration),
                 typeof(Turbo.Primitives.Plugins.IPluginSources),
+                typeof(Turbo.Primitives.Packs.IPacks),
                 typeof(Turbo.Primitives.Moderation.IModerationIssueService),
                 typeof(Turbo.Primitives.Moderation.IWordFilter),
                 typeof(IOptionsMonitor<Turbo.Database.Configuration.MovementsConfig>),

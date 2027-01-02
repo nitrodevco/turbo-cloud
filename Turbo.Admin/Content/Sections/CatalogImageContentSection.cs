@@ -9,18 +9,17 @@ using Turbo.Admin.Catalog;
 using Turbo.Database.Entities.Assets;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The catalog's pictures as plugin content (<c>docs/packs.md</c>): the headers and teasers a
+/// The catalog's pictures as pack content (<c>docs/packs.md</c>): the headers and teasers a
 /// pack's pages show, each a file <c>content/catalog-images/&lt;name&gt;.gif</c>, keyed by the
 /// name a page gives it. One is kept through <see cref="AdminCatalogImages"/>, as the Images
 /// tab's upload keeps one, so the next publish sends it. A picture Habbo's sync brought is
-/// Habbo's: a plugin adds pictures, and is never written over one of those. A picture goes with
-/// its plugin's data once no page shows it.
+/// Habbo's: a pack adds pictures, and is never written over one of those.
 /// </summary>
 internal sealed class CatalogImageContentSection(AdminCatalogImages images, IAssetBundleStore store)
     : FileContentSection
@@ -29,7 +28,7 @@ internal sealed class CatalogImageContentSection(AdminCatalogImages images, IAss
 
     private const string GONE = "The picture it was is gone.";
     private const string HABBOS =
-        "It is Habbo's picture: a plugin adds pictures and never replaces Habbo's.";
+        "It is Habbo's picture: a pack adds pictures and never replaces Habbo's.";
 
     public override string Name => NAME;
 
@@ -118,33 +117,6 @@ internal sealed class CatalogImageContentSection(AdminCatalogImages images, IAss
             : ContentWritten.Refused(write.Key, GONE);
     }
 
-    public override Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => TakeAsync(rows, actor, [], dryRun, ct);
-
-    /// <summary>A picture the pages that show it leave first is free to go with them.</summary>
-    public override Task<ImmutableArray<ContentWritten>> PlanRemovalAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        IReadOnlySet<string> leaving,
-        CancellationToken ct
-    ) =>
-        TakeAsync(
-            rows,
-            actor,
-            [
-                .. ContentNames
-                    .RowsOf(leaving, CatalogPageContentSection.NAME)
-                    .Select(IdOf)
-                    .OfType<int>(),
-            ],
-            dryRun: true,
-            ct
-        );
-
     protected override async Task<IReadOnlyDictionary<string, byte[]>> FilesOfAsync(
         ImmutableArray<ContentRow> rows,
         CancellationToken ct
@@ -166,46 +138,6 @@ internal sealed class CatalogImageContentSection(AdminCatalogImages images, IAss
                     .ConfigureAwait(false);
 
         return files;
-    }
-
-    /// <summary>
-    /// Deletes each picture, its record and its file, and answers in <paramref name="rows"/>'
-    /// order. One a page still shows stays, once the pages numbered <paramref name="leaving"/>
-    /// are gone; one that is gone already holds nothing to take.
-    /// </summary>
-    private async Task<ImmutableArray<ContentWritten>> TakeAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        IReadOnlyCollection<int> leaving,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        var held = await HeldAsync([.. rows.Select(x => IdOf(x.TargetId)).OfType<int>()], ct)
-            .ConfigureAwait(false);
-        var shown = await images.ShownAsync(leaving, ct).ConfigureAwait(false);
-        var answers = ImmutableArray.CreateBuilder<ContentWritten>(rows.Length);
-
-        foreach (var row in rows)
-        {
-            if (IdOf(row.TargetId) is not { } id || !held.TryGetValue(id, out var picture))
-                answers.Add(ContentWritten.Done(row.Key, row.TargetId));
-            else if (picture.Source != AssetBundleSource.Upload)
-                answers.Add(ContentWritten.Refused(row.Key, HABBOS));
-            else if (shown.Contains(picture.Name))
-                answers.Add(ContentWritten.Refused(row.Key, "A catalog page shows it."));
-            else
-            {
-                if (!dryRun)
-                    await images
-                        .DeleteAsync(AdminCatalogImages.NameOf(picture.Name), actor.Player, ct)
-                        .ConfigureAwait(false);
-
-                answers.Add(ContentWritten.Done(row.Key, row.TargetId));
-            }
-        }
-
-        return answers.MoveToImmutable();
     }
 
     /// <summary>The pictures numbered <paramref name="ids"/> that the hotel has a record of, by id.</summary>

@@ -12,16 +12,16 @@ using Turbo.Database.Entities.Gamedata;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Enums;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Gamedata.Furniture;
 
 /// <summary>
 /// What the furniture section (<see cref="FurnitureContentSection"/>) reads and writes: the
 /// definitions a pack may hold, a batch of them made or changed as one change set in the
-/// furniture's history, and those a plugin gave taken back with its data. Habbo's furni are
-/// Habbo's releases' to bring: a plugin adds furni, and none of these writes one of Habbo's.
+/// furniture's history. Habbo's furni are
+/// Habbo's releases' to bring: a pack adds furni, and none of these writes one of Habbo's.
 /// </summary>
 internal sealed partial class GamedataFurnitureService
 {
@@ -149,7 +149,7 @@ internal sealed partial class GamedataFurnitureService
             {
                 answers[i] = ContentWritten.Refused(
                     key,
-                    $"Habbo has a {Kind(wanted)} furni called {wanted.Name}: a plugin adds furni and never replaces Habbo's."
+                    $"Habbo has a {Kind(wanted)} furni called {wanted.Name}: a pack adds furni and never replaces Habbo's."
                 );
                 continue;
             }
@@ -229,7 +229,7 @@ internal sealed partial class GamedataFurnitureService
             )
         );
 
-        var summary = $"{changes.Count} furniture from the plugin {actor.PluginKey}";
+        var summary = $"{changes.Count} furniture from the pack {actor.PackKey}";
 
         dbCtx.GamedataChangeSets.Add(
             GamedataChangeSets.Create(GamedataChangeKind.Edit, summary, PlayerOf(actor), changes)
@@ -249,88 +249,6 @@ internal sealed partial class GamedataFurnitureService
         await AfterWriteAsync(ct).ConfigureAwait(false);
 
         return [.. answers];
-    }
-
-    /// <summary>
-    /// Deletes each definition a plugin gave, with its data. Each answers in
-    /// <paramref name="rows"/>' order: a definition something uses
-    /// (<see cref="FurnitureDefinitionUse"/>) stays, and says so; one that is gone already holds
-    /// nothing to take. One change set, which a rollback makes them again from; on a dry run
-    /// nothing is deleted, and what <paramref name="leaving"/> names, an uninstall's plan
-    /// taking it first, uses none of them.
-    /// </summary>
-    internal Task<ImmutableArray<ContentWritten>> TakeDefinitionsAsync(
-        IReadOnlyList<(string Key, int Id)> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct,
-        IReadOnlySet<string>? leaving = null
-    ) => InTurnAsync(() => TakeDefinitionsLockedAsync(rows, actor, dryRun, leaving, ct), ct);
-
-    private async Task<ImmutableArray<ContentWritten>> TakeDefinitionsLockedAsync(
-        IReadOnlyList<(string Key, int Id)> rows,
-        ContentActor actor,
-        bool dryRun,
-        IReadOnlySet<string>? leaving,
-        CancellationToken ct
-    )
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var ids = rows.Select(x => x.Id).ToArray();
-        var found = await dbCtx
-            .FurnitureDefinitions.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
-            .ConfigureAwait(false);
-        var inUse = await FurnitureDefinitionUse
-            .InUseAsync(dbCtx, ids, ct, leaving)
-            .ConfigureAwait(false);
-        var answers = ImmutableArray.CreateBuilder<ContentWritten>(rows.Count);
-        List<GamedataChangeEntity> changes = [];
-
-        foreach (var (key, id) in rows)
-        {
-            if (inUse.Contains(id))
-            {
-                answers.Add(ContentWritten.Refused(key, FurnitureDefinitionUse.IN_USE));
-                continue;
-            }
-
-            if (found.Remove(id, out var definition))
-            {
-                changes.Add(
-                    GamedataChangeSets.Change(
-                        GamedataRecordType.FurnitureDefinition,
-                        definition.Name,
-                        FurnitureRecords.Created(definition).ToJsonString(),
-                        null,
-                        definition.Id
-                    )
-                );
-                dbCtx.FurnitureDefinitions.Remove(definition);
-            }
-
-            answers.Add(ContentWritten.Done(key, TargetOf(id)));
-        }
-
-        if (dryRun || changes.Count == 0)
-            return answers.MoveToImmutable();
-
-        var summary =
-            $"{changes.Count} furniture taken back with the data of the plugin {actor.PluginKey}";
-
-        dbCtx.GamedataChangeSets.Add(
-            GamedataChangeSets.Create(GamedataChangeKind.Edit, summary, PlayerOf(actor), changes)
-        );
-
-        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
-
-        logger.LogInformation("{Summary} (player {PlayerId})", summary, actor.Player.Value);
-
-        await AfterWriteAsync(ct).ConfigureAwait(false);
-
-        return answers.MoveToImmutable();
     }
 
     /// <summary>
@@ -388,7 +306,7 @@ internal sealed partial class GamedataFurnitureService
             );
     }
 
-    /// <summary>The staff member behind a plugin's install or removal; nobody for the hotel's own retry.</summary>
+    /// <summary>The staff member behind a pack's install; nobody for the hotel's own retry.</summary>
     private static PlayerId? PlayerOf(ContentActor actor) =>
         actor.Player.Value > 0 ? actor.Player : null;
 }

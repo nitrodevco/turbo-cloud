@@ -56,7 +56,7 @@ name or a kind chosen for it (`AssetBundleService.UploadFileAsync`):
   long one use of it lasts, which staff can set there.
   A furniture bundle no definition draws from yet can be made one from its own data (see
   `docs/gamedata.md`, furniture of the hotel's own): the upload offers it.
-  A plugin's furniture bundles (`content/bundles/furniture/`, `docs/packs.md`) are kept the same
+  A content pack's furniture bundles (`content/bundles/furniture/`, `docs/packs.md`) are kept the same
   way, as uploads, without converting: a pack holds `.nitro` files as this server keeps them.
   Its catalog pictures (`content/catalog-images/`) are kept as the Catalog page's Images tab
   keeps an upload.

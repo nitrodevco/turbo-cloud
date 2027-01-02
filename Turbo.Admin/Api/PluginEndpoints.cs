@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -15,7 +13,6 @@ using Turbo.Admin.Commands;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Admin.Api;
 
@@ -24,11 +21,8 @@ namespace Turbo.Admin.Api;
 /// folders again and turning one off or on need <c>admin.plugins.manage</c>. Installing a package
 /// needs <c>Turbo:Plugin:UploadEnabled</c> and <c>admin.plugins.manage</c>; a package with code
 /// (<see cref="PluginPackage.HasCode"/>) needs <c>admin.plugins.install</c> as well, named on
-/// purpose, a data plugin bringing texts or variables <c>gamedata.manage</c>, and one bringing
-/// content (<c>docs/packs.md</c>) the node of each section it brings (or
-/// <c>admin.plugins.install</c> for any of them). Each install has a plan: the same checks, with
-/// nothing put in place. Rolling back to a kept version is installing it again, and installing a
-/// plugin's content again from its folder asks for what installing its package would. Linking a
+/// purpose, and a data plugin bringing texts or variables <c>gamedata.manage</c> (or
+/// <c>admin.plugins.install</c>). Rolling back to a kept version is installing it again. Linking a
 /// GitHub repository and updating from it need <c>admin.plugins.install</c>: a release may be
 /// code. Checking a link for a new release needs <c>admin.plugins.manage</c>.
 /// Uninstalling one, its dry run and the SQL export of its tables need <c>admin.plugins.uninstall</c>
@@ -65,14 +59,7 @@ internal sealed class PluginEndpoints(
 
         group.MapGet("/", ListAsync);
         group.MapPost("/rescan", RescanAsync);
-        group.MapPost("/install", (HttpContext http, CancellationToken ct) =>
-            InstallAsync(http, plan: false, ct)
-        );
-        group.MapPost("/install/plan", (HttpContext http, CancellationToken ct) =>
-            InstallAsync(http, plan: true, ct)
-        );
-        group.MapGet("/content-sections", ContentSectionsAsync);
-        group.MapGet("/content-sections/{name}", ContentKeysAsync);
+        group.MapPost("/install", InstallAsync);
         group.MapGet("/job", () =>
             sources.Job is { } job ? Results.Ok(PluginJobView.From(job)) : Results.NoContent()
         );
@@ -87,22 +74,7 @@ internal sealed class PluginEndpoints(
             CheckAsync(id, http, ct)
         );
         group.MapPost("/sources/{id}/update", UpdateAsync);
-        group.MapPost(
-            "/{key}/rollback",
-            (string key, PluginRollbackRequest request, HttpContext http, CancellationToken ct) =>
-                RollbackAsync(key, request, http, plan: false, ct)
-        );
-        group.MapPost(
-            "/{key}/rollback/plan",
-            (string key, PluginRollbackRequest request, HttpContext http, CancellationToken ct) =>
-                RollbackAsync(key, request, http, plan: true, ct)
-        );
-        group.MapGet("/{key}/content", async (string key, CancellationToken ct) =>
-            await plugins.ContentOfAsync(key, ct).ConfigureAwait(false) is { } status
-                ? Results.Ok(PluginContentStatusView.From(status))
-                : AdminResults.Error(StatusCodes.Status404NotFound, NO_PLUGIN)
-        );
-        group.MapPost("/{key}/content", InstallContentAsync);
+        group.MapPost("/{key}/rollback", RollbackAsync);
         group.MapGet("/{key}/uninstall", PlanUninstallAsync);
         group.MapPost("/{key}/uninstall", UninstallAsync);
         group.MapGet("/{key}/export", ExportAsync);
@@ -287,21 +259,12 @@ internal sealed class PluginEndpoints(
             plugins.SetEnabledAsync(key, enabled, CancellationToken.None)
         );
 
-    /// <summary>
-    /// Installs the uploaded package, or with <paramref name="plan"/> answers what installing it
-    /// would do, its content item by item, with nothing put in place. The form's
-    /// <c>overwrite</c> field makes rows the hotel keeps as its own take the plugin's values;
-    /// <c>roomOwner</c> and <c>roomsWithoutMissingFurni</c> say how its rooms are built, and
-    /// <c>catalogParentId</c>, <c>publishCatalog</c> and <c>prune</c> where its catalog pages go and whether
-    /// they go live, as <see cref="PluginContentRequest"/> says them.
-    /// </summary>
-    private async Task<IResult> InstallAsync(HttpContext http, bool plan, CancellationToken ct)
+    private async Task<IResult> InstallAsync(HttpContext http, CancellationToken ct)
     {
         var player = AdminIdentity.Of(http).PlayerId;
-        var verb = plan ? "install plan" : "install";
 
         if (
-            await RefuseInstallAsync(http, verb, ct, code: false).ConfigureAwait(false) is
+            await RefuseInstallAsync(http, "install", ct, code: false).ConfigureAwait(false) is
             { } refusedUpload
         )
             return refusedUpload;
@@ -342,66 +305,41 @@ internal sealed class PluginEndpoints(
             return AdminResults.Error(StatusCodes.Status400BadRequest, tooLarge);
 
         var refuse = await RefusalAsync(http, ct).ConfigureAwait(false);
-        var options = new PluginContentOptions(
-            player,
-            bool.TryParse(form["overwrite"], out var overwrite) && overwrite
-        )
-        {
-            RoomOwner = form.TryGetValue("roomOwner", out var roomOwner)
-                ? roomOwner.ToString()
-                : null,
-            RoomsWithoutMissingFurni =
-                bool.TryParse(form["roomsWithoutMissingFurni"], out var withoutFurni)
-                && withoutFurni,
-            CatalogParentId = int.TryParse(
-                form["catalogParentId"],
-                NumberStyles.None,
-                CultureInfo.InvariantCulture,
-                out var catalogParent
-            )
-                ? catalogParent
-                : null,
-            PublishCatalog =
-                bool.TryParse(form["publishCatalog"], out var publishCatalog) && publishCatalog,
-            Prune = bool.TryParse(form["prune"], out var prune) && prune,
-        };
         PluginPackage? refused = null;
         PluginActionResult result;
         var stream = file.OpenReadStream();
 
-        string? Refuse(PluginPackage package)
-        {
-            var why = refuse(package);
-
-            refused = why is null ? null : package;
-
-            return why;
-        }
-
         await using (stream.ConfigureAwait(false))
             // Not the request's token: a package half-copied into the plugin folder because the
-            // browser went away would leave a broken plugin behind. A plan puts nothing there.
-            result = plan
-                ? await plugins.PlanInstallAsync(stream, Refuse, options, ct).ConfigureAwait(false)
-                : await plugins
-                    .InstallAsync(stream, Refuse, options, CancellationToken.None)
-                    .ConfigureAwait(false);
+            // browser went away would leave a broken plugin behind.
+            result = await plugins
+                .InstallAsync(
+                    stream,
+                    package =>
+                    {
+                        var why = refuse(package);
 
-        // A plan changes nothing, so only one that was refused is on record.
-        if (!plan || refused is not null)
-            await audit
-                .WriteAsync(
-                    AdminActionLog.PLUGIN,
-                    player,
-                    refused is not null
-                        ? $"{verb} {refused.Key} {refused.Version}"
-                        : $"{verb} {result.Plugin?.Key ?? file.FileName} {result.Plugin?.Version}".TrimEnd(),
-                    refused is not null ? CommandOutcome.Refused
-                        : result.Ok ? CommandOutcome.Completed
-                        : CommandOutcome.Failed,
+                        refused = why is null ? null : package;
+
+                        return why;
+                    },
                     CancellationToken.None
                 )
                 .ConfigureAwait(false);
+
+        await audit
+            .WriteAsync(
+                AdminActionLog.PLUGIN,
+                player,
+                refused is not null
+                    ? $"install {refused.Key} {refused.Version}"
+                    : $"install {result.Plugin?.Key ?? file.FileName} {result.Plugin?.Version}".TrimEnd(),
+                refused is not null ? CommandOutcome.Refused
+                    : result.Ok ? CommandOutcome.Completed
+                    : CommandOutcome.Failed,
+                CancellationToken.None
+            )
+            .ConfigureAwait(false);
 
         return refused is not null
             ? AdminResults.Error(StatusCodes.Status403Forbidden, result.Message)
@@ -409,148 +347,9 @@ internal sealed class PluginEndpoints(
     }
 
     /// <summary>
-    /// Installs the content of a plugin from its folder, again or for the first time (the
-    /// plugin's Retry), or answers the plan. It asks for what installing the plugin's package
-    /// would, and the server allowing installs from the panel.
-    /// </summary>
-    private async Task<IResult> InstallContentAsync(
-        string key,
-        PluginContentRequest request,
-        HttpContext http,
-        CancellationToken ct
-    )
-    {
-        var player = AdminIdentity.Of(http).PlayerId;
-        var plan = request.DryRun ?? false;
-        var arguments = $"content {(plan ? "plan" : "install")} {key}";
-
-        if (
-            await RefuseInstallAsync(http, arguments, ct, code: false).ConfigureAwait(false) is
-            { } refusedInstall
-        )
-            return refusedInstall;
-
-        var refuse = await RefusalAsync(http, ct).ConfigureAwait(false);
-        var refused = false;
-
-        // Not the request's token, unless it is a plan: a section is saved whole or not at all,
-        // but the sections after it would be left for another try.
-        var result = await plugins
-            .InstallContentAsync(
-                key,
-                package =>
-                {
-                    var why = refuse(package);
-
-                    refused = why is not null;
-
-                    return why;
-                },
-                new PluginContentOptions(player, request.Overwrite ?? false)
-                {
-                    RoomOwner = request.RoomOwner,
-                    RoomsWithoutMissingFurni = request.RoomsWithoutMissingFurni ?? false,
-                    CatalogParentId = request.CatalogParentId,
-                    PublishCatalog = request.PublishCatalog ?? false,
-                    Prune = request.Prune ?? false,
-                },
-                plan,
-                plan ? ct : CancellationToken.None
-            )
-            .ConfigureAwait(false);
-
-        if (!plan || refused)
-            await audit
-                .WriteAsync(
-                    AdminActionLog.PLUGIN,
-                    player,
-                    arguments,
-                    refused ? CommandOutcome.Refused
-                        : result is { Ok: true } ? CommandOutcome.Completed
-                        : CommandOutcome.Failed,
-                    CancellationToken.None
-                )
-                .ConfigureAwait(false);
-
-        return result is null ? AdminResults.Error(StatusCodes.Status404NotFound, NO_PLUGIN)
-            : refused ? AdminResults.Error(StatusCodes.Status403Forbidden, result.Message)
-            : Answer(result);
-    }
-
-    /// <summary>
-    /// The kinds of content this server installs from plugins, each with whether the staff
-    /// member may install a plugin bringing it and put the hotel's rows of it into a new plugin.
-    /// </summary>
-    private async Task<IResult> ContentSectionsAsync(HttpContext http, CancellationToken ct)
-    {
-        var sections = plugins.ContentSections;
-        var any = await HoldsAsync(http, PermissionNodes.Admin.PLUGINS_INSTALL, ct)
-            .ConfigureAwait(false);
-        var held = await HeldAsync(
-                http,
-                sections.SelectMany(x => new[] { x.InstallNode, x.ExportNode }),
-                ct
-            )
-            .ConfigureAwait(false);
-
-        return Results.Ok(
-            sections.Select(x => new PluginContentSectionInfoView(
-                x.Name,
-                x.Title,
-                any || held.Contains(x.InstallNode),
-                held.Contains(x.ExportNode),
-                x.Listed
-            ))
-        );
-    }
-
-    /// <summary>The keys of the hotel's rows of one section, for staff who may see that content.</summary>
-    private async Task<IResult> ContentKeysAsync(
-        string name,
-        HttpContext http,
-        CancellationToken ct
-    )
-    {
-        if (plugins.ContentSections.FirstOrDefault(x => x.Name == name) is not { } section)
-            return AdminResults.Error(
-                StatusCodes.Status404NotFound,
-                "This server has no such content section."
-            );
-
-        if (!await HoldsAsync(http, section.ExportNode, ct).ConfigureAwait(false))
-            return AdminResults.Error(
-                StatusCodes.Status403Forbidden,
-                $"Seeing the hotel's {section.Title.ToLowerInvariant()} needs {section.ExportNode}."
-            );
-
-        return Results.Ok(
-            new PluginContentKeysResponse(
-                section.Name,
-                [.. await plugins.ContentKeysAsync(name, ct).ConfigureAwait(false) ?? []]
-            )
-        );
-    }
-
-    /// <summary>Which of these nodes the staff member holds, each asked once and all at once.</summary>
-    private async Task<HashSet<string>> HeldAsync(
-        HttpContext http,
-        IEnumerable<string> nodes,
-        CancellationToken ct
-    )
-    {
-        var asked = nodes.Distinct(StringComparer.Ordinal).ToList();
-        var holds = await Task.WhenAll(asked.Select(x => HoldsAsync(http, x, ct)))
-            .ConfigureAwait(false);
-
-        return asked.Where((_, i) => holds[i]).ToHashSet(StringComparer.Ordinal);
-    }
-
-    /// <summary>
     /// What the staff member may not install, as the reason to refuse a package or null: any
     /// package with <c>admin.plugins.install</c>; without it only a data plugin that replaces no
-    /// plugin with code, one bringing texts or variables only with <c>gamedata.manage</c>, and
-    /// one bringing content only with the node of each section it brings: what the panel's own
-    /// page for that data asks for a change.
+    /// plugin with code, and one bringing texts or variables only with <c>gamedata.manage</c>.
     /// </summary>
     private async Task<Func<PluginPackage, string?>> RefusalAsync(
         HttpContext http,
@@ -560,12 +359,7 @@ internal sealed class PluginEndpoints(
         if (await HoldsAsync(http, PermissionNodes.Admin.PLUGINS_INSTALL, ct).ConfigureAwait(false))
             return _ => null;
 
-        var sections = plugins.ContentSections;
-        var held = await HeldAsync(
-                http,
-                sections.Select(x => x.InstallNode).Append(PermissionNodes.Gamedata.MANAGE),
-                ct
-            )
+        var gamedata = await HoldsAsync(http, PermissionNodes.Gamedata.MANAGE, ct)
             .ConfigureAwait(false);
 
         return package =>
@@ -573,14 +367,8 @@ internal sealed class PluginEndpoints(
                 ? $"{package.Name} has code ({file}): installing it needs {PermissionNodes.Admin.PLUGINS_INSTALL}. A data plugin (no C# sources; JSON, text, images and fonts only) needs only {PermissionNodes.Admin.PLUGINS_MANAGE}."
             : package.ReplacesCode
                 ? $"{package.Name} would replace the installed plugin {package.Key}, which has code: that needs {PermissionNodes.Admin.PLUGINS_INSTALL}."
-            : package.Gamedata && !held.Contains(PermissionNodes.Gamedata.MANAGE)
+            : package.Gamedata && !gamedata
                 ? $"{package.Name} brings texts or variables (its gamedata folder): installing it needs {PermissionNodes.Gamedata.MANAGE} too."
-            // A section this server has not is installed by nobody: its report says so.
-            : sections.FirstOrDefault(x =>
-                package.Content.Contains(x.Name) && !held.Contains(x.InstallNode)
-            )
-                is { } section
-                ? $"{package.Name} brings {section.Title.ToLowerInvariant()} (its content folder): installing it needs {section.InstallNode} too."
             : null;
     }
 
@@ -700,12 +488,11 @@ internal sealed class PluginEndpoints(
         string key,
         PluginRollbackRequest request,
         HttpContext http,
-        bool plan,
         CancellationToken ct
     )
     {
         var version = request.Version?.Trim() ?? "";
-        var arguments = $"rollback {(plan ? "plan " : "")}{key} {version}".TrimEnd();
+        var arguments = $"rollback {key} {version}".TrimEnd();
 
         if (
             await RefuseInstallAsync(http, arguments, ct, code: false).ConfigureAwait(false) is
@@ -720,51 +507,36 @@ internal sealed class PluginEndpoints(
             );
 
         var refuse = await RefusalAsync(http, ct).ConfigureAwait(false);
-        var options = new PluginContentOptions(
-            AdminIdentity.Of(http).PlayerId,
-            request.Overwrite ?? false
-        )
-        {
-            RoomOwner = request.RoomOwner,
-            RoomsWithoutMissingFurni = request.RoomsWithoutMissingFurni ?? false,
-            CatalogParentId = request.CatalogParentId,
-            PublishCatalog = request.PublishCatalog ?? false,
-            Prune = request.Prune ?? false,
-        };
         var refusedPackage = false;
 
-        string? Refuse(PluginPackage package)
-        {
-            var why = refuse(package);
+        // Not the request's token: a plugin folder half-replaced would be a broken plugin.
+        var result = await plugins
+            .RollbackAsync(
+                key,
+                version,
+                package =>
+                {
+                    var why = refuse(package);
 
-            refusedPackage = why is not null;
+                    refusedPackage = why is not null;
 
-            return why;
-        }
+                    return why;
+                },
+                CancellationToken.None
+            )
+            .ConfigureAwait(false);
 
-        // Not the request's token: a plugin folder half-replaced would be a broken plugin. A
-        // plan replaces nothing.
-        var result = plan
-            ? await plugins
-                .PlanRollbackAsync(key, version, Refuse, options, ct)
-                .ConfigureAwait(false)
-            : await plugins
-                .RollbackAsync(key, version, Refuse, options, CancellationToken.None)
-                .ConfigureAwait(false);
-
-        // A plan changes nothing, so only one that was refused is on record.
-        if (!plan || refusedPackage)
-            await audit
-                .WriteAsync(
-                    AdminActionLog.PLUGIN,
-                    AdminIdentity.Of(http).PlayerId,
-                    arguments,
-                    refusedPackage ? CommandOutcome.Refused
-                        : result is { Ok: true } ? CommandOutcome.Completed
-                        : CommandOutcome.Failed,
-                    CancellationToken.None
-                )
-                .ConfigureAwait(false);
+        await audit
+            .WriteAsync(
+                AdminActionLog.PLUGIN,
+                AdminIdentity.Of(http).PlayerId,
+                arguments,
+                refusedPackage ? CommandOutcome.Refused
+                    : result is { Ok: true } ? CommandOutcome.Completed
+                    : CommandOutcome.Failed,
+                CancellationToken.None
+            )
+            .ConfigureAwait(false);
 
         return result is null
                 ? AdminResults.Error(

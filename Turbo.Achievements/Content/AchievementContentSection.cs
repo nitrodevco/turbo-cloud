@@ -11,21 +11,20 @@ using System.Threading.Tasks;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
 using Turbo.Primitives.Gamedata;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Players.Wallet;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Achievements.Content;
 
 /// <summary>
-/// The hotel's achievements as plugin content (<c>content/achievements.json</c>), by key, each
+/// The hotel's achievements as pack content (<c>content/achievements.json</c>), by key, each
 /// the latest revision of its definition. An item names no id and no revision: a new one takes
 /// the next id the hotel has free, and a change is published as the next revision, through the
 /// catalog's own audited import (<see cref="AchievementCatalog.ImportAsync"/>), so it is checked
 /// as a definition staff publish in the panel is. One that names a currency the hotel has not,
 /// or is enabled without its badge images and texts, waits for them
-/// (<see cref="AchievementCatalog.LackingAsync"/>). Nothing a player earned is ever taken back,
-/// so an achievement taken back with its plugin is archived, and one staff hid stays hidden.
+/// (<see cref="AchievementCatalog.LackingAsync"/>).
 /// </summary>
 internal sealed class AchievementContentSection(AchievementCatalog catalog)
     : JsonContentSection<AchievementContentItem>
@@ -34,7 +33,7 @@ internal sealed class AchievementContentSection(AchievementCatalog catalog)
 
     /// <summary>A check is never recorded, so every one can share an operation id.</summary>
     private const string CHECK_OPERATION = "content-check";
-    private const string CHECK_REASON = "Check a plugin's content";
+    private const string CHECK_REASON = "Check a pack";
 
     /// <summary>The id of a definition the hotel has yet to number.</summary>
     private const int UNNUMBERED = 0;
@@ -87,7 +86,7 @@ internal sealed class AchievementContentSection(AchievementCatalog catalog)
 
     public override Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     ) =>
         catalog.LackingAsync(
@@ -120,7 +119,7 @@ internal sealed class AchievementContentSection(AchievementCatalog catalog)
                 drafts,
                 stored,
                 batch.Actor,
-                $"Content of the plugin {batch.Actor.PluginKey}, installed by {By(batch.Actor)}",
+                $"Content of the pack {batch.Actor.PackKey}, installed by {By(batch.Actor)}",
                 batch.DryRun,
                 ct
             )
@@ -130,53 +129,6 @@ internal sealed class AchievementContentSection(AchievementCatalog catalog)
         [
             .. batch.Items.Select(x =>
                 gone.Contains(x.Key) ? ContentWritten.Refused(x.Key, GONE) : published[x.Key]
-            ),
-        ];
-    }
-
-    public override async Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        var stored = await StoredByIdAsync(ct).ConfigureAwait(false);
-
-        var drafts = new List<(string Key, AchievementDefinition Draft)>(rows.Length);
-
-        // One nobody is shown, or that awards nothing any more, is as taken back as it gets.
-        foreach (var row in rows)
-            if (
-                IdOf(row.TargetId) is { } id
-                && stored.TryGetValue(id, out var latest)
-                && latest.State is not (AchievementState.Archived or AchievementState.Disabled)
-            )
-                drafts.Add(
-                    (
-                        row.Key,
-                        latest with
-                        {
-                            Revision = latest.Revision + 1,
-                            State = AchievementState.Archived,
-                        }
-                    )
-                );
-
-        var published = await PublishAsync(
-                drafts,
-                stored,
-                actor,
-                $"Archived with the data of the plugin {actor.PluginKey}, by {By(actor)}",
-                dryRun,
-                ct
-            )
-            .ConfigureAwait(false);
-
-        return
-        [
-            .. rows.Select(row =>
-                published.GetValueOrDefault(row.Key) ?? ContentWritten.Done(row.Key, row.TargetId)
             ),
         ];
     }

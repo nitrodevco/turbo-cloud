@@ -6,12 +6,10 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Commands;
-using Turbo.Database.Context;
 using Turbo.Database.Entities.Room;
 using Turbo.Primitives.Commands;
 using Turbo.Primitives.Furniture.Enums;
@@ -27,10 +25,10 @@ using Turbo.Primitives.Quests.RewardTracks;
 namespace Turbo.Admin.Content;
 
 /// <summary>
-/// The hotel's reward tracks as staff and plugins change them: saving, removing and ordering
+/// The hotel's reward tracks as staff and packs change them: saving, removing and ordering
 /// them, and reading them again. Every change is written to the command log as
 /// <c>rewardtracks &lt;what&gt; &lt;track ids&gt;</c> from the <c>panel</c>, or from
-/// <c>plugin</c> with <c>for &lt;plugin key&gt;</c> after the ids when a plugin's content made
+/// <c>pack</c> with <c>for &lt;pack key&gt;</c> after the ids when a pack made
 /// it, and the players online are sent the tracks again with <c>reload</c> set, so nobody needs
 /// a restart or a new login.
 /// </summary>
@@ -39,7 +37,6 @@ public sealed class AdminRewardTracks(
     IFurnitureDefinitionProvider definitions,
     ISessionGateway sessions,
     IGrainFactory grainFactory,
-    IDbContextFactory<TurboDbContext> dbCtxFactory,
     AdminActionLog actions,
     TimeProvider time,
     ILogger<AdminRewardTracks> logger
@@ -121,7 +118,7 @@ public sealed class AdminRewardTracks(
         CancellationToken ct
     )
     {
-        var saved = await SaveManyAsync([track], staff, pluginKey: null, dryRun: false, ct)
+        var saved = await SaveManyAsync([track], staff, packKey: null, dryRun: false, ct)
             .ConfigureAwait(false);
 
         return saved[0] is { } problem ? throw new ArgumentException(problem) : Get(track.Id)!;
@@ -132,13 +129,13 @@ public sealed class AdminRewardTracks(
     /// each in the order given: null, or why the rules refuse it
     /// (<see cref="RewardTrackRules.Problem"/>). Each is checked with the hotel's other tracks and
     /// the ones taken before it; a refused one is left out and the others are saved. On a dry
-    /// run nothing is saved. <paramref name="pluginKey"/> names the plugin whose content the
+    /// run nothing is saved. <paramref name="packKey"/> names the pack the
     /// tracks are, for the command log; null for a change staff made on the panel.
     /// </summary>
     public async Task<ImmutableArray<string?>> SaveManyAsync(
         IReadOnlyList<RewardTrackDefinition> tracks,
         PlayerId staff,
-        string? pluginKey,
+        string? packKey,
         bool dryRun,
         CancellationToken ct
     )
@@ -164,62 +161,21 @@ public sealed class AdminRewardTracks(
         if (!dryRun && taken.Count > 0)
         {
             await store.SaveAsync(taken, ct).ConfigureAwait(false);
-            await ChangedAsync(staff, pluginKey, "save", [.. taken.Select(x => x.Id)], ct)
+            await ChangedAsync(staff, packKey, "save", [.. taken.Select(x => x.Id)], ct)
                 .ConfigureAwait(false);
         }
 
         return answers.MoveToImmutable();
     }
 
-    public async Task<bool> DeleteAsync(PlayerId staff, string trackId, CancellationToken ct) =>
-        (await DeleteManyAsync([trackId], staff, pluginKey: null, ct).ConfigureAwait(false))[0];
-
-    /// <summary>
-    /// Removes tracks as one change, each answering whether it was there to remove, in the order
-    /// given. Players' progress on a removed track stays, for a track of the same id.
-    /// </summary>
-    public async Task<ImmutableArray<bool>> DeleteManyAsync(
-        IReadOnlyList<string> trackIds,
-        PlayerId staff,
-        string? pluginKey,
-        CancellationToken ct
-    )
+    public async Task<bool> DeleteAsync(PlayerId staff, string trackId, CancellationToken ct)
     {
-        var answers = ImmutableArray.CreateBuilder<bool>(trackIds.Count);
+        if (!await store.DeleteAsync(trackId, ct).ConfigureAwait(false))
+            return false;
 
-        foreach (var trackId in trackIds)
-            answers.Add(await store.DeleteAsync(trackId, ct).ConfigureAwait(false));
+        await ChangedAsync(staff, packKey: null, "delete", [trackId], ct).ConfigureAwait(false);
 
-        var removed = trackIds.Where((_, i) => answers[i]).ToList();
-
-        if (removed.Count > 0)
-            await ChangedAsync(staff, pluginKey, "delete", removed, ct).ConfigureAwait(false);
-
-        return answers.MoveToImmutable();
-    }
-
-    /// <summary>
-    /// Which of these tracks a player has points on or bought the premium of: a track somebody
-    /// is on is theirs to finish.
-    /// </summary>
-    public async Task<HashSet<string>> InProgressAsync(
-        IReadOnlyCollection<string> trackIds,
-        CancellationToken ct
-    )
-    {
-        var db = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbScope = db.ConfigureAwait(false);
-
-        return
-        [
-            .. await db
-                .PlayerRewardTracks.AsNoTracking()
-                .Where(x => trackIds.Contains(x.TrackId) && (x.Points > 0 || x.Premium))
-                .Select(x => x.TrackId)
-                .Distinct()
-                .ToListAsync(ct)
-                .ConfigureAwait(false),
-        ];
+        return true;
     }
 
     /// <summary>
@@ -233,7 +189,7 @@ public sealed class AdminRewardTracks(
     )
     {
         await store.ReorderAsync(trackIds, ct).ConfigureAwait(false);
-        await ChangedAsync(staff, pluginKey: null, "order", trackIds, ct).ConfigureAwait(false);
+        await ChangedAsync(staff, packKey: null, "order", trackIds, ct).ConfigureAwait(false);
 
         return List();
     }
@@ -241,7 +197,7 @@ public sealed class AdminRewardTracks(
     public async Task ReloadAsync(PlayerId staff, CancellationToken ct)
     {
         await store.ReloadAsync(ct).ConfigureAwait(false);
-        await ChangedAsync(staff, pluginKey: null, "reload", [], ct).ConfigureAwait(false);
+        await ChangedAsync(staff, packKey: null, "reload", [], ct).ConfigureAwait(false);
     }
 
     /// <summary>What taking the capture in would do; nothing is changed.</summary>
@@ -265,7 +221,7 @@ public sealed class AdminRewardTracks(
             await store.SaveAsync([.. changed.Select(x => x.Track)], ct).ConfigureAwait(false);
             await ChangedAsync(
                     staff,
-                    pluginKey: null,
+                    packKey: null,
                     "import",
                     [.. changed.Select(x => x.Track.Id)],
                     ct
@@ -509,13 +465,13 @@ public sealed class AdminRewardTracks(
     }
 
     /// <summary>
-    /// Logs the change and sends the players online the tracks again. One a plugin's content
-    /// made is logged from <see cref="AdminActionLog.PLUGIN_SOURCE"/>, with the plugin named
-    /// after the tracks.
+    /// Logs the change and sends the players online the tracks again. One a pack made
+    /// is logged from <see cref="AdminActionLog.PACK_SOURCE"/>, with the pack named after the
+    /// tracks.
     /// </summary>
     private async Task ChangedAsync(
         PlayerId staff,
-        string? pluginKey,
+        string? packKey,
         string what,
         IReadOnlyList<string> trackIds,
         CancellationToken ct
@@ -527,10 +483,10 @@ public sealed class AdminRewardTracks(
                 staff,
                 string.Join(
                     ' ',
-                    [what, .. trackIds, .. pluginKey is null ? [] : new[] { "for", pluginKey }]
+                    [what, .. trackIds, .. packKey is null ? [] : new[] { "for", packKey }]
                 ),
                 CommandOutcome.Completed,
-                pluginKey is null ? AdminActionLog.SOURCE : AdminActionLog.PLUGIN_SOURCE,
+                packKey is null ? AdminActionLog.SOURCE : AdminActionLog.PACK_SOURCE,
                 ct
             )
             .ConfigureAwait(false);

@@ -3,8 +3,8 @@ using FluentAssertions;
 using Turbo.Achievements;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players.Wallet;
-using Turbo.Primitives.Plugins.Enums;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -69,11 +69,10 @@ public sealed class HabboAchievementsTests : IDisposable
               "reducer": "Counter", "state": "Disabled",
               "levels": [{ "requirement": 1, "badgeCode": "ACH_Walker1" }]
             }]
-            """,
-            Ct
+            """
         );
 
-        report.Sections.Single().Items.Single().Outcome.Should().Be(PluginContentOutcome.Given);
+        report.Sections.Single().Items.Single().Outcome.Should().Be(PackOutcome.Given);
         _hotel
             .Catalog.Current.Single(x => x.Key == "online")
             .State.Should()

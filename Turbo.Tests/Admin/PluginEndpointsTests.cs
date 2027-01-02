@@ -14,7 +14,6 @@ using Turbo.Gamedata.ClientModules;
 using Turbo.Gamedata.Configuration;
 using Turbo.Plugins;
 using Turbo.Plugins.Configuration;
-using Turbo.Plugins.Content;
 using Turbo.Plugins.Data;
 using Turbo.Plugins.Sources;
 using Turbo.Primitives.Admin.Snapshots;
@@ -22,7 +21,6 @@ using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
 using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
 using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Runtime.GitHub;
 using Turbo.Tests.Support;
@@ -49,9 +47,6 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
     );
     private readonly int _port;
     private readonly IHostedService _server;
-
-    /// <summary>The one kind of content this hotel's plugins can bring.</summary>
-    private readonly NotesContentSection _notes = new();
 
     private PluginAdministration _plugins;
     private PluginSources _sources = null!;
@@ -92,28 +87,6 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
                 (string)call.Args[0]!,
                 (string)call.Args[1]!,
                 (Func<PluginPackage, string?>)call.Args[2]!,
-                (PluginContentOptions)call.Args[3]!,
-                Ct
-            );
-        _fakes.Handlers["PlanRollbackAsync"] = call =>
-            _plugins.PlanRollbackAsync(
-                (string)call.Args[0]!,
-                (string)call.Args[1]!,
-                (Func<PluginPackage, string?>)call.Args[2]!,
-                (PluginContentOptions)call.Args[3]!,
-                Ct
-            );
-        _fakes.Handlers["get_ContentSections"] = _ => _plugins.ContentSections;
-        _fakes.Handlers["ContentKeysAsync"] = call =>
-            _plugins.ContentKeysAsync((string)call.Args[0]!, Ct);
-        _fakes.Handlers["ContentOfAsync"] = call =>
-            _plugins.ContentOfAsync((string)call.Args[0]!, Ct);
-        _fakes.Handlers["InstallContentAsync"] = call =>
-            _plugins.InstallContentAsync(
-                (string)call.Args[0]!,
-                (Func<PluginPackage, string?>)call.Args[1]!,
-                (PluginContentOptions)call.Args[2]!,
-                (bool)call.Args[3]!,
                 Ct
             );
         _fakes.Handlers["get_AllowedOwners"] = _ => _sources.AllowedOwners;
@@ -131,14 +104,6 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
             _plugins.InstallAsync(
                 (Stream)call.Args[0]!,
                 (Func<PluginPackage, string?>)call.Args[1]!,
-                (PluginContentOptions)call.Args[2]!,
-                Ct
-            );
-        _fakes.Handlers["PlanInstallAsync"] = call =>
-            _plugins.PlanInstallAsync(
-                (Stream)call.Args[0]!,
-                (Func<PluginPackage, string?>)call.Args[1]!,
-                (PluginContentOptions)call.Args[2]!,
                 Ct
             );
         _fakes.Handlers["PlanUninstallAsync"] = call =>
@@ -480,294 +445,6 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
     }
 
     /// <summary>
-    /// Content goes into the hotel's own tables (docs/packs.md), so a package that brings a
-    /// section needs the node the panel's page for that data needs, besides the one for plugins.
-    /// </summary>
-    [Fact]
-    public async Task A_package_with_content_needs_its_sections_node_and_a_plan_installs_nothing()
-    {
-        _holds = node =>
-            node is not (PermissionNodes.Admin.PLUGINS_INSTALL or NotesContentSection.INSTALL_NODE);
-        await _server.StartAsync(Ct);
-
-        var package = Package(
-            ("manifest.json", Manifest("sample", "Sample")),
-            ("content/notes.json", """[{ "name": "a", "text": "one" }]""")
-        );
-
-        // The plan is refused as the install is, and a refused plan is on record too.
-        foreach (var plan in new[] { true, false })
-        {
-            var refused = await InstallAsync(package, plan);
-
-            refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await JsonAsync(refused))
-                .GetProperty("message")
-                .GetString()
-                .Should()
-                .Be(
-                    $"Sample brings notes (its content folder): installing it needs {NotesContentSection.INSTALL_NODE} too."
-                );
-        }
-
-        var section = (
-            await JsonAsync(await SendAsync(HttpMethod.Get, "/api/admin/plugins/content-sections"))
-        )
-            .EnumerateArray()
-            .Single();
-
-        (
-            section.GetProperty("name").GetString(),
-            section.GetProperty("canInstall").GetBoolean(),
-            section.GetProperty("canExport").GetBoolean(),
-            section.GetProperty("listed").GetBoolean()
-        )
-            .Should()
-            .Be(("notes", false, true, true));
-
-        _holds = node => node != PermissionNodes.Admin.PLUGINS_INSTALL;
-
-        var planned = await InstallAsync(package, plan: true);
-
-        planned.StatusCode.Should().Be(HttpStatusCode.OK);
-        Outcome(await JsonAsync(planned)).Should().Be(("a", "given"));
-        Directory.EnumerateFileSystemEntries(_folder).Should().BeEmpty();
-        _notes.Rows.Should().BeEmpty();
-
-        var installed = await InstallAsync(package);
-        var body = await JsonAsync(installed);
-
-        installed.StatusCode.Should().Be(HttpStatusCode.OK);
-        Outcome(body).Should().Be(("a", "given"));
-        body.GetProperty("content").GetProperty("summary").GetString().Should().Be("1 added");
-        _notes.TextOf("a").Should().Be("one");
-
-        // A plan that went through changed nothing, so it is not on record.
-        Log()
-            .Should()
-            .Equal([
-                ("install plan sample 1.2.3", "refused"),
-                ("install sample 1.2.3", "refused"),
-                ("install sample 1.2.3", "completed"),
-            ]);
-    }
-
-    [Fact]
-    public async Task How_a_plugins_rooms_are_built_is_said_with_the_install_and_whose_they_are_is_kept()
-    {
-        await _server.StartAsync(Ct);
-
-        var installed = await InstallAsync(
-            Package(
-                ("manifest.json", Manifest("sample", "Sample")),
-                ("content/notes.json", """[{ "name": "a", "text": "one" }]""")
-            ),
-            fields: [("roomOwner", "Alice"), ("roomsWithoutMissingFurni", "true")]
-        );
-
-        (await JsonAsync(installed))
-            .GetProperty("content")
-            .GetProperty("roomOwner")
-            .GetString()
-            .Should()
-            .Be("Alice");
-        _notes
-            .Asked.Should()
-            .BeEquivalentTo(new { RoomOwner = "Alice", RoomsWithoutMissingFurni = true });
-
-        // Said of one install only; whose the rooms are is asked once.
-        const string CONTENT = "/api/admin/plugins/sample/content";
-        var again = await SendJsonAsync(HttpMethod.Post, CONTENT, new { });
-
-        (await JsonAsync(again))
-            .GetProperty("content")
-            .GetProperty("roomOwner")
-            .GetString()
-            .Should()
-            .Be("Alice");
-        _notes
-            .Asked.Should()
-            .BeEquivalentTo(new { RoomOwner = "Alice", RoomsWithoutMissingFurni = false });
-
-        await SendJsonAsync(
-            HttpMethod.Post,
-            CONTENT,
-            new
-            {
-                roomOwner = "Bob",
-                roomsWithoutMissingFurni = true,
-                dryRun = true,
-            }
-        );
-
-        _notes
-            .Asked.Should()
-            .BeEquivalentTo(new { RoomOwner = "Bob", RoomsWithoutMissingFurni = true });
-        (await LedgerAsync())
-            .GetProperty("roomOwner")
-            .GetString()
-            .Should()
-            .Be("Alice", "a plan changes nothing");
-
-        // An empty name is the hotel's owner again.
-        await SendJsonAsync(HttpMethod.Post, CONTENT, new { roomOwner = "" });
-
-        (await LedgerAsync()).GetProperty("roomOwner").ValueKind.Should().Be(JsonValueKind.Null);
-
-        async Task<JsonElement> LedgerAsync() =>
-            (await JsonAsync(await SendAsync(HttpMethod.Get, CONTENT))).GetProperty("ledger");
-    }
-
-    [Fact]
-    public async Task An_installed_plugins_content_is_shown_and_installed_again_with_its_sections_node()
-    {
-        await _server.StartAsync(Ct);
-        await InstallAsync(
-            Package(
-                ("manifest.json", Manifest("sample", "Sample")),
-                ("content/notes.json", """[{ "name": "a", "text": "one" }]""")
-            )
-        );
-        _notes.Put("a", "staff's");
-
-        var status = await JsonAsync(
-            await SendAsync(HttpMethod.Get, "/api/admin/plugins/sample/content")
-        );
-
-        status.GetProperty("brings")[0].GetString().Should().Be("notes");
-        (
-            status.GetProperty("version").GetString(),
-            status.GetProperty("ledger").GetProperty("version").GetString()
-        )
-            .Should()
-            .Be(("1.2.3", "1.2.3"));
-
-        const string CONTENT = "/api/admin/plugins/sample/content";
-        var planned = await SendJsonAsync(HttpMethod.Post, CONTENT, new { dryRun = true });
-
-        Outcome(await JsonAsync(planned)).Should().Be(("a", "kept"));
-
-        var forced = await SendJsonAsync(HttpMethod.Post, CONTENT, new { overwrite = true });
-
-        Outcome(await JsonAsync(forced)).Should().Be(("a", "updated"));
-        _notes.TextOf("a").Should().Be("one");
-
-        _holds = node =>
-            node is not (PermissionNodes.Admin.PLUGINS_INSTALL or NotesContentSection.INSTALL_NODE);
-
-        (await SendJsonAsync(HttpMethod.Post, CONTENT, new { }))
-            .StatusCode.Should()
-            .Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Get, "/api/admin/plugins/nope/content"))
-            .StatusCode.Should()
-            .Be(HttpStatusCode.NotFound);
-        Log()
-            .Should()
-            .Equal([
-                ("install sample 1.2.3", "completed"),
-                ("content install sample", "completed"),
-                ("content install sample", "refused"),
-            ]);
-    }
-
-    [Fact]
-    public async Task The_hotels_rows_are_listed_and_packaged_only_with_the_sections_export_node()
-    {
-        const string KEYS = "/api/admin/plugins/content-sections/notes";
-        const string PACKAGE = "/api/admin/plugins/hotel/package";
-
-        PluginExportRequest? asked = null;
-        var port = TestPorts.Free();
-        var body = new
-        {
-            key = "mine",
-            name = "Mine",
-            version = "1.0.0",
-            content = new[] { new { section = "notes", keys = new[] { "a" } } },
-        };
-
-        _notes.Put("a", "one");
-        _fakes.Handlers["ExportAsync"] = call =>
-        {
-            asked = (PluginExportRequest)call.Args[1]!;
-            return Task.FromResult<byte[]?>([1, 2, 3]);
-        };
-
-        var (server, _, _) = AdminApiServerTests.Build(
-            $"http://127.0.0.1:{port}",
-            _fakes,
-            NullLoggerFactory.Instance,
-            configure: services => services.AddSingleton(_fakes.Create<IHotelDataPlugin>())
-        );
-
-        await server.StartAsync(Ct);
-
-        try
-        {
-            async Task<HttpResponseMessage> AskAsync(HttpMethod method, string path)
-            {
-                var request = new HttpRequestMessage(method, $"http://127.0.0.1:{port}{path}");
-
-                request.Headers.Authorization = new("Bearer", "a-session");
-
-                if (method == HttpMethod.Post)
-                    request.Content = new StringContent(
-                        JsonSerializer.Serialize(body),
-                        Encoding.UTF8,
-                        "application/json"
-                    );
-
-                return await _client.SendAsync(request, Ct);
-            }
-
-            (await JsonAsync(await AskAsync(HttpMethod.Get, KEYS)))
-                .GetProperty("keys")[0]
-                .GetString()
-                .Should()
-                .Be("a");
-            (await AskAsync(HttpMethod.Post, PACKAGE)).StatusCode.Should().Be(HttpStatusCode.OK);
-            asked!.Content!.Value.Single().Should().BeEquivalentTo(new { Section = "notes" });
-            asked.Content.Value.Single().Keys!.Value.Should().Equal("a");
-
-            _holds = node => node != NotesContentSection.EXPORT_NODE;
-            asked = null;
-
-            (await AskAsync(HttpMethod.Get, KEYS)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-
-            var refused = await AskAsync(HttpMethod.Post, PACKAGE);
-
-            refused.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-            (await JsonAsync(refused))
-                .GetProperty("message")
-                .GetString()
-                .Should()
-                .Be($"Packaging the hotel's notes needs {NotesContentSection.EXPORT_NODE}.");
-            asked.Should().BeNull();
-            (await AskAsync(HttpMethod.Get, "/api/admin/plugins/content-sections/stickers"))
-                .StatusCode.Should()
-                .Be(HttpStatusCode.NotFound);
-            Log()
-                .Should()
-                .Equal([
-                    ("package hotel as mine 1.0.0", "completed"),
-                    ("package hotel as mine 1.0.0", "refused"),
-                ]);
-        }
-        finally
-        {
-            await server.StopAsync(CancellationToken.None);
-        }
-    }
-
-    /// <summary>The one item of the one section of an answer's content report, and what became of it.</summary>
-    private static (string? Key, string? Outcome) Outcome(JsonElement answer)
-    {
-        var item = answer.GetProperty("content").GetProperty("sections")[0].GetProperty("items")[0];
-
-        return (item.GetProperty("key").GetString(), item.GetProperty("outcome").GetString());
-    }
-
-    /// <summary>
     /// A data plugin runs no code on either side (docs/plugin-data.md), so the node that guards
     /// server code does not guard it: staff who manage plugins install one. Anything that would
     /// put code in place, or take a plugin's code away, still needs admin.plugins.install.
@@ -1013,11 +690,8 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         var options = Options.Create(
             new PluginConfig { PluginFolderPath = _folder, UploadEnabled = _uploadEnabled }
         );
-        var host = new ServiceCollection()
-            .AddSingleton<IContentSection>(_notes)
-            .BuildServiceProvider();
         var manager = new PluginManager(
-            host,
+            new ServiceCollection().BuildServiceProvider(),
             new AssemblyProcessor([]),
             options,
             NullLogger<PluginManager>.Instance
@@ -1028,17 +702,11 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
             TestDatabaseDump.Create(),
             NullLogger<PluginTables>.Instance
         );
-        var ledger = new PluginContentLedger(_db);
-        var content = new PluginContent(host, ledger, NullLogger<PluginContent>.Instance);
         var plugins = new PluginAdministration(
             manager,
             tables,
-            [
-                tables,
-                new PluginContentData(content, ledger, NullLogger<PluginContentData>.Instance),
-            ],
-            NullLogger<PluginAdministration>.Instance,
-            content
+            [tables],
+            NullLogger<PluginAdministration>.Instance
         );
 
         // GitHub is not asked here (PluginSourcesTests asks a stand-in): every request fails.
@@ -1125,11 +793,7 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         ];
     }
 
-    private async Task<HttpResponseMessage> InstallAsync(
-        byte[] package,
-        bool plan = false,
-        params (string Name, string Value)[] fields
-    )
+    private async Task<HttpResponseMessage> InstallAsync(byte[] package)
     {
         var form = new MultipartFormDataContent();
         var file = new ByteArrayContent(package);
@@ -1137,12 +801,9 @@ public sealed class PluginEndpointsTests : IAsyncDisposable
         file.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
         form.Add(file, "file", "plugin.zip");
 
-        foreach (var (name, value) in fields)
-            form.Add(new StringContent(value), name);
-
         var request = new HttpRequestMessage(
             HttpMethod.Post,
-            $"http://127.0.0.1:{_port}/api/admin/plugins/install{(plan ? "/plan" : "")}"
+            $"http://127.0.0.1:{_port}/api/admin/plugins/install"
         )
         {
             Content = form,

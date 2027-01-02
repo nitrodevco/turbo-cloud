@@ -33,6 +33,7 @@ turbo_load_env() {
   TURBO_DEPLOY_ROOT="${TURBO_DEPLOY_ROOT:-$TURBO_SITE_DIR/.deploy}"
   TURBO_PID_FILE="$TURBO_DEPLOY_ROOT/turbo.pid"
   TURBO_PLUGIN_PATH="${TURBO_PLUGIN_PATH:-$TURBO_DEPLOY_ROOT/shared/plugins}"
+  TURBO_PACKS_PATH="${TURBO_PACKS_PATH:-$TURBO_DEPLOY_ROOT/shared/packs}"
   TURBO_ASSETS_PATH="${TURBO_ASSETS_PATH:-$TURBO_DEPLOY_ROOT/shared/assets}"
   TURBO_CAMERA_PATH="${TURBO_CAMERA_PATH:-$TURBO_DEPLOY_ROOT/shared/camera}"
   TURBO_CLIENT_RELEASES_PATH="${TURBO_CLIENT_RELEASES_PATH:-$TURBO_DEPLOY_ROOT/shared/client-releases}"
@@ -216,7 +217,10 @@ turbo_export_app_env() {
   export "TURBO__Turbo__Plugin__PluginFolderPath=$TURBO_PLUGIN_PATH"
   export "TURBO__Turbo__Plugin__HotReloadEnabled=${TURBO_PLUGIN_HOT_RELOAD:-false}"
 
-  # So do the asset bundles: synced and uploaded ones are kept here, and published from here.
+  # So do the files of the content packs staff installed: what waits in one is given from them.
+  export "TURBO__Turbo__Packs__Directory=$TURBO_PACKS_PATH"
+
+  # And the asset bundles: synced and uploaded ones are kept here, and published from here.
   export "TURBO__Turbo__Assets__Directory=$TURBO_ASSETS_PATH"
 
   # And what the camera made: photos players bought, room thumbnails, starter room pictures.

@@ -13,9 +13,9 @@ using Turbo.Achievements.Configuration;
 using Turbo.Database.Context;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Achievements.Enums;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Providers;
 using Turbo.Primitives.Players.Wallet;
-using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Texts;
 
 namespace Turbo.Achievements;
@@ -189,7 +189,10 @@ public sealed class AchievementCatalog : IAchievementCatalog
 
                     if (!HasBadgeName(texts, level.BadgeCode))
                         names.Add(
-                            $"text {BADGE_NAME}{AchievementBadgeCodes.BaseOf(level.BadgeCode)}"
+                            ContentNames.Text(
+                                AchievementBadgeCodes.NAME_KEY
+                                    + AchievementBadgeCodes.BaseOf(level.BadgeCode)
+                            )
                         );
                 }
 
@@ -490,8 +493,6 @@ public sealed class AchievementCatalog : IAchievementCatalog
             }
     }
 
-    private const string BADGE_NAME = "badge_name_";
-
     /// <summary>The name texts an enabled achievement's badges are checked against, to read at once.</summary>
     private static IEnumerable<string> BadgeNameKeys(
         IEnumerable<AchievementDefinition> definitions
@@ -500,12 +501,15 @@ public sealed class AchievementCatalog : IAchievementCatalog
             .Where(x => x.State == AchievementState.Enabled)
             .SelectMany(x => x.Levels)
             .SelectMany(x => new[] { x.BadgeCode, AchievementBadgeCodes.BaseOf(x.BadgeCode) })
-            .Select(x => BADGE_NAME + x);
+            .Select(x => AchievementBadgeCodes.NAME_KEY + x);
 
     private static bool HasBadgeName(HotelTexts texts, string code) =>
         // The client resolves a badge's exact text first, then its base text with level tokens.
-        texts.TryGetText(BADGE_NAME + code, out _)
-        || texts.TryGetText(BADGE_NAME + AchievementBadgeCodes.BaseOf(code), out _);
+        texts.TryGetText(AchievementBadgeCodes.NAME_KEY + code, out _)
+        || texts.TryGetText(
+            AchievementBadgeCodes.NAME_KEY + AchievementBadgeCodes.BaseOf(code),
+            out _
+        );
 
     /// <summary>The longest value a fact may carry (<c>AchievementFactRecorder</c>), so a longer match could never fire.</summary>
     private const int MAX_FACT_VALUE_LENGTH = 512;

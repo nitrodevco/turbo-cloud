@@ -7,8 +7,8 @@ paths:
   - "Turbo.WebApi/**"
   - "Turbo.Web/Api/**"
   - "Turbo.Admin/Api/AdminApiRoutes.cs"
-  - "Turbo.Plugins/Content/**"
-  - "Turbo.Primitives/Plugins/Content/**"
+  - "Turbo.Packs/**"
+  - "Turbo.Primitives/Packs/**"
   - "Turbo.Admin/Content/Sections/**"
   - "Turbo.Catalog/Content/**"
   - "Turbo.Runtime/Jobs/**"
@@ -17,4 +17,4 @@ paths:
 ---
 Before changing hand items, vending configuration, the furniture library, asset discovery or jobs, a
 panel job, sealed secret or GitHub download, the web host's route sets or a public API route, themes,
-plugin content or AI continuations, read `docs/rules/host-features.md` if you have not this session.
+content packs or AI continuations, read `docs/rules/host-features.md` if you have not this session.

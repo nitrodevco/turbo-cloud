@@ -3,9 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Admin.Catalog;
 using Turbo.Admin.Content.Sections;
@@ -13,35 +11,28 @@ using Turbo.Admin.Media;
 using Turbo.Catalog.Editing;
 using Turbo.Database.Entities.Assets;
 using Turbo.Database.Entities.Catalog;
-using Turbo.Plugins;
-using Turbo.Plugins.Configuration;
-using Turbo.Plugins.Content;
-using Turbo.Plugins.Data;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Packs;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
-using Turbo.Primitives.Plugins.Enums;
-using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
 using Xunit;
-using static Turbo.Primitives.Plugins.Enums.PluginContentOutcome;
+using static Turbo.Primitives.Packs.Enums.PackOutcome;
 using static Turbo.Tests.Catalog.CatalogFixture;
 
 namespace Turbo.Tests.Catalog;
 
 /// <summary>
-/// Catalog pages, the pictures they show and the front page in a plugin's content (<c>docs/packs.md</c>), over
-/// the real plugin manager, ledger, catalog editor and picture stores: a pack's page is made
+/// Catalog pages, the pictures they show and the front page in a pack (<c>docs/packs.md</c>), over
+/// the real installer, ledger, catalog editor and picture stores: a pack's page is made
 /// with its offers under the page it names, the same pack again changes nothing, a newer
-/// version changes the page in place wherever staff moved it, a page waits for the furni it
-/// sells, and a page goes with its plugin's data, its picture after it, unless staff put pages
-/// of their own under it. The front page's featured items are one thing, which open the pack's
+/// version changes the page in place wherever staff moved it, and a page waits for the furni it
+/// sells. The front page's featured items are one thing, which open the pack's
 /// pages and offers by name.
 /// </summary>
 public sealed class CatalogPageContentTests
@@ -152,21 +143,21 @@ public sealed class CatalogPageContentTests
             "1.0.0",
             [Pages("""[{ "name": "pack_chosen", "title": "Chosen" }]""")],
             "chosen-pack",
-            new PluginContentOptions(STAFF) { CatalogParentId = CHILD }
+            new PackInstallOptions(STAFF) { CatalogParentId = CHILD }
         );
         // The page a pack names comes before the one staff chose.
         await hotel.InstallAsync(
             "1.0.0",
             [Pages("""[{ "name": "pack_named", "parent": "secret", "title": "Named" }]""")],
             "named-pack",
-            new PluginContentOptions(STAFF) { CatalogParentId = CHILD }
+            new PackInstallOptions(STAFF) { CatalogParentId = CHILD }
         );
 
         var gone = await hotel.InstallAsync(
             "1.0.0",
             [Pages("""[{ "name": "pack_lost", "title": "Lost" }]""")],
             "lost-pack",
-            new PluginContentOptions(STAFF) { CatalogParentId = 999 }
+            new PackInstallOptions(STAFF) { CatalogParentId = 999 }
         );
         var pages = await hotel.PagesAsync();
 
@@ -192,14 +183,8 @@ public sealed class CatalogPageContentTests
             ]
             """;
 
-        await using var planned = new MemoryStream(
-            PluginPackages.Zip(KEY, "1.0.0", [Pages(pack), Icon("pack_child"), Icon("pack_parent")])
-        );
-        var plan = await hotel.Plugins.PlanInstallAsync(
-            planned,
-            _ => null,
-            new PluginContentOptions(STAFF),
-            Ct
+        var plan = await hotel.Packs.PlanAsync(
+            PackHarness.Zip(KEY, "1.0.0", [Pages(pack), Icon("pack_child"), Icon("pack_parent")])
         );
 
         // The plan says what the install does, and makes nothing.
@@ -261,7 +246,7 @@ public sealed class CatalogPageContentTests
 
         hotel.Catalog.AddDefinition(20, "pack_throne");
 
-        var retried = await hotel.RetryAsync(new PluginContentOptions(STAFF));
+        var retried = await hotel.RetryAsync(new PackInstallOptions(STAFF));
         var pages = await hotel.PagesAsync();
 
         Outcomes(retried, CatalogPageContentSection.NAME)
@@ -324,7 +309,7 @@ public sealed class CatalogPageContentTests
             );
         (await hotel.OfferIdsAsync(page.Id))["chair"].Should().Be(chair);
 
-        // What a page says is its plugin's: one staff changed is kept as theirs.
+        // What a page says is its pack's, one staff changed too, unless they say to leave it.
         await hotel.ChangeAsync(THRONES, x => x.Localization = "Staff's thrones");
 
         var renamed = Pages(
@@ -339,13 +324,18 @@ public sealed class CatalogPageContentTests
             ]
             """
         );
-        var kept = await hotel.InstallAsync("1.2.0", renamed, Picture("pack_header"));
+        var kept = await hotel.InstallAsync(
+            "1.2.0",
+            [renamed, Picture("pack_header")],
+            KEY,
+            PackHarness.Choose(CatalogPageContentSection.NAME, (THRONES, false))
+        );
 
         Outcomes(kept, CatalogPageContentSection.NAME).Should().Equal((THRONES, Kept));
         (await hotel.PagesAsync())[THRONES].Localization.Should().Be("Staff's thrones");
         (await hotel.OffersAsync(page.Id)).Should().HaveCount(2);
 
-        var replaced = await hotel.RetryAsync(new PluginContentOptions(STAFF, Overwrite: true));
+        var replaced = await hotel.RetryAsync(new PackInstallOptions(STAFF));
         var now = (await hotel.PagesAsync())[THRONES];
 
         Outcomes(replaced, CatalogPageContentSection.NAME).Should().Equal((THRONES, Updated));
@@ -365,59 +355,11 @@ public sealed class CatalogPageContentTests
             "1.0.0",
             [Pages(PACK), Picture("pack_header")],
             KEY,
-            new PluginContentOptions(STAFF) { PublishCatalog = true }
+            new PackInstallOptions(STAFF) { PublishCatalog = true }
         );
 
         hotel.Editor.UnpublishedChanges.Should().Be(0);
         hotel.Normal.Current.PagesById.Should().ContainKey((await hotel.PagesAsync())[THRONES].Id);
-    }
-
-    [Fact]
-    public async Task Deleting_the_plugins_data_takes_its_pages_and_pictures_and_leaves_a_page_staff_put_pages_under()
-    {
-        using var hotel = new Hotel();
-
-        await hotel.InstallAsync("1.0.0", Pages(PACK), Picture("pack_header"), Icon(THRONES));
-
-        var page = (await hotel.PagesAsync())[THRONES];
-        var staffs = await hotel.Editor.CreatePageAsync(
-            STAFF,
-            page.Id,
-            new CatalogPageDraft(
-                "Staff's own",
-                "staffs_own",
-                1,
-                "default_3x3",
-                [],
-                [],
-                CatalogPageDisplay.Regular
-            ),
-            Ct
-        );
-
-        // The page stays for the page under it, and its picture for the page that shows it.
-        (await hotel.PlanAsync()).Should().Equal(("Catalog pictures", 0L), ("Catalog pages", 0L));
-
-        (await hotel.Editor.DeletePageAsync(STAFF, staffs.Id, Ct)).Saved.Should().BeTrue();
-
-        // The picture is free once the page that shows it goes first.
-        (await hotel.PlanAsync()).Should().Equal(("Catalog pictures", 1L), ("Catalog pages", 1L));
-
-        var result = await hotel.Plugins.UninstallAsync(
-            KEY,
-            PluginUninstallMode.DeleteData,
-            STAFF,
-            Ct
-        );
-
-        result!.Ok.Should().BeTrue(result.Message);
-        (await hotel.PagesAsync()).Should().NotContainKey(THRONES);
-        (await hotel.OffersAsync(page.Id)).Should().BeEmpty();
-        hotel.HasPicture("pack_header").Should().BeFalse();
-        // What is deleted can't be undone once published: the catalog was kept first.
-        (await hotel.BackupsAsync()).Should().Be(1);
-        // An icon stays in the library, where another page may name its number.
-        hotel.HasIcon(2).Should().BeTrue();
     }
 
     [Fact]
@@ -452,23 +394,23 @@ public sealed class CatalogPageContentTests
             .Equal(("pack_new", Unchanged), ("pack_old", Dropped));
         (await hotel.PagesAsync()).Should().ContainKey("pack_old");
 
-        var pruned = await hotel.RetryAsync(new PluginContentOptions(STAFF) { Prune = true });
+        var pruned = await hotel.RetryAsync(new PackInstallOptions(STAFF) { Prune = true });
 
         Outcomes(pruned, CatalogPageContentSection.NAME)
             .Should()
             .Equal(("pack_new", Unchanged), ("pack_old", Pruned));
         (await hotel.PagesAsync()).Should().NotContainKey("pack_old");
         (await hotel.OffersAsync(old)).Should().BeEmpty();
+        // What is deleted can't be undone once published: the catalog was kept first.
         (await hotel.BackupsAsync()).Should().Be(1);
-        // The hotel holds one page of the plugin's now.
-        (await hotel.PlanAsync()).Should().Equal(("Catalog pages", 1L));
+        (await hotel.Packs.LedgerAsync(KEY)).Should().Equal(("pack_new", Given));
     }
 
     [Fact]
     public async Task A_publish_asked_for_follows_the_pages_an_install_deletes_and_its_front_page()
     {
         using var hotel = new Hotel();
-        var publish = new PluginContentOptions(STAFF) { PublishCatalog = true };
+        var publish = new PackInstallOptions(STAFF) { PublishCatalog = true };
         var kept = Pages("""[{ "name": "pack_new", "title": "New" }]""");
 
         await hotel.InstallAsync(
@@ -557,7 +499,7 @@ public sealed class CatalogPageContentTests
         var made = JsonNode
             .Parse(
                 (
-                    await hotel.Content.ExportAsync(
+                    await hotel.Packs.Installer.ExportAsync(
                         [new ContentSelection(CatalogFrontPageContentSection.NAME, null)],
                         Ct
                     )
@@ -570,7 +512,7 @@ public sealed class CatalogPageContentTests
             .Should()
             .Equal((THRONES, null), (THRONES, "chair"), (null, null));
 
-        // Staff set a front page of their own: a newer pack leaves it.
+        // Staff set a front page of their own, and keep it as they install a newer pack.
         (
             await hotel.Editor.SaveFeaturedItemsAsync(
                 STAFF,
@@ -591,10 +533,17 @@ public sealed class CatalogPageContentTests
 
         var kept = await hotel.InstallAsync(
             "1.1.0",
-            Pages(PACK),
-            Picture("pack_header"),
-            FrontPage(
-                """[{ "featured": [{ "title": "New", "image": "", "page": "pack_thrones" }] }]"""
+            [
+                Pages(PACK),
+                Picture("pack_header"),
+                FrontPage(
+                    """[{ "featured": [{ "title": "New", "image": "", "page": "pack_thrones" }] }]"""
+                ),
+            ],
+            KEY,
+            PackHarness.Choose(
+                CatalogFrontPageContentSection.NAME,
+                (CatalogFrontPageContentSection.KEY, false)
             )
         );
 
@@ -615,7 +564,10 @@ public sealed class CatalogPageContentTests
                 ),
             ],
             KEY,
-            new PluginContentOptions(STAFF, Overwrite: true)
+            PackHarness.Choose(
+                CatalogFrontPageContentSection.NAME,
+                (CatalogFrontPageContentSection.KEY, true)
+            )
         );
 
         Reasons(refused, CatalogFrontPageContentSection.NAME)
@@ -630,20 +582,18 @@ public sealed class CatalogPageContentTests
                 .Select(x => $$"""{ "title": "Item {{x}}", "page": "pack_thrones" }""")
         );
 
-        await using var package = new MemoryStream(
-            PluginPackages.Zip(
+        var plan = await hotel.Packs.PlanAsync(
+            PackHarness.Zip(
                 KEY,
                 "1.3.0",
                 Pages(PACK),
                 Picture("pack_header"),
                 FrontPage($$"""[{ "featured": [{{five}}] }]""")
+            ),
+            PackHarness.Choose(
+                CatalogFrontPageContentSection.NAME,
+                (CatalogFrontPageContentSection.KEY, true)
             )
-        );
-        var plan = await hotel.Plugins.PlanInstallAsync(
-            package,
-            _ => null,
-            new PluginContentOptions(STAFF, Overwrite: true),
-            Ct
         );
 
         Reasons(plan, CatalogFrontPageContentSection.NAME)
@@ -652,7 +602,7 @@ public sealed class CatalogPageContentTests
     }
 
     [Fact]
-    public async Task A_front_page_waits_for_the_page_it_opens_follows_it_in_and_goes_with_the_plugins_data()
+    public async Task A_front_page_waits_for_the_page_it_opens_and_follows_it_in()
     {
         using var hotel = new Hotel();
 
@@ -684,24 +634,12 @@ public sealed class CatalogPageContentTests
 
         // The furni arrives: the page that waited for it is made, and the front page after it.
         hotel.Catalog.AddDefinition(20, "pack_throne");
-        await hotel.Content.ArrivedAsync([ContentNames.Furni("pack_throne")], Ct);
+        await hotel.Packs.Installer.ArrivedAsync([ContentNames.Furni("pack_throne")], Ct);
 
         var page = (await hotel.PagesAsync())[THRONES];
         var throne = (await hotel.OfferIdsAsync(page.Id))["pack_throne"];
 
         (await hotel.FeaturedAsync()).Should().Equal($"1 Thrones  Offer {throne}");
-        (await hotel.PlanAsync()).Should().Equal(("Catalog pages", 1L), ("Catalog front page", 1L));
-
-        var result = await hotel.Plugins.UninstallAsync(
-            KEY,
-            PluginUninstallMode.DeleteData,
-            STAFF,
-            Ct
-        );
-
-        result!.Ok.Should().BeTrue(result.Message);
-        (await hotel.FeaturedAsync()).Should().BeEmpty();
-        (await hotel.PagesAsync()).Should().NotContainKey(THRONES);
     }
 
     [Fact]
@@ -711,7 +649,7 @@ public sealed class CatalogPageContentTests
 
         await hotel.InstallAsync("1.0.0", Pages(PACK), Picture("pack_header"), Icon(THRONES));
 
-        var files = await hotel.Content.ExportAsync(
+        var files = await hotel.Packs.Installer.ExportAsync(
             [
                 new ContentSelection(CatalogImageContentSection.NAME, null),
                 new ContentSelection(CatalogPageContentSection.NAME, [THRONES]),
@@ -748,7 +686,7 @@ public sealed class CatalogPageContentTests
             .Should()
             .Equal(await hotel.OffersAsync((await hotel.PagesAsync())[THRONES].Id));
 
-        // On the hotel it was made from, another plugin with the same files finds all of it.
+        // On the hotel it was made from, another pack with the same files finds all of it.
         var here = await hotel.InstallAsync("1.0.0", exported, "exported");
 
         Outcomes(here, CatalogImageContentSection.NAME).Should().Equal(("pack_header", Adopted));
@@ -806,7 +744,7 @@ public sealed class CatalogPageContentTests
                 ("content/catalog-images/pack_notes.txt", "notes"u8.ToArray()),
             ],
             KEY,
-            new PluginContentOptions(STAFF, Overwrite: true)
+            PackHarness.Choose(CatalogImageContentSection.NAME, ("habbo_header", true))
         );
 
         Outcomes(report, CatalogPageContentSection.NAME)
@@ -825,14 +763,14 @@ public sealed class CatalogPageContentTests
                 "The page's name is letters, digits, _ and - only."
             );
         Faults(report, CatalogPageContentSection.NAME).Should().Equal("item 1", "item 2", "item 3");
-        // Habbo's picture is never a plugin's, whatever staff asked to be replaced.
+        // Habbo's picture is never a pack's, whatever staff asked to be replaced.
         Outcomes(report, CatalogImageContentSection.NAME)
             .Should()
             .Equal(("habbo_header", Refused), ("pack_fake", Refused), ("pack_header", Given));
         Reasons(report, CatalogImageContentSection.NAME)
             .Should()
             .Equal(
-                "It is Habbo's picture: a plugin adds pictures and never replaces Habbo's.",
+                "It is Habbo's picture: a pack adds pictures and never replaces Habbo's.",
                 "pack_fake.gif is not a GIF or a PNG."
             );
         Faults(report, CatalogImageContentSection.NAME).Should().Equal("pack_notes.txt");
@@ -868,16 +806,16 @@ public sealed class CatalogPageContentTests
         return png;
     }
 
-    private static PluginContentSectionReport SectionOf(PluginActionResult result, string name) =>
-        result.Content!.Sections.Single(x => x.Section == name);
+    private static PackSectionReport SectionOf(PackResult result, string name) =>
+        result.Report!.Sections.Single(x => x.Section == name);
 
-    private static (string Key, PluginContentOutcome Outcome)[] Outcomes(
-        PluginActionResult result,
+    private static (string Key, PackOutcome Outcome)[] Outcomes(
+        PackResult result,
         string section
     ) => [.. SectionOf(result, section).Items.Select(x => (x.Key, x.Outcome))];
 
     /// <summary>Why each item the section refused was.</summary>
-    private static string[] Reasons(PluginActionResult result, string section) =>
+    private static string[] Reasons(PackResult result, string section) =>
         [
             .. SectionOf(result, section)
                 .Items.Where(x => x.Outcome == Refused)
@@ -885,28 +823,22 @@ public sealed class CatalogPageContentTests
                 .OfType<string>(),
         ];
 
-    private static string[] Faults(PluginActionResult result, string section) =>
+    private static string[] Faults(PackResult result, string section) =>
         [.. SectionOf(result, section).Faults.Select(x => x.Item)];
 
     /// <summary>
-    /// A hotel whose catalog editor, picture stores and plugin system are the real ones, over
-    /// the small catalog of <see cref="CatalogFixture"/>, an asset folder and a plugins folder
-    /// of its own.
+    /// A hotel whose catalog editor, picture stores and packs are the real ones, over the small
+    /// catalog of <see cref="CatalogFixture"/> and an asset folder of its own.
     /// </summary>
     private sealed class Hotel : IDisposable
     {
         private readonly AssetFolder _assets;
-        private readonly string _folder = Path.Combine(
-            Path.GetTempPath(),
-            "turbo-catalog-content-" + Guid.NewGuid().ToString("N")
-        );
 
         // SQLite generates no ids for rows inserted whole.
         private int _lastId = 1000;
 
         public Hotel()
         {
-            Directory.CreateDirectory(_folder);
             Catalog.Fakes.Handlers["GetOnlinePlayerIds"] = _ => (IReadOnlyCollection<PlayerId>)[];
             Normal = Catalog.NormalProvider();
             Editor = new CatalogEditService(
@@ -932,53 +864,18 @@ public sealed class CatalogPageContentTests
                 TimeProvider.System,
                 NullLogger<MediaLibrary>.Instance
             );
-            var ledger = new PluginContentLedger(Catalog.Db);
-            var host = new ServiceCollection()
-                .AddSingleton<IContentSection>(
-                    new CatalogImageContentSection(images, _assets.Store)
-                )
-                .AddSingleton<IContentSection>(
-                    new CatalogPageContentSection(
-                        Editor,
-                        new CatalogPageContentRows(Catalog.Db, Catalog.Definitions, media),
-                        media,
-                        _assets.Store,
-                        Catalog.Definitions
-                    )
-                )
-                .AddSingleton<IContentSection>(
-                    new CatalogFrontPageContentSection(Editor, Catalog.Db)
-                )
-                .AddSingleton(sp => new PluginContent(
-                    sp,
-                    ledger,
-                    NullLogger<PluginContent>.Instance
-                ))
-                .AddSingleton(sp => new PluginManager(
-                    sp,
-                    new AssemblyProcessor([]),
-                    Options.Create(
-                        new PluginConfig { PluginFolderPath = _folder, UploadEnabled = true }
-                    ),
-                    NullLogger<PluginManager>.Instance
-                ))
-                .BuildServiceProvider();
-            var tables = new PluginTables(
-                Catalog.Db,
-                TestDatabaseDump.Create(),
-                NullLogger<PluginTables>.Instance
-            );
 
-            Content = host.GetRequiredService<PluginContent>();
-            Plugins = new PluginAdministration(
-                host.GetRequiredService<PluginManager>(),
-                tables,
-                [
-                    tables,
-                    new PluginContentData(Content, ledger, NullLogger<PluginContentData>.Instance),
-                ],
-                NullLogger<PluginAdministration>.Instance,
-                Content
+            Packs = new PackHarness(
+                Catalog.Db,
+                new CatalogImageContentSection(images, _assets.Store),
+                new CatalogPageContentSection(
+                    Editor,
+                    new CatalogPageContentRows(Catalog.Db, Catalog.Definitions, media),
+                    media,
+                    _assets.Store,
+                    Catalog.Definitions
+                ),
+                new CatalogFrontPageContentSection(Editor, Catalog.Db)
             );
         }
 
@@ -988,64 +885,31 @@ public sealed class CatalogPageContentTests
 
         public Turbo.Catalog.Providers.CatalogSnapshotProvider<Turbo.Primitives.Catalog.Tags.NormalCatalog> Normal { get; }
 
-        public PluginContent Content { get; }
-
-        public PluginAdministration Plugins { get; }
+        public PackHarness Packs { get; }
 
         public void Dispose()
         {
             _assets.Dispose();
+            Packs.Dispose();
             Catalog.Dispose();
-
-            if (Directory.Exists(_folder))
-                Directory.Delete(_folder, recursive: true);
         }
 
-        /// <summary>Staff install the plugin at a version, its content these files.</summary>
-        public Task<PluginActionResult> InstallAsync(
+        /// <summary>Staff install the pack at a version, holding these files.</summary>
+        public Task<PackResult> InstallAsync(
             string version,
             params (string Name, byte[] Data)[] files
         ) => InstallAsync(version, files, KEY);
 
-        public async Task<PluginActionResult> InstallAsync(
+        public Task<PackResult> InstallAsync(
             string version,
             (string Name, byte[] Data)[] files,
             string key,
-            PluginContentOptions? options = null
-        )
-        {
-            await using var package = new MemoryStream(PluginPackages.Zip(key, version, files));
-            var result = await Plugins.InstallAsync(
-                package,
-                _ => null,
-                options ?? new PluginContentOptions(STAFF),
-                Ct
-            );
+            PackInstallOptions? options = null
+        ) => Packs.InstallAsync(PackHarness.Zip(key, version, files), options);
 
-            result.Ok.Should().BeTrue(result.Message);
-
-            return result;
-        }
-
-        /// <summary>Staff install the content of the plugin as it lies in its folder again, as asked.</summary>
-        public async Task<PluginActionResult> RetryAsync(PluginContentOptions options)
-        {
-            var result = (
-                await Plugins.InstallContentAsync(KEY, _ => null, options, dryRun: false, Ct)
-            )!;
-
-            result.Ok.Should().BeTrue(result.Message);
-
-            return result;
-        }
-
-        /// <summary>How many rows of each section deleting the plugin's data would take.</summary>
-        public async Task<(string Name, long Count)[]> PlanAsync() =>
-            [
-                .. (await Plugins.PlanUninstallAsync(KEY, Ct))!
-                    .Data.Where(x => x.Kind == PluginDataKind.Content)
-                    .Select(x => (x.Name, x.Count)),
-            ];
+        /// <summary>Staff install the pack again, as asked.</summary>
+        public Task<PackResult> RetryAsync(PackInstallOptions options) =>
+            Packs.InstallAgainAsync(options, KEY);
 
         /// <summary>A catalog picture of Habbo's, as a sync brought it.</summary>
         public void HabboHasPicture(string name)

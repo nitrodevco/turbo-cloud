@@ -3,7 +3,6 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Primitives.Plugins;
 
@@ -61,20 +60,8 @@ public sealed record PluginTemplatePatch(string Template, JsonElement Ops, int? 
 /// </summary>
 public sealed record PluginWindow(string Name, string? Title, string? Url, JsonElement? File);
 
-/// <summary>
-/// A plugin made from the hotel's changes, as the panel names it. <see cref="Content"/> is the
-/// hotel data to put in its <c>content/</c> folder, section by section; none when it is null.
-/// With <see cref="ContentOnly"/> the new plugin is a pack: it holds that data and nothing of the
-/// plugin it is made from, so a hotel's room models travel without its window patches.
-/// </summary>
-public sealed record PluginExportRequest(
-    string Key,
-    string Name,
-    string Version,
-    string? Author,
-    ImmutableArray<ContentSelection>? Content = null,
-    bool ContentOnly = false
-);
+/// <summary>A plugin made from the hotel's changes, as the panel names it.</summary>
+public sealed record PluginExportRequest(string Key, string Name, string Version, string? Author);
 
 /// <summary>
 /// The no-code side of plugins (<c>docs/plugin-data.md</c>): the hotel's own data plugin
@@ -216,11 +203,9 @@ public interface IHotelDataPlugin
     /// A data plugin's package, made from the plugin <paramref name="pluginKey"/> as this hotel has
     /// it: its files under the request's key, name and version, a theme's style properties defaulting
     /// to the hotel's values (and the images staff uploaded for them in it), the hotel's own plugin
-    /// with only its enabled patches. With <see cref="PluginExportRequest.Content"/>, the hotel's
-    /// rows of each section chosen are written into its <c>content/</c>, over what the plugin
-    /// has of that section (<c>docs/packs.md</c>). Throws <see cref="System.ArgumentException"/>
-    /// for a key the plugin folder can't take, a plugin with code (its author's package is the
-    /// one to share), or content the hotel has not; null for no plugin with the key.
+    /// with only its enabled patches. Throws <see cref="System.ArgumentException"/> for a key the
+    /// plugin folder can't take, or a plugin with code (its author's package is the one to share);
+    /// null for no plugin with the key.
     /// </summary>
     public Task<byte[]?> ExportAsync(
         string pluginKey,

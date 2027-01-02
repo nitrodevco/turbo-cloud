@@ -193,42 +193,17 @@ public sealed class AdminRecyclerEditorTests : IDisposable
     }
 
     [Fact]
-    public async Task A_level_staff_delete_goes_with_its_prizes_and_one_a_plugin_takes_back_leaves_them()
+    public async Task A_level_staff_delete_goes_with_its_prizes()
     {
-        var first = await LevelAsync(1, 1);
+        await LevelAsync(1, 3);
+
         var second = await LevelAsync(2, 40);
 
         await PrizeAsync(1, "chair");
         await PrizeAsync(1, "poster");
         await PrizeAsync(2, "pet5");
 
-        // A plugin takes back the level it gave: the prizes under it are not its to take, and
-        // wait under the level's number.
-        var planned = await _editor.DeleteLevelsAsync(
-            [first, 999],
-            ACTOR,
-            withPrizes: false,
-            dryRun: true,
-            Ct
-        );
-
-        planned.Select(x => (x.Done, x.Gone)).Should().Equal((true, false), (false, true));
-        (await TableAsync()).Should().Equal((1, 1, "chair,poster"), (2, 40, "pet5"));
-
-        await _editor.DeleteLevelsAsync([first], ACTOR, withPrizes: false, dryRun: false, Ct);
-
-        (await TableAsync()).Should().Equal((2, 40, "pet5"));
-        (await _editor.ListAsync(Ct))
-            .Unlevelled.Select(x => x.Furni)
-            .Should()
-            .Equal("chair", "poster");
-        Given().Should().Equal((2, 40, "pet5"));
-
-        // The level entered again has them still.
-        await LevelAsync(1, 3);
-        Given().Should().Equal((1, 3, "chair,poster"), (2, 40, "pet5"));
-
-        // Staff delete one: its prizes go with it, and nobody else's.
+        // Its own prizes, and nobody else's.
         (await _editor.DeleteLevelAsync(second, ACTOR, Ct)).Should().BeTrue();
         (await _editor.DeleteLevelAsync(second, ACTOR, Ct)).Should().BeFalse("it is gone already");
         (await TableAsync()).Should().Equal((1, 3, "chair,poster"));

@@ -7,17 +7,17 @@ using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Admin.Api.Contracts;
 using Turbo.Admin.Catalog;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The recycler's prizes as plugin content (<c>content/recycler-prizes.json</c>), by their level
+/// The recycler's prizes as pack content (<c>content/recycler-prizes.json</c>), by their level
 /// and the furni's classname, saved through <see cref="AdminRecyclerEditor"/>. A prize waits for
 /// neither: it is installed under its level's number and the furni's name, and the recycler
-/// gives it from the day the table has that level (the plugin's own
-/// <c>recycler-levels.json</c>, another plugin's or one staff enter) and the hotel a furni
+/// gives it from the day the table has that level (the pack's own
+/// <c>recycler-levels.json</c>, another pack's or one staff enter) and the hotel a furni
 /// called that.
 /// </summary>
 internal sealed class RecyclerPrizeContentSection(AdminRecyclerEditor editor)
@@ -79,11 +79,4 @@ internal sealed class RecyclerPrizeContentSection(AdminRecyclerEditor editor)
         bool dryRun,
         CancellationToken ct
     ) => editor.SavePrizesAsync(items, actor.Name, dryRun, ct);
-
-    protected override Task<ImmutableArray<BatchSaved>> DeleteAsync(
-        IReadOnlyList<int> ids,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => editor.DeletePrizesAsync(ids, actor.Name, dryRun, ct);
 }

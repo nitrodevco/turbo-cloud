@@ -8,17 +8,16 @@ using Turbo.Database.Context;
 using Turbo.Database.Entities.Catalog;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Catalog.Content;
 
 /// <summary>
-/// The catalog's root as plugin content (<c>content/catalog-root.json</c>, one item): the page
+/// The catalog's root as pack content (<c>content/catalog-root.json</c>, one item): the page
 /// every tab is under, which a hotel with an empty catalog has none of, so nothing can be added
 /// to its catalog until it has. It is saved through <see cref="ICatalogEditService"/>, so it is
-/// an unpublished change like any other, and it is never taken back with its plugin: the hotel's
-/// pages stand on it.
+/// an unpublished change like any other.
 /// </summary>
 internal sealed class CatalogRootContentSection(
     ICatalogEditService editor,
@@ -27,8 +26,6 @@ internal sealed class CatalogRootContentSection(
 {
     /// <summary>The key of the section's one item.</summary>
     public const string KEY = "root";
-
-    private const string STAYS = "The catalog's root stays: the hotel's pages are under it.";
 
     public override string Name => "catalog-root";
 
@@ -139,16 +136,6 @@ internal sealed class CatalogRootContentSection(
 
         return written.MoveToImmutable();
     }
-
-    public override Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) =>
-        Task.FromResult<ImmutableArray<ContentWritten>>([
-            .. rows.Select(x => ContentWritten.Refused(x.Key, STAYS)),
-        ]);
 
     /// <summary>The catalog's root, as the catalog itself picks it: the oldest page under no other.</summary>
     private async Task<CatalogPageEntity?> RootAsync(CancellationToken ct)

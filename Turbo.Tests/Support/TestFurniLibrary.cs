@@ -12,7 +12,7 @@ using Turbo.Primitives.Catalog.Providers;
 using Turbo.Primitives.Catalog.Tags;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Gamedata;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Rooms.Providers;
 
 namespace Turbo.Tests.Support;
@@ -31,7 +31,7 @@ internal static class TestFurniLibrary
         GamedataWriteLock? writes = null,
         IAssetBundleStore? bundles = null,
         FurnitureBehaviourLibrary? behaviours = null,
-        IPluginContentRetry? retry = null
+        IPackRetry? retry = null
     )
     {
         var config = Options.Create(new GamedataConfig());

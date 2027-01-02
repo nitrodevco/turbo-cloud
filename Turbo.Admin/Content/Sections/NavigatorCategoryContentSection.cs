@@ -5,14 +5,13 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Admin.Api.Contracts;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The navigator's room categories as plugin content (<c>content/navigator-categories.json</c>),
-/// by name, saved through <see cref="AdminNavigatorEditor"/>. A category rooms are in is not
-/// taken back with its plugin.
+/// The navigator's room categories as pack content (<c>content/navigator-categories.json</c>),
+/// by name, saved through <see cref="AdminNavigatorEditor"/>.
 /// </summary>
 internal sealed class NavigatorCategoryContentSection(AdminNavigatorEditor editor)
     : EditorContentSection<NavigatorCategoryContentItem, NavigatorFlatCategoryRequest>
@@ -85,13 +84,6 @@ internal sealed class NavigatorCategoryContentSection(AdminNavigatorEditor edito
         bool dryRun,
         CancellationToken ct
     ) => editor.SaveFlatCategoriesAsync(items, dryRun, ct);
-
-    protected override Task<ImmutableArray<BatchSaved>> DeleteAsync(
-        IReadOnlyList<int> ids,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => editor.DeleteFlatCategoriesAsync(ids, dryRun, ct);
 
     private static string? Optional(string? text) =>
         string.IsNullOrWhiteSpace(text) ? null : text.Trim();

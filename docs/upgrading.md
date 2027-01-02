@@ -1,8 +1,8 @@
 # Upgrading a Plugin
 
 - [Introduction](#introduction)
-- [Chat styles are plugin content (2027-01-01)](#chat-styles-are-plugin-content-2027-01-01)
-- [Reward tracks can come in packs (2027-01-01)](#reward-tracks-can-come-in-packs-2027-01-01)
+- [Content packs (2027-01-01)](#content-packs-2027-01-01)
+- [Chat styles come in packs (2027-01-01)](#chat-styles-come-in-packs-2027-01-01)
 - [Rooms are exported as packs (2027-01-01)](#rooms-are-exported-as-packs-2027-01-01)
 - [The recycler's prizes are rows (2027-01-01)](#the-recyclers-prizes-are-rows-2027-01-01)
 - [Achievements come from packs (2027-01-01)](#achievements-come-from-packs-2027-01-01)
@@ -45,67 +45,63 @@ whether it breaks a plugin, is in `docs/plugin-changelog.md` (one file per chang
 `docs/changelog/`); this page is the work, in order. A pull request with a breaking change adds its
 changelog entry and its steps here together.
 
-## Chat styles are plugin content (2027-01-01)
+## Content packs (2027-01-01)
 
-A plugin's chat bubbles are a section of its content, `content/chat-styles.json`
-(`docs/plugin-data.md`, *Chat bubbles*). The `chatstyles/` folder is no longer read.
+A content pack is a zip of data for the hotel's own tables, installed on the panel's **Packs** page
+(`docs/packs.md`). It is not a plugin, and nothing is installed by itself.
+
+**The hotel:**
+
+1. The server keeps each installed pack's files in `packs/` (`Turbo:Packs:Directory`). A deploy that
+   replaces the server's folder must keep it: the Ploi scripts do (`.deploy/shared/packs`, or
+   `TURBO_PACKS_PATH`); with a script of your own, set the path to a folder outside the release.
+2. The server takes a pack up to 256 MB (`Turbo:Packs:MaxUploadBytes`). The panel's shipped nginx config
+   lets that through; one whose `client_max_body_size` was lowered refuses a larger zip first.
+3. The tables `content_packs` and `content_pack_items` are added by the migration at startup.
+4. The room model import and export are removed (`/api/admin/content/room-models/export` and
+   `/import`, `Turbo:Admin:RoomModelsImportMax`). Models move between hotels in a pack.
+
+## Chat styles come in packs (2027-01-01)
+
+A plugin brings no chat bubbles any more: its `chatstyles/` folder is not read. Bubbles are a section
+of a content pack (`docs/packs.md`, *Chat styles*).
 
 **A plugin or theme with a `chatstyles/` folder:**
 
-1. Move `chatstyles/chatstyles.json` to `content/chat-styles.json`. The list and its fields are
-   the same; `system` may now be given too.
+1. Make a folder with a `pack.json` (`{ "key", "name", "version", "author" }`). Move
+   `chatstyles/chatstyles.json` to its `content/chat-styles.json`; the list and its fields are the
+   same, and `system` may now be given too.
 2. Move each `chatstyles/<assetId>/` folder to `content/chat-styles/<assetId>/`.
-3. Raise the plugin's version and install it. Its bubbles are saved at the install, not at each
-   load. The bubbles the hotel has from the old folder, still as the plugin drew them, are
-   adopted; one staff changed is kept as the hotel's.
-4. Installing a plugin with chat styles needs `content.manage`, as saving one on the panel does.
-5. A bitmap that is no image, or a style without an id, is now reported in the install's plan.
-   It was only logged as the plugin loaded.
+3. Zip it and install it on the Packs page. The bubbles the hotel has from the old folder, still as
+   the plugin drew them, are adopted. One staff changed stays the hotel's unless they tick the pack's.
+4. Installing it needs `content.manage`, as saving a bubble on the panel does.
 
 **The hotel:**
 
-6. A style whose look came from Habbo's client is not written over by a plugin, whatever the
-   install is asked to replace.
-
-## Reward tracks can come in packs (2027-01-01)
-
-A reward track may be an item of a plugin's `content/reward-tracks.json` (`docs/reward-tracks.md`,
-*Tracks in a pack*). The panel's import of a capture stays as it is.
-
-**The hotel:**
-
-1. Nothing changes for the tracks a hotel has.
+5. The bubbles a plugin gave stay, with or without the plugin.
+6. A style whose look came from Habbo's client is never written over by a pack.
 
 ## Rooms are exported as packs (2027-01-01)
 
-A room is a file in a plugin's `content/rooms/` folder (`docs/packs.md`, *Rooms*), and a room's
+A room is a file in a pack's `content/rooms/` folder (`docs/packs.md`, *Rooms*), and a room's
 Export makes a pack of it. **Rooms → Import** still takes one file.
 
 **The hotel:**
 
 1. **Exporting a room** is its Export button as before, which now opens Make a pack with the
-   room chosen and downloads a zip. It needs `admin.plugins.view` and `admin.plugins.manage`
-   beside `admin.rooms.export`; `admin.rooms.view` is no longer part of it.
-2. **Importing one** is installing that pack on the Plugins page, or **Rooms → Import** with the file
+   room chosen and downloads a zip. It needs `admin.content.view` beside `admin.rooms.export`.
+2. **Importing one** is installing that pack on the Packs page, or **Rooms → Import** with the file
    in its `content/rooms/` folder. A room file saved before still reads there, and so does one the QX
    script **Room Copy** wrote.
 3. A room built from a pack keeps the name its file has, and goes into the navigator category its
    file names when the hotel has one of that name. Installing the pack again builds no second room.
-4. `GET /api/admin/rooms/{id}/copy` is removed. A script that called it packages through
-   `POST /api/admin/plugins/hotel/package` (`content: [{ "section": "rooms", "keys":
-   ["<room id>"] }]`, `contentOnly: true`).
-5. The `plugin_content` table has a new column, `room_owner`, added by the migration at startup.
+4. `GET /api/admin/rooms/{id}/copy` is removed. A script that called it uses
+   `POST /api/admin/packs/make` (`{ "key", "name", "version", "content": [{ "section": "rooms",
+   "keys": ["<room id>"] }] }`).
 
 **A plugin's code:**
 
-6. `IContentSection` changed shape. A section over `JsonContentSection<TItem>` that overrides
-   `MissingAsync` adds the `PluginContentOptions options` parameter before the token, and needs
-   nothing else. One that implements the interface itself also answers `true` from the new
-   `Updates` and `Listed`, and replaces `WritePack(rows)` with
-   `WritePackAsync(rows, ct)`, returning the same files in a task.
-7. `ContentBatch` carries the install's options (`Options`), after `DryRun`.
-   `ContentSectionInfo` has `Listed`, and `PluginContentReport` has `RoomOwner`.
-8. `IRoomCopyService.PlanAsync` has an overload that takes the `RoomCopyTarget` and refuses
+5. `IRoomCopyService.PlanAsync` has an overload that takes the `RoomCopyTarget` and refuses
    what `BuildAsync` would before making anything. A `RoomCopyTarget` with an empty `Name`
    builds the room under the copy's own name, and `RoomCopyRoom` has `CategoryName`, the room's
    navigator category by name.
@@ -136,32 +132,28 @@ the server or its config any more.
 5. `RecyclerConfig.PrizeLevels`, `RecyclerConfig.EffectivePrizeLevels()`,
    `RecyclerPrizeLevelConfig` and `RecyclerPrizeDefaults` are removed. The table is read through
    `IRecyclerPrizeProvider.GetPrizeLevels()` (`Turbo.Primitives.Catalog.Providers`).
-6. A plugin that adds furni to the recycler ships `content/recycler-prizes.json`, and
-   `content/recycler-levels.json` for a level the hotel may not have.
-7. `IContentSection` has a new member, `Brings`: the names an item gives the hotel once written,
-   which a plan counts in for the plugin's later sections. A section that extends
-   `JsonContentSection<TItem>` brings nothing unless it overrides `Brings(TItem)`; one that
-   implements the interface itself answers `[]`.
+6. Furni are added to the recycler by a content pack, in its `recycler-prizes.json`, and
+   `recycler-levels.json` for a level the hotel may not have.
 
 ## Achievements come from packs (2027-01-01)
 
-Achievement definitions reach a hotel as plugin content (`content/achievements.json`), installed
-by staff. The server installs none as it starts, the definitions compiled into it are gone, and
+Achievement definitions reach a hotel in a content pack (`content/achievements.json`), installed
+by staff on the Packs page. The server installs none as it starts, the definitions compiled into it are gone, and
 an achievement's ID is the hotel's own (`docs/achievements.md`). Habbo's are in
 `scripts/sql/fresh-start/achievements.sql`, for a hotel that has none.
 
 **A plugin's code:**
 
 1. `IAchievementPack` and `IAchievementPackRegistry` are removed. Delete the pack class and its
-   registration, and move its definitions into the plugin's `content/achievements.json`: one
+   registration, and move its definitions into a content pack's `content/achievements.json`: one
    item per achievement, with camel-case fields, no `Id` and no `Revision`, and each wallet
    reward's currency as a key (`"currency": "activity_points:0"`) instead of a currency type and
    an activity point type (`docs/achievements.md`, *What an item holds*).
 2. `AchievementIds` and `AchievementIdRange` are removed, and no ID is reserved. Code that named
    an achievement by number names it by key: read `IAchievementCatalog.Current` and match `Key`.
    An ID is stable within one hotel and differs between hotels.
-3. A definition on a source the plugin registers is given once the plugin is loaded. Nothing
-   needs to run before the catalog loads.
+3. A definition on a source the plugin registers waits until the plugin is loaded. Install the
+   plugin first, then the pack; or install the pack again afterwards.
 
 **The hotel:**
 

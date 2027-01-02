@@ -74,6 +74,7 @@
     <ProjectReference Include="..\Turbo.WebApi\Turbo.WebApi.csproj" />
     <ProjectReference Include="..\Turbo.Networking\Turbo.Networking.csproj" />
     <ProjectReference Include="..\Turbo.PacketHandlers\Turbo.PacketHandlers.csproj" />
+    <ProjectReference Include="..\Turbo.Packs\Turbo.Packs.csproj" />
     <ProjectReference Include="..\Turbo.Pipeline\Turbo.Pipeline.csproj" />
     <ProjectReference Include="..\Turbo.Players\Turbo.Players.csproj" />
     <ProjectReference Include="..\Turbo.Plugins\Turbo.Plugins.csproj" />

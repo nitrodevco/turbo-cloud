@@ -16,7 +16,7 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20270101120500_AddPluginContentRoomOwner";
+    public override string LastMigrationId => "20270101120600_WidenOutfitFigure";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -6193,6 +6193,133 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("starter_rooms");
             });
 
+        modelBuilder.Entity("Turbo.Database.Entities.Packs.ContentPackEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<string>("Author")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("varchar(128)")
+                    .HasColumnName("author");
+
+                b.Property<DateTime>("InstalledAt")
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("installed_at");
+
+                b.Property<string>("InstalledVersion")
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("installed_version");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("varchar(128)")
+                    .HasColumnName("name");
+
+                b.Property<string>("PackKey")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("pack_key");
+
+                b.Property<string>("RoomOwner")
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("room_owner");
+
+                b.Property<string>("Version")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("version");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PackKey")
+                    .IsUnique();
+
+                b.ToTable("content_packs");
+            });
+
+        modelBuilder.Entity("Turbo.Database.Entities.Packs.ContentPackItemEntity", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("int")
+                    .HasColumnName("id");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
+
+                var createdAt = b.Property<DateTime>("CreatedAt")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("datetime(6)")
+                    .HasColumnName("created_at");
+
+                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
+
+                b.Property<string>("GivenHash")
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("given_hash");
+
+                b.Property<string>("ItemKey")
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .HasColumnType("varchar(255)")
+                    .HasColumnName("item_key")
+                    .UseCollation("utf8mb4_bin");
+
+                b.PrimitiveCollection<string>("Missing")
+                    .HasColumnType("longtext")
+                    .HasColumnName("missing");
+
+                b.Property<string>("PackKey")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("pack_key");
+
+                b.Property<string>("Reason")
+                    .HasColumnType("text")
+                    .HasColumnName("reason");
+
+                b.Property<string>("Section")
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("section");
+
+                b.Property<int>("State")
+                    .HasColumnType("int")
+                    .HasColumnName("state");
+
+                b.Property<string>("TargetId")
+                    .HasMaxLength(64)
+                    .HasColumnType("varchar(64)")
+                    .HasColumnName("target_id");
+
+                b.HasKey("Id");
+
+                b.HasIndex("PackKey", "Section", "ItemKey")
+                    .IsUnique();
+
+                b.ToTable("content_pack_items");
+            });
+
         modelBuilder.Entity("Turbo.Database.Entities.Permissions.PermissionAuditEntity", b =>
             {
                 var id = b.Property<int>("Id")
@@ -8488,113 +8615,6 @@ partial class TurboDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("PlayerId", "Reference");
 
                 b.ToTable("wallet_credit_receipts");
-            });
-
-        modelBuilder.Entity("Turbo.Database.Entities.Plugins.PluginContentEntity", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("int")
-                    .HasColumnName("id");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
-
-                var createdAt = b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasColumnName("created_at");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
-
-                b.Property<string>("PluginKey")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("varchar(64)")
-                    .HasColumnName("plugin_key");
-
-                b.Property<string>("RoomOwner")
-                    .HasMaxLength(64)
-                    .HasColumnType("varchar(64)")
-                    .HasColumnName("room_owner");
-
-                b.Property<string>("Version")
-                    .IsRequired()
-                    .HasMaxLength(255)
-                    .HasColumnType("varchar(255)")
-                    .HasColumnName("version");
-
-                b.HasKey("Id");
-
-                b.HasIndex("PluginKey")
-                    .IsUnique();
-
-                b.ToTable("plugin_content");
-            });
-
-        modelBuilder.Entity("Turbo.Database.Entities.Plugins.PluginContentItemEntity", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("int")
-                    .HasColumnName("id");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(id);
-
-                var createdAt = b.Property<DateTime>("CreatedAt")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("datetime(6)")
-                    .HasColumnName("created_at");
-
-                MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(createdAt);
-
-                b.Property<string>("GivenHash")
-                    .HasMaxLength(64)
-                    .HasColumnType("varchar(64)")
-                    .HasColumnName("given_hash");
-
-                b.Property<string>("ItemKey")
-                    .IsRequired()
-                    .HasMaxLength(255)
-                    .HasColumnType("varchar(255)")
-                    .HasColumnName("item_key")
-                    .UseCollation("utf8mb4_bin");
-
-                b.PrimitiveCollection<string>("Missing")
-                    .HasColumnType("longtext")
-                    .HasColumnName("missing");
-
-                b.Property<string>("PluginKey")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("varchar(64)")
-                    .HasColumnName("plugin_key");
-
-                b.Property<string>("Reason")
-                    .HasMaxLength(512)
-                    .HasColumnType("text")
-                    .HasColumnName("reason");
-
-                b.Property<string>("Section")
-                    .IsRequired()
-                    .HasMaxLength(64)
-                    .HasColumnType("varchar(64)")
-                    .HasColumnName("section");
-
-                b.Property<int>("State")
-                    .HasColumnType("int")
-                    .HasColumnName("state");
-
-                b.Property<string>("TargetId")
-                    .HasMaxLength(64)
-                    .HasColumnType("varchar(64)")
-                    .HasColumnName("target_id");
-
-                b.HasKey("Id");
-
-                b.HasIndex("PluginKey", "Section", "ItemKey")
-                    .IsUnique();
-
-                b.ToTable("plugin_content_items");
             });
 
         modelBuilder.Entity("Turbo.Database.Entities.Polls.PlayerRoomPollEntity", b =>

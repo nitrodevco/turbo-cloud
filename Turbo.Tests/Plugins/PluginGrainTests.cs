@@ -4,7 +4,6 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Turbo.Plugins;
 using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
 using Turbo.Testing;
 using Turbo.Tests.Support;
 using Xunit;
@@ -362,13 +361,7 @@ public sealed class PluginGrainTests : IAsyncDisposable
         // The version running can be gone back to: its code is still what the silo has.
         server.Administration.VersionsOf("count").Should().Equal("1.0.0");
 
-        var back = await server.Administration.RollbackAsync(
-            "count",
-            "1.0.0",
-            _ => null,
-            new PluginContentOptions(1),
-            Ct
-        );
+        var back = await server.Administration.RollbackAsync("count", "1.0.0", _ => null, Ct);
 
         back!.Message.Should().Be("Rolled count back to 1.0.0.");
         server.Loaded("count").WaitingVersion.Should().BeNull();
@@ -478,12 +471,7 @@ public sealed class PluginGrainTests : IAsyncDisposable
             await ZipFile.CreateFromDirectoryAsync(Path.Combine(made, key), package, Ct);
             package.Position = 0;
 
-            return await server.Administration.InstallAsync(
-                package,
-                _ => null,
-                new PluginContentOptions(1),
-                Ct
-            );
+            return await server.Administration.InstallAsync(package, _ => null, Ct);
         }
         finally
         {

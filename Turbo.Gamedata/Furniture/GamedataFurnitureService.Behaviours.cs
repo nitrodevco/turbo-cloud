@@ -14,7 +14,7 @@ using Turbo.Database.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Gamedata.Enums;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Gamedata.Furniture;
 
@@ -189,7 +189,7 @@ internal sealed partial class GamedataFurnitureService
 
         await SaveBehavioursAsync(
                 dbCtx,
-                $"Behaviours of {changes.Count} furniture from the plugin {actor.PluginKey}",
+                $"Behaviours of {changes.Count} furniture from the pack {actor.PackKey}",
                 changes,
                 actor,
                 dryRun,
@@ -200,65 +200,7 @@ internal sealed partial class GamedataFurnitureService
         return answers.MoveToImmutable();
     }
 
-    /// <summary>
-    /// Takes the behaviour section back out of each definition. One of Habbo's furni does again
-    /// what the server knows of it; any other keeps its logic, usage and states as they are: a
-    /// crackable with no contents is never opened, a vending furni with no hand items hands
-    /// nothing out. Each answers in <paramref name="rows"/>' order; a
-    /// definition that is gone holds nothing to take. On a dry run nothing is written.
-    /// </summary>
-    internal Task<ImmutableArray<ContentWritten>> TakeBehavioursAsync(
-        IReadOnlyList<(string Key, int Id)> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => InTurnAsync(() => TakeBehavioursLockedAsync(rows, actor, dryRun, ct), ct);
-
-    private async Task<ImmutableArray<ContentWritten>> TakeBehavioursLockedAsync(
-        IReadOnlyList<(string Key, int Id)> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using var dbCtxScope = dbCtx.ConfigureAwait(false);
-
-        var ids = rows.Select(x => x.Id).ToArray();
-        var found = await dbCtx
-            .FurnitureDefinitions.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
-            .ConfigureAwait(false);
-        List<GamedataChangeEntity> changes = [];
-
-        foreach (var (_, id) in rows)
-        {
-            if (!found.TryGetValue(id, out var definition))
-                continue;
-
-            var before = FurnitureRecords.Fields(definition, LOGIC_CHANGE_KEYS);
-
-            if (
-                FurnitureBehaviourApplier.Take(definition)
-                && LogicChange(definition, before) is { } change
-            )
-                changes.Add(change);
-        }
-
-        await SaveBehavioursAsync(
-                dbCtx,
-                $"Behaviours of {changes.Count} furniture taken back with the data of the plugin {actor.PluginKey}",
-                changes,
-                actor,
-                dryRun,
-                ct
-            )
-            .ConfigureAwait(false);
-
-        return [.. rows.Select(x => ContentWritten.Done(x.Key, TargetOf(x.Id)))];
-    }
-
-    /// <summary>The changes as one set of the furniture's history, by the staff member behind the plugin's install or removal.</summary>
+    /// <summary>The changes as one set of the furniture's history, by the staff member behind the pack's install.</summary>
     private async Task SaveBehavioursAsync(
         TurboDbContext dbCtx,
         string summary,

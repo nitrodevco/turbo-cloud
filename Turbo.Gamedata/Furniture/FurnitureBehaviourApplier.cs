@@ -95,32 +95,6 @@ internal static class FurnitureBehaviourApplier
         definition.ExtraData = data.ToJsonString();
     }
 
-    /// <summary>
-    /// Takes the section of the definition's own logic out of its extra data, and leaves the rest
-    /// of it, its logic, usage and states as they are. One of Habbo's furni gets back what the
-    /// server knows of it on that logic. Whether it held a section.
-    /// </summary>
-    public static bool Take(FurnitureDefinitionEntity definition)
-    {
-        if (FurnitureBehaviour.SectionOf(definition.Logic) is not { } section)
-            return false;
-
-        var data = Sections(definition.ExtraData);
-
-        if (!data.Remove(section))
-            return false;
-
-        definition.ExtraData = data.Count == 0 ? null : data.ToJsonString();
-
-        if (
-            FurnitureBehaviourSet.HabbosOf(definition.Name) is { } habbos
-            && habbos.Logic == definition.Logic
-        )
-            Give(definition, habbos, replace: true);
-
-        return true;
-    }
-
     /// <summary>The extra data's sections; none for extra data that is no JSON object.</summary>
     private static JsonObject Sections(string? extraData)
     {

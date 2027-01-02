@@ -8,21 +8,20 @@ using System.Threading.Tasks;
 using Turbo.Primitives.Furniture.Enums;
 using Turbo.Primitives.Furniture.Providers;
 using Turbo.Primitives.Furniture.Snapshots;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Quests.Enums;
 using Turbo.Primitives.Quests.RewardTracks;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The hotel's reward tracks as plugin content (<c>content/reward-tracks.json</c>), by their id,
+/// The hotel's reward tracks as pack content (<c>content/reward-tracks.json</c>), by their id,
 /// each whole: its premium, its tasks with their levels and its prizes, saved through
 /// <see cref="AdminRewardTracks"/> as a track staff save on the panel is. A furni prize names
 /// its furni by classname, since the number the client draws it by is the hotel's own, and a
 /// track waits for the furni the hotel lacks: a prize can neither be drawn nor given without
-/// its furni. A track players have points on, or bought the premium of, is not taken back with
-/// its plugin.
+/// its furni.
 /// </summary>
 internal sealed class RewardTrackContentSection(
     AdminRewardTracks tracks,
@@ -30,10 +29,9 @@ internal sealed class RewardTrackContentSection(
     IFurnitureDefinitionProvider definitions
 ) : JsonContentSection<RewardTrackContentItem>
 {
-    public const string NAME = ContentNames.REWARD_TRACKS;
+    public const string NAME = "reward-tracks";
 
     private const string GONE = "The track it was is gone.";
-    private const string IN_PROGRESS = "Players have points on it or bought its premium.";
 
     private const double NO_BOOST = 1;
     private const int ONE = 1;
@@ -96,7 +94,7 @@ internal sealed class RewardTrackContentSection(
 
     public override Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     )
     {
@@ -156,7 +154,7 @@ internal sealed class RewardTrackContentSection(
             .SaveManyAsync(
                 [.. drafts.Select(x => x.Track)],
                 batch.Actor.Player,
-                batch.Actor.PluginKey,
+                batch.Actor.PackKey,
                 batch.DryRun,
                 ct
             )
@@ -172,32 +170,6 @@ internal sealed class RewardTrackContentSection(
                 );
 
         return [.. batch.Items.Select(x => answers[x.Key])];
-    }
-
-    public override async Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        var ids = rows.Select(x => x.TargetId).Distinct(StringComparer.Ordinal).ToList();
-        var held = await tracks.InProgressAsync(ids, ct).ConfigureAwait(false);
-        var free = ids.Where(x => !held.Contains(x)).ToList();
-
-        if (!dryRun && free.Count > 0)
-            await tracks
-                .DeleteManyAsync(free, actor.Player, actor.PluginKey, ct)
-                .ConfigureAwait(false);
-
-        return
-        [
-            .. rows.Select(row =>
-                held.Contains(row.TargetId)
-                    ? ContentWritten.Refused(row.Key, IN_PROGRESS)
-                    : ContentWritten.Done(row.Key, row.TargetId)
-            ),
-        ];
     }
 
     private static RewardTrackContentTask Normalize(RewardTrackContentTask task) =>

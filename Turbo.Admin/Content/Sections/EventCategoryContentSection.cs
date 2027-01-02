@@ -6,19 +6,18 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Turbo.Admin.Api.Contracts;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 
 namespace Turbo.Admin.Content.Sections;
 
 /// <summary>
-/// The navigator's event categories as plugin content (<c>content/event-categories.json</c>), by
-/// number, saved through <see cref="AdminNavigatorEditor"/>. A category events are in is not
-/// taken back with its plugin.
+/// The navigator's event categories as pack content (<c>content/event-categories.json</c>), by
+/// number, saved through <see cref="AdminNavigatorEditor"/>.
 /// </summary>
 /// <remarks>
 /// By number and not by name, unlike the other navigator sections: the client never shows an
 /// event category's name. It titles one by the text of its number, so the number a category has
-/// in the hotel is the row's id, and a plugin's category takes the number it names when the
+/// in the hotel is the row's id, and a pack's category takes the number it names when the
 /// hotel has none there.
 /// </remarks>
 internal sealed class EventCategoryContentSection(AdminNavigatorEditor editor)
@@ -64,11 +63,4 @@ internal sealed class EventCategoryContentSection(AdminNavigatorEditor editor)
         bool dryRun,
         CancellationToken ct
     ) => editor.SaveEventCategoriesAsync(items, dryRun, ct);
-
-    protected override Task<ImmutableArray<BatchSaved>> DeleteAsync(
-        IReadOnlyList<int> ids,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => editor.DeleteEventCategoriesAsync(ids, dryRun, ct);
 }

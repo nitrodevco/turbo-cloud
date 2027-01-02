@@ -1,89 +1,49 @@
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Turbo.Database.Entities.Furniture;
 using Turbo.Gamedata.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
-using Turbo.Plugins;
-using Turbo.Plugins.Configuration;
-using Turbo.Plugins.Content;
-using Turbo.Plugins.Data;
 using Turbo.Primitives.Furniture.Enums;
+using Turbo.Primitives.Packs;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
-using Turbo.Primitives.Plugins.Enums;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Runtime.AssemblyProcessing;
 
 namespace Turbo.Tests.Support;
 
 /// <summary>
-/// A hotel whose furni library and plugin system are the real ones, over one database: plugins
-/// are installed from packages into a folder of its own, their furniture behaviours go through
-/// the section into the definitions, the library reads the installed packs from their folders,
-/// and a furniture write tells the content what it made.
+/// A hotel whose furni library and packs are the real ones, over one database: a pack's furniture
+/// behaviours go through the section into the definitions, the library reads the installed packs
+/// from the files the server keeps of them, and a furniture write tells the packs what it made.
 /// </summary>
 internal sealed class FurnitureBehaviourHotel : IDisposable
 {
-    public static readonly PlayerId STAFF = new(7);
+    public static readonly PlayerId STAFF = PackHarness.STAFF;
 
     private readonly SqliteDb _db = new();
     private readonly Fakes _fakes = new();
-    private readonly string _folder = Path.Combine(
-        Path.GetTempPath(),
-        "turbo-furniture-behaviours-" + Guid.NewGuid().ToString("N")
-    );
-    private readonly PluginAdministration _plugins;
-    private readonly PluginContent _content;
+    private readonly PackHarness _packs;
 
     public FurnitureBehaviourHotel()
     {
-        Directory.CreateDirectory(_folder);
         _fakes.RegisterLogics(
             floor: ["default_floor", "crackable", "vending_machine", "crafting", "gate"],
             wall: ["default_wall"]
         );
 
-        var ledger = new PluginContentLedger(_db);
-        // The section writes through the furni library, which reads the content the section is
-        // part of: the section is made when the content is first asked for, the library by then.
-        var host = new ServiceCollection()
-            .AddSingleton<IContentSection>(_ => new FurnitureBehaviourContentSection(Furniture!))
-            .AddSingleton(sp => new PluginContent(sp, ledger, NullLogger<PluginContent>.Instance))
-            .AddSingleton(sp => new PluginManager(
-                sp,
-                new AssemblyProcessor([]),
-                Options.Create(
-                    new PluginConfig { PluginFolderPath = _folder, UploadEnabled = true }
-                ),
-                NullLogger<PluginManager>.Instance
+        // The section writes through the furni library, which reads the packs the section is part
+        // of: the section is made when it is first asked for, the library by then.
+        _packs = new PackHarness(_db, services =>
+            services.AddSingleton<IContentSection>(_ => new FurnitureBehaviourContentSection(
+                Furniture!
             ))
-            .BuildServiceProvider();
-        var tables = new PluginTables(
-            _db,
-            TestDatabaseDump.Create(),
-            NullLogger<PluginTables>.Instance
         );
-
-        _content = host.GetRequiredService<PluginContent>();
         Furniture = TestFurniLibrary.Create(
             _db,
             _fakes,
-            behaviours: new FurnitureBehaviourLibrary(_content),
-            retry: _content
-        );
-        _plugins = new PluginAdministration(
-            host.GetRequiredService<PluginManager>(),
-            tables,
-            [
-                tables,
-                new PluginContentData(_content, ledger, NullLogger<PluginContentData>.Instance),
-            ],
-            NullLogger<PluginAdministration>.Instance,
-            _content
+            behaviours: new FurnitureBehaviourLibrary(_packs.Installer),
+            retry: _packs.Installer
         );
     }
 
@@ -91,10 +51,8 @@ internal sealed class FurnitureBehaviourHotel : IDisposable
 
     public void Dispose()
     {
+        _packs.Dispose();
         _db.Dispose();
-
-        if (Directory.Exists(_folder))
-            Directory.Delete(_folder, recursive: true);
     }
 
     /// <summary>A floor definition the hotel has, on the logic and with the extra data and usage given.</summary>
@@ -136,60 +94,47 @@ internal sealed class FurnitureBehaviourHotel : IDisposable
             .ToListAsync(ct);
     }
 
-    /// <summary>Staff install a plugin whose content is one file of furniture behaviours.</summary>
-    public async Task<PluginContentReport> InstallAsync(
+    /// <summary>
+    /// Staff install a pack of one file of furniture behaviours; <paramref name="take"/> names a
+    /// furni whose behaviour is the hotel's own that they let the pack replace.
+    /// </summary>
+    public async Task<PackReport> InstallAsync(
         string key,
         string behaviours,
-        CancellationToken ct,
         string version = "1.0.0",
-        bool overwrite = false
-    )
-    {
-        await using var package = new MemoryStream(
-            PluginPackages.Zip(
-                key,
-                version,
-                ($"content/{FurnitureBehaviourContentSection.NAME}.json", behaviours)
+        string? take = null
+    ) =>
+        (
+            await _packs.InstallAsync(
+                PackHarness.Zip(
+                    key,
+                    version,
+                    ($"content/{FurnitureBehaviourContentSection.NAME}.json", behaviours)
+                ),
+                take is null
+                    ? null
+                    : PackHarness.Choose(FurnitureBehaviourContentSection.NAME, (take, true))
             )
-        );
-        var result = await _plugins.InstallAsync(
-            package,
-            _ => null,
-            new PluginContentOptions(STAFF, overwrite),
-            ct
-        );
+        ).Report!;
 
-        if (!result.Ok || result.Content is null)
-            throw new InvalidOperationException(result.Message);
-
-        return result.Content;
-    }
-
-    /// <summary>What the ledger holds of a plugin's behaviours: each item's key under what it last became.</summary>
-    public async Task<(string Key, PluginContentOutcome Outcome, string Missing)[]> LedgerAsync(
+    /// <summary>What the ledger holds of a pack's behaviours: each item's key under what it last became.</summary>
+    public async Task<(string Key, PackOutcome Outcome, string Missing)[]> LedgerAsync(
         string key,
         CancellationToken ct
     ) =>
         [
-            .. (await _content.LedgerAsync(key, ct))
-                .Sections.SelectMany(x => x.Items)
+            .. (await _packs.Packs.FindAsync(key, ct))!
+                .Value.Ledger.Sections.SelectMany(x => x.Items)
                 .Select(x => (x.Key, x.Outcome, string.Join(", ", x.Missing))),
         ];
 
-    /// <summary>Staff uninstall a plugin and delete its data.</summary>
-    public async Task UninstallAsync(string key, CancellationToken ct)
-    {
-        var result = await _plugins.UninstallAsync(key, PluginUninstallMode.DeleteData, STAFF, ct);
-
-        if (result is not { Ok: true })
-            throw new InvalidOperationException(result?.Message ?? $"No plugin {key}.");
-    }
-
-    /// <summary>The plugin made from the hotel's own behaviours: its content file, as Make a plugin writes it.</summary>
+    /// <summary>The content file of a pack made of the hotel's own behaviours.</summary>
     public async Task<string> ExportAsync(CancellationToken ct)
     {
-        var section = _content.Find(FurnitureBehaviourContentSection.NAME)!;
-        var files = await section.WritePackAsync(await section.ReadAsync(null, ct), ct);
+        var files = await _packs.Installer.ExportAsync(
+            [new ContentSelection(FurnitureBehaviourContentSection.NAME, null)],
+            ct
+        );
 
         return Encoding.UTF8.GetString(files.Values.Single());
     }

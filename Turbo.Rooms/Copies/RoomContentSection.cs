@@ -12,23 +12,23 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Orleans;
 using Turbo.Database.Context;
-using Turbo.Database.Entities.Plugins;
+using Turbo.Database.Entities.Packs;
 using Turbo.Database.Extensions;
 using Turbo.Primitives.Orleans;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 using Turbo.Primitives.Rooms.Copies;
 
 namespace Turbo.Rooms.Copies;
 
 /// <summary>
-/// Whole rooms as plugin content (<c>content/rooms/&lt;key&gt;.json</c>, <c>docs/packs.md</c>):
+/// Whole rooms as pack content (<c>content/rooms/&lt;key&gt;.json</c>, <c>docs/packs.md</c>):
 /// each file is a room copy (<see cref="RoomCopy"/>), built through
 /// <see cref="IRoomCopyService"/> for the player the install names, or the hotel's owner. A room
-/// is built once and is its owner's from then on: a later version of the plugin never changes
-/// it, installing again makes no second one, and it stays when the plugin is uninstalled. One
-/// that names furni the hotel lacks waits for them, unless staff say to build it without.
+/// is built once and is its owner's from then on: a later version of the pack never changes
+/// it, and installing again makes no second one unless staff deleted the first and ask for it
+/// back. One that names furni the hotel lacks waits for them, unless staff say to build it without.
 /// <para>
 /// A room is its file's name inside its pack and nothing outside it, so none of the hotel's is
 /// ever taken for a pack's. The hotel's rooms are named by their id, never listed, and written
@@ -52,7 +52,6 @@ internal sealed class RoomContentSection(
 
     private const string NOT_A_COPY = "It is not a room copy";
     private const string BUILT_ONCE = "A room is built once.";
-    private const string STAYS = "A room stays with its owner.";
     private const string STOPPED = "The install was stopped before the room was built.";
     private const string NO_OWNER = "The hotel has no owner yet, so say whose rooms these become.";
 
@@ -86,12 +85,12 @@ internal sealed class RoomContentSection(
 
     public bool Listed => false;
 
-    public async Task<ContentPack> ReadPackAsync(string folder, CancellationToken ct)
+    public async Task<PackItems> ReadPackAsync(string folder, CancellationToken ct)
     {
         var rooms = Path.Combine(folder, NAME);
 
         if (!Directory.Exists(rooms))
-            return ContentPack.Empty;
+            return PackItems.Empty;
 
         var items = ImmutableArray.CreateBuilder<ContentItem>();
         var faults = ImmutableArray.CreateBuilder<ContentFault>();
@@ -112,12 +111,12 @@ internal sealed class RoomContentSection(
             var file = Path.GetFileName(path);
             var key = Path.GetFileNameWithoutExtension(path);
 
-            if (key.Length is 0 or > PluginContentItemEntity.ITEM_KEY_MAX_LENGTH)
+            if (key.Length is 0 or > ContentPackItemEntity.ITEM_KEY_MAX_LENGTH)
             {
                 faults.Add(
                     new ContentFault(
                         file,
-                        $"Its name is 1 to {PluginContentItemEntity.ITEM_KEY_MAX_LENGTH} characters."
+                        $"Its name is 1 to {ContentPackItemEntity.ITEM_KEY_MAX_LENGTH} characters."
                     )
                 );
                 continue;
@@ -142,7 +141,7 @@ internal sealed class RoomContentSection(
                 items.Add(new ContentItem(key, text));
         }
 
-        return new ContentPack(items.ToImmutable(), faults.ToImmutable());
+        return new PackItems(items.ToImmutable(), faults.ToImmutable());
     }
 
     public async Task<ImmutableArray<ContentRow>> ReadAsync(
@@ -178,7 +177,7 @@ internal sealed class RoomContentSection(
 
     public async Task<ImmutableDictionary<string, ImmutableArray<string>>> MissingAsync(
         ImmutableArray<ContentItem> items,
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     )
     {
@@ -271,16 +270,6 @@ internal sealed class RoomContentSection(
         return written.MoveToImmutable();
     }
 
-    public Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) =>
-        Task.FromResult<ImmutableArray<ContentWritten>>([
-            .. rows.Select(x => ContentWritten.Refused(x.Key, STAYS)),
-        ]);
-
     public async Task<IReadOnlyDictionary<string, byte[]>> WritePackAsync(
         ImmutableArray<ContentRow> rows,
         CancellationToken ct
@@ -349,9 +338,9 @@ internal sealed class RoomContentSection(
         {
             logger.LogError(
                 ex,
-                "The room {Key} of the plugin {PluginKey} could not be built for player {OwnerId}",
+                "The room {Key} of the pack {PackKey} could not be built for player {OwnerId}",
                 key,
-                actor.PluginKey,
+                actor.PackKey,
                 target.OwnerId
             );
 
@@ -364,7 +353,7 @@ internal sealed class RoomContentSection(
     /// nobody's.
     /// </summary>
     private async Task<(PlayerId? Owner, string? Problem)> OwnerAsync(
-        PluginContentOptions options,
+        PackInstallOptions options,
         CancellationToken ct
     )
     {

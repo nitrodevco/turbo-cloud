@@ -306,7 +306,7 @@ public sealed class FurnitureBehaviourTests
         HandItemsOf(alone, "rare_icecream*3").Should().Equal(4);
         alone.Find("my_fridge").Should().BeNull();
 
-        var installed = new InstalledContent();
+        var installed = new InstalledPackItems();
 
         installed.Install(FurnitureBehaviourContentSection.NAME, OWN, "furni");
 

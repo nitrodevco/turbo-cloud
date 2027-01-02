@@ -11,7 +11,7 @@ using Turbo.Primitives.Furniture.Enums;
 namespace Turbo.Gamedata.Furniture;
 
 /// <summary>
-/// A definition as plugin content holds it (<c>content/furniture.json</c>): its kind, its
+/// A definition as pack content holds it (<c>content/furniture.json</c>): its kind, its
 /// classname, and each field that is not a plain definition's (<see cref="FurnitureRecords.Blank"/>),
 /// by its furnidata key. A field left out is the plain definition's, so a field the server
 /// learns later leaves every item written before it as it was. The extra data is an object of

@@ -70,27 +70,25 @@ player's page, and the [public site](public-site.md)'s Play button, which needs 
 
 ## Installing a Pack
 
-What Habbo's files don't say, a [content pack](packs.md) brings: a plugin with no code, only data for
-the hotel's own tables. Nothing below needs one.
+What Habbo's files don't say, a [content pack](packs.md) brings: a zip of data for the hotel's own
+tables. Nothing below needs one.
 
-1. Let the server take packages: `Turbo:Plugin:UploadEnabled` is `true`
-   ([Plugins](admin-panel.md#plugins)).
-2. On the panel's **Plugins** page, **Install** the pack's folder as a zip, or **Link from
-   GitHub** the repository with the folder's name.
-3. Install shows the plan before anything is written: every item and what would become of it. On a
-   hotel that has some of this already, an equal row is adopted, and one that differs is kept as the
-   hotel's. A link installs straight away, and its job says what became of each section.
-4. Confirm the install. The plugin's **Content** tab then lists what the hotel holds of it.
+1. On the panel's **Packs** page, **Install** the pack's zip.
+2. The plan shows every item and what would become of it, before anything is written. On a hotel that
+   has some of this already, an equal row is adopted, and one that differs stays the hotel's unless you
+   tick the pack's.
+3. Confirm the install. The pack's row then lists what the hotel holds of it.
 
 ```bash
-B=http://127.0.0.1:8090/api/admin/plugins; A="Authorization: Bearer $TOKEN"
-curl -s -H "$A" -F file=@my-pack.zip $B/install/plan     # what it would do, nothing installed
-curl -s -H "$A" -F file=@my-pack.zip $B/install          # content.summary says what was added
+B=http://127.0.0.1:8090/api/admin/packs; A="Authorization: Bearer $TOKEN"
+curl -s -H "$A" -F file=@my-pack.zip $B/plan        # what it would do, nothing installed
+curl -s -H "$A" -F file=@my-pack.zip $B/install     # the answer says what was added
 ```
 
-It needs `admin.plugins.manage`, and the nodes for what it brings
+It needs `admin.content.view`, and the nodes for what it brings
 ([Who may install what](packs.md#who-may-install-what)). The rows are the hotel's from then on: change
-them on the pages the sections below name, and installing the pack again leaves your changes alone.
+them on the pages the sections below name. A newer version of the pack asks before it replaces
+what you changed.
 
 ## Taking Habbo's Data In
 

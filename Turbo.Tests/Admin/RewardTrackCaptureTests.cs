@@ -52,7 +52,6 @@ public sealed class RewardTrackCaptureTests : IDisposable
             _fakes.Create<IFurnitureDefinitionProvider>(),
             _fakes.Create<ISessionGateway>(),
             _fakes.Create<Orleans.IGrainFactory>(),
-            _db,
             new AdminActionLog(_db, NullLogger<AdminActionLog>.Instance),
             TimeProvider.System,
             NullLogger<AdminRewardTracks>.Instance

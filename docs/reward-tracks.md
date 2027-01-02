@@ -57,8 +57,8 @@ The order is `sort_order`, set with `POST /api/admin/reward-tracks/order` (the p
 
 Every route needs `admin.rewardtracks.manage` (`/api/admin/me` says whether the player holds it, as `canManageRewardTracks`). Every change is written to the command log as
 `rewardtracks <save|delete|import|order|reload> <track ids>` from `panel`, and sends the tracks again
-to the players online. A track a plugin's content saved or removed is logged from `plugin`, with
-`for <plugin key>` after the ids, under the staff member who installed it.
+to the players online. A track a pack's install saved is logged from `pack`, with `for <pack key>`
+after the ids, under the staff member who installed it.
 
 | Route | Does |
 | --- | --- |
@@ -103,9 +103,8 @@ off, its dates, and the furni definition and name of each prize it still has.
 
 ## Tracks in a pack
 
-Tracks move between hotels as plugin content ([Content packs](packs.md)): a plugin's
-`content/reward-tracks.json` brings them, and **Make a pack** on the Plugins page writes the
-hotel's. Both need `admin.rewardtracks.manage`. Each item is a whole track, by its `id`:
+Tracks move between hotels in a [content pack](packs.md): its `content/reward-tracks.json` brings
+them, and **Make a pack** on the Packs page writes the hotel's. Both need `admin.rewardtracks.manage`. Each item is a whole track, by its `id`:
 
 ```json
 [
@@ -139,11 +138,9 @@ definition).
 - A track is saved whole through the panel's own save, so the rules below refuse it with the
   same reason and the players online are sent the tracks again. The other tracks of the pack
   are still given.
-- A later version of the pack updates a track that is still as the pack gave it. One staff
-  changed since is kept, as is a track the hotel made itself under the same id, unless the
-  install is told to replace them.
-- Deleting the plugin's data removes its tracks, except one a player has points on or bought
-  the premium of: that track stays, as the hotel's own.
+- A later version of the pack updates a track the pack gave. One staff changed since takes the
+  pack's version too, unless they untick it on the plan. A track the hotel made itself under the
+  same id stays, unless they tick the pack's.
 
 ## Rules, from the AS3 RewardTrack classes
 

@@ -220,72 +220,34 @@ public sealed class AdminNavigatorEditor(
     }
 
     /// <summary>Removes a room category no room is in; refused while rooms are.</summary>
-    public async Task<bool> DeleteFlatCategoryAsync(int id, CancellationToken ct) =>
-        Removed(
-            (await DeleteFlatCategoriesAsync([id], dryRun: false, ct).ConfigureAwait(false))[0]
-        );
-
-    /// <summary>
-    /// Removes several room categories at once; one rooms are in stays, with why. On a dry run
-    /// none is removed.
-    /// </summary>
-    public async Task<ImmutableArray<BatchSaved>> DeleteFlatCategoriesAsync(
-        IReadOnlyList<int> ids,
-        bool dryRun,
-        CancellationToken ct
-    )
+    public async Task<bool> DeleteFlatCategoryAsync(int id, CancellationToken ct)
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .NavigatorFlatCategories.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
+        var row = await dbCtx
+            .NavigatorFlatCategories.FirstOrDefaultAsync(x => x.Id == id, ct)
             .ConfigureAwait(false);
+
+        if (row is null)
+            return false;
+
         var rooms = await dbCtx
-            .Rooms.AsNoTracking()
-            .Where(x =>
-                x.NavigatorCategoryEntityId != null
-                && ids.Contains(x.NavigatorCategoryEntityId.Value)
-            )
-            .GroupBy(x => x.NavigatorCategoryEntityId!.Value)
-            .Select(x => new { Id = x.Key, Count = x.Count() })
-            .ToDictionaryAsync(x => x.Id, x => x.Count, ct)
+            .Rooms.CountAsync(x => x.NavigatorCategoryEntityId == id, ct)
             .ConfigureAwait(false);
 
-        var removed = await BatchSaves
-            .RemoveAsync(
-                dbCtx,
-                ids,
-                rows,
-                row =>
-                    rooms.GetValueOrDefault(row.Id) is > 0 and var count
-                        ? $"{count} rooms are in {row.Name}: move them to another category first."
-                        : null,
-                dryRun,
-                ct
-            )
-            .ConfigureAwait(false);
-
-        if (!dryRun && removed.Any(x => x.Done))
-        {
-            await ChangedAsync(
-                    [
-                        .. removed
-                            .Where(x => x.Done)
-                            .Select(x => NavigatorListingKeys.Category(x.Id)),
-                    ],
-                    ct
-                )
-                .ConfigureAwait(false);
-
-            logger.LogInformation(
-                "Navigator categories {Ids} removed",
-                removed.Where(x => x.Done).Select(x => x.Id)
+        if (rooms > 0)
+            throw new ArgumentException(
+                $"{rooms} rooms are in {row.Name}: move them to another category first."
             );
-        }
 
-        return removed;
+        dbCtx.NavigatorFlatCategories.Remove(row);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        await ChangedAsync([NavigatorListingKeys.Category(id)], ct).ConfigureAwait(false);
+
+        logger.LogInformation("Navigator category {Id} ({Name}) removed", id, row.Name);
+
+        return true;
     }
 
     /// <summary>Adds an event category (id 0) or changes one.</summary>
@@ -378,56 +340,32 @@ public sealed class AdminNavigatorEditor(
     }
 
     /// <summary>Removes an event category no event is in; refused while events are.</summary>
-    public async Task<bool> DeleteEventCategoryAsync(int id, CancellationToken ct) =>
-        Removed(
-            (await DeleteEventCategoriesAsync([id], dryRun: false, ct).ConfigureAwait(false))[0]
-        );
-
-    /// <summary>
-    /// Removes several event categories at once; one events are in stays, with why. On a dry run
-    /// none is removed.
-    /// </summary>
-    public async Task<ImmutableArray<BatchSaved>> DeleteEventCategoriesAsync(
-        IReadOnlyList<int> ids,
-        bool dryRun,
-        CancellationToken ct
-    )
+    public async Task<bool> DeleteEventCategoryAsync(int id, CancellationToken ct)
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .NavigatorEventCategories.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
+        var row = await dbCtx
+            .NavigatorEventCategories.FirstOrDefaultAsync(x => x.Id == id, ct)
             .ConfigureAwait(false);
-        var used = (
+
+        if (row is null)
+            return false;
+
+        if (
             await dbCtx
-                .RoomEvents.AsNoTracking()
-                .Where(x => ids.Contains(x.NavigatorEventCategoryEntityId))
-                .Select(x => x.NavigatorEventCategoryEntityId)
-                .Distinct()
-                .ToListAsync(ct)
+                .RoomEvents.AnyAsync(x => x.NavigatorEventCategoryEntityId == id, ct)
                 .ConfigureAwait(false)
-        ).ToHashSet();
+        )
+            throw new ArgumentException(
+                $"Events are in {row.Name}: hide it instead, or remove it when they are over."
+            );
 
-        var removed = await BatchSaves
-            .RemoveAsync(
-                dbCtx,
-                ids,
-                rows,
-                row =>
-                    used.Contains(row.Id)
-                        ? $"Events are in {row.Name}: hide it instead, or remove it when they are over."
-                        : null,
-                dryRun,
-                ct
-            )
-            .ConfigureAwait(false);
+        dbCtx.NavigatorEventCategories.Remove(row);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        await ChangedAsync([NavigatorListingKeys.EVENTS], ct).ConfigureAwait(false);
 
-        if (!dryRun && removed.Any(x => x.Done))
-            await ChangedAsync([NavigatorListingKeys.EVENTS], ct).ConfigureAwait(false);
-
-        return removed;
+        return true;
     }
 
     /// <summary>Adds a navigator tab by its search code (id 0), or changes one.</summary>
@@ -510,31 +448,23 @@ public sealed class AdminNavigatorEditor(
         return saved;
     }
 
-    public async Task<bool> DeleteContextAsync(int id, CancellationToken ct) =>
-        Removed((await DeleteContextsAsync([id], dryRun: false, ct).ConfigureAwait(false))[0]);
-
-    /// <summary>Removes several navigator tabs at once; on a dry run none is removed.</summary>
-    public async Task<ImmutableArray<BatchSaved>> DeleteContextsAsync(
-        IReadOnlyList<int> ids,
-        bool dryRun,
-        CancellationToken ct
-    )
+    public async Task<bool> DeleteContextAsync(int id, CancellationToken ct)
     {
         var dbCtx = await dbCtxFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using var dbCtxScope = dbCtx.ConfigureAwait(false);
 
-        var rows = await dbCtx
-            .NavigatorTopLevelContexts.Where(x => ids.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct)
-            .ConfigureAwait(false);
-        var removed = await BatchSaves
-            .RemoveAsync(dbCtx, ids, rows, _ => null, dryRun, ct)
+        var row = await dbCtx
+            .NavigatorTopLevelContexts.FirstOrDefaultAsync(x => x.Id == id, ct)
             .ConfigureAwait(false);
 
-        if (!dryRun && removed.Any(x => x.Done))
-            await ChangedAsync([], ct).ConfigureAwait(false);
+        if (row is null)
+            return false;
 
-        return removed;
+        dbCtx.NavigatorTopLevelContexts.Remove(row);
+        await dbCtx.SaveChangesAsync(ct).ConfigureAwait(false);
+        await ChangedAsync([], ct).ConfigureAwait(false);
+
+        return true;
     }
 
     /// <summary>
@@ -577,14 +507,6 @@ public sealed class AdminNavigatorEditor(
         id == 0 ? null
         : rows.TryGetValue(id, out var row) ? row
         : throw new ArgumentException($"There is no {what} {id}.");
-
-    /// <summary>Whether a row was removed: false when there was none, and a refusal throws with why.</summary>
-    private static bool Removed(BatchSaved removed)
-    {
-        removed.Require();
-
-        return !removed.Gone;
-    }
 
     /// <summary>The navigator reads its categories again, and drops the listings kept under these keys.</summary>
     private async Task ChangedAsync(IReadOnlyCollection<string> keys, CancellationToken ct)

@@ -112,7 +112,7 @@ An enabled definition can be **seasonal**: `ActiveFromUtc` (inclusive) and `Acti
 
 ## Adding your own achievements without code
 
-A hotel owner defines an achievement in data over the facts the hotel already records, and installs it as a [content pack](packs.md): a folder with a `manifest.json` and a `content/achievements.json`, uploaded as a zip or linked from GitHub on the panel's Plugins page. The plan shown before the install says what becomes of each achievement, and nothing is published until you confirm.
+A hotel owner defines an achievement in data over the facts the hotel already records, and installs it as a [content pack](packs.md): a folder with a `pack.json` and a `content/achievements.json`, zipped and uploaded on the panel's Packs page. The plan shown before the install says what becomes of each achievement, and nothing is published until you confirm.
 
 ```json
 // content/achievements.json
@@ -136,12 +136,10 @@ An item names no ID and no revision, and one that does is reported as unreadable
 
 - A key the hotel does not have is published with the hotel's next free ID, as revision 1.
 - An achievement the pack gave before and now changes is published as its next revision. Never number one yourself.
-- One equal to what the hotel has is left alone. One staff changed since the pack gave it, or that the hotel had of its own, is kept as it is unless the install is told to overwrite.
+- One equal to what the hotel has is left alone. One staff changed since the pack gave it takes the pack's version, and one the hotel had of its own stays as it is. The plan shows both versions of each, and staff can choose the other.
 - One a newer version of the pack no longer has stays. To stop awarding it, [retire it](#states-retiring-and-seasons).
 
-Each install publishes what it writes as one atomic, audited batch (`achievement_audit`, with the actor `plugin:<key>`), through the same check a publish from the panel goes through. An achievement the catalog refuses is listed with the catalog's reason (a badge code another achievement has, fewer levels than the achievement had, an active window that ends before it starts) and the others are still installed.
-
-Uninstalling the plugin with its data never deletes an achievement, because what players earned is never taken back: each one still as the plugin gave it is published once more as `Archived`. One that is already archived or disabled stays as it is.
+Each install publishes what it writes as one atomic, audited batch (`achievement_audit`, with the actor `pack:<key>`), through the same check a publish from the panel goes through. An achievement the catalog refuses is listed with the catalog's reason (a badge code another achievement has, fewer levels than the achievement had, an active window that ends before it starts) and the others are still installed.
 
 ### What an item holds
 
@@ -164,7 +162,7 @@ A reward is `{ "currency": "activity_points:0", "amount": 50 }`. The currency is
 
 ### What an achievement waits for
 
-An achievement **waits** while it names something the hotel lacks, and the plan and the plugin's Content tab list what:
+An achievement **waits** while it names something the hotel lacks, and the plan and the pack's row on the Packs page list what:
 
 | Listed as | Give the hotel |
 | --- | --- |
@@ -173,25 +171,27 @@ An achievement **waits** while it names something the hotel lacks, and the plan 
 | `badge image ACH_ChristmasRooms1.png`, or its URL when `BadgeAssetUrl` is set | The image, where the hotel's badges are; only an enabled achievement needs it |
 | `text badge_name_ACH_ChristmasRooms` | The badge's name text; only an enabled achievement needs it. A description is not waited for: one the hotel lacks shows blank |
 
-Then choose **Install its content again** on the plugin's Content tab. Nothing is checked on its own: an achievement stays waiting until the content is installed again.
+Then choose **Install again** on the pack's row. A badge image, a source or a currency staff add is not noticed on its own: the achievement waits until the pack is installed again.
 
-A pack brings its texts itself, in `gamedata/external_texts.txt` ([Themes & Patches Without Code](plugin-data.md)):
+A pack brings its texts itself, in `content/texts.json` ([Texts](packs.md#texts)):
 
-```text
-quests.christmas.name=Christmas
-badge_name_ACH_TwelveDaysOfChristmas=Twelve Days of Christmas
-badge_desc_ACH_TwelveDaysOfChristmas=Log in on %limit% of the 12 days of Christmas.
+```json
+[
+  { "key": "quests.christmas.name", "value": "Christmas" },
+  { "key": "badge_name_ACH_TwelveDaysOfChristmas", "value": "Twelve Days of Christmas" },
+  { "key": "badge_desc_ACH_TwelveDaysOfChristmas", "value": "Log in on %limit% of the 12 days of Christmas." }
+]
 ```
 
-One badge name and description under the badge's base covers every level; a text for an exact level code overrides it. A new category needs nothing but its name text: the client builds its categories from whatever the server sends, and has no category icon. A plugin's texts are given to the hotel as the plugin is put in place, which is after the plan is drawn and before its content is installed. So the plan of a first install lists the pack's own texts as missing, and the install that follows finds them. The same holds for a currency the same pack brings.
+One badge name and description under the badge's base covers every level; a text for an exact level code overrides it. A new category needs nothing but its name text: the client builds its categories from whatever the server sends, and has no category icon. The texts and the currencies of a pack are written before its achievements, and its plan counts them in.
 
 Badge images are not part of a pack. Put `<badge code>.png` for every level in `Turbo:Achievements:BadgeAssetDirectory` (or on the host `BadgeAssetUrl` names), and serve the same files to Nitro.
 
 ### Example: log in on 12 days of Christmas
 
-[`examples/achievements`](examples/achievements/content/achievements.json) is a complete pack: a manifest, two achievements and [their texts](examples/achievements/gamedata/external_texts.txt). `twelve-days-of-christmas` listens to logins, counts the distinct UTC days (`"match": { "valueFrom": "UtcDate" }`, so two logins on one day count once), awards at 3, 6, 9 and 12 days, and is only live from 25 December to 6 January. `visit-the-christmas-rooms` counts how many of three named rooms a player has entered (`"match": { "values": ["1001", "1002", "1003"] }`).
+[`examples/achievements`](examples/achievements/content/achievements.json) is a complete pack: a `pack.json`, two achievements and [their texts](examples/achievements/content/texts.json). `twelve-days-of-christmas` listens to logins, counts the distinct UTC days (`"match": { "valueFrom": "UtcDate" }`, so two logins on one day count once), awards at 3, 6, 9 and 12 days, and is only live from 25 December to 6 January. `visit-the-christmas-rooms` counts how many of three named rooms a player has entered (`"match": { "values": ["1001", "1002", "1003"] }`).
 
-Zip the folder's contents and install the zip on the Plugins page; add the six badge images first, or the two achievements wait for them. The test suite installs the pack exactly as written, so it stays correct.
+Zip the folder's contents and install the zip on the Packs page; add the six badge images first, or the two achievements wait for them. The test suite installs the pack exactly as written, so it stays correct.
 
 ### What a definition can count
 
@@ -246,7 +246,7 @@ await facts.RecordAsync(
 ```
 
 - **Register a source** the plugin records, with `IAchievementCatalog.RegisterSources`, and tell hotel owners what definitions can use it. Code that changes the database itself should record the fact in the same unit of work with `IAchievementFactRecorder` instead, so it commits or rolls back with the change.
-- **Ship definitions** in the plugin's `content/achievements.json` ([Adding your own achievements without code](#adding-your-own-achievements-without-code)). They are installed with the plugin, and one on a source the plugin registers is given once the plugin is loaded.
+- **Ship definitions** in a content pack beside the plugin ([Adding your own achievements without code](#adding-your-own-achievements-without-code)). Install the plugin first: an achievement on a source it registers waits while the plugin isn't loaded.
 
 Reward handlers and observers are described above.
 

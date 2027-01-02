@@ -10,19 +10,18 @@ using Turbo.Database.Entities.Assets;
 using Turbo.Gamedata.Furniture;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins.Content;
 
 namespace Turbo.Gamedata.Assets;
 
 /// <summary>
-/// Asset bundles as plugin content (<c>docs/packs.md</c>): the <c>.nitro</c> files a pack's
+/// Asset bundles as pack content (<c>docs/packs.md</c>): the <c>.nitro</c> files a pack's
 /// furniture is drawn from, each in the folder of its kind
 /// (<c>content/bundles/furniture/&lt;name&gt;.nitro</c>) and keyed by that path without the file
 /// type (<c>furniture/throne</c>). A pack's bundle is kept as an upload is, so a sync of Habbo's
-/// libraries leaves it alone. Habbo's libraries come with Habbo's releases: a plugin adds
-/// bundles, and is never written over one of those. A bundle goes with its plugin's data once no
-/// furni is drawn from it.
+/// libraries leaves it alone. Habbo's libraries come with Habbo's releases: a pack adds
+/// bundles, and is never written over one of those.
 /// </summary>
 internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAssetBundleStore store)
     : FileContentSection
@@ -33,7 +32,7 @@ internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAss
     private const char KEY_MARK = '/';
     private const string GONE = "The bundle it was is gone.";
     private const string HABBOS =
-        "It is Habbo's library: a plugin adds bundles and never replaces Habbo's.";
+        "It is Habbo's library: a pack adds bundles and never replaces Habbo's.";
 
     /// <summary>The kinds a pack brings bundles of, by the folder each is in.</summary>
     private static readonly FrozenDictionary<string, AssetBundleKind> KINDS = new Dictionary<
@@ -151,33 +150,6 @@ internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAss
         );
     }
 
-    public override Task<ImmutableArray<ContentWritten>> RemoveAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        bool dryRun,
-        CancellationToken ct
-    ) => TakeAsync(rows, actor, [], dryRun, ct);
-
-    /// <summary>A bundle the furni drawn from it leave first is free to go with them.</summary>
-    public override Task<ImmutableArray<ContentWritten>> PlanRemovalAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        IReadOnlySet<string> leaving,
-        CancellationToken ct
-    ) =>
-        TakeAsync(
-            rows,
-            actor,
-            [
-                .. ContentNames
-                    .RowsOf(leaving, FurnitureContentSection.NAME)
-                    .Select(IdOf)
-                    .OfType<int>(),
-            ],
-            dryRun: true,
-            ct
-        );
-
     protected override async Task<IReadOnlyDictionary<string, byte[]>> FilesOfAsync(
         ImmutableArray<ContentRow> rows,
         CancellationToken ct
@@ -199,46 +171,6 @@ internal sealed class AssetBundleContentSection(AssetBundleService bundles, IAss
         }
 
         return files;
-    }
-
-    /// <summary>
-    /// Deletes each bundle, its row and its file, and answers in <paramref name="rows"/>' order.
-    /// One the hotel still draws from stays, once the furniture definitions numbered
-    /// <paramref name="leaving"/> are gone; one that is gone already holds nothing to take.
-    /// </summary>
-    private async Task<ImmutableArray<ContentWritten>> TakeAsync(
-        ImmutableArray<ContentRow> rows,
-        ContentActor actor,
-        IReadOnlyCollection<int> leaving,
-        bool dryRun,
-        CancellationToken ct
-    )
-    {
-        var held = await HeldAsync([.. rows.Select(x => IdOf(x.TargetId)).OfType<int>()], ct)
-            .ConfigureAwait(false);
-        var used = await bundles.UsedAsync(held.Values, leaving, ct).ConfigureAwait(false);
-        var answers = ImmutableArray.CreateBuilder<ContentWritten>(rows.Length);
-
-        foreach (var row in rows)
-        {
-            if (IdOf(row.TargetId) is not { } id || !held.TryGetValue(id, out var bundle))
-                answers.Add(ContentWritten.Done(row.Key, row.TargetId));
-            else if (bundle.Source != AssetBundleSource.Upload)
-                answers.Add(ContentWritten.Refused(row.Key, HABBOS));
-            else if (used.Contains(id))
-                answers.Add(ContentWritten.Refused(row.Key, "Furniture is drawn from it."));
-            else
-            {
-                if (!dryRun)
-                    await bundles
-                        .DeleteAsync(bundle.Kind, bundle.Name, actor.Player, ct)
-                        .ConfigureAwait(false);
-
-                answers.Add(ContentWritten.Done(row.Key, row.TargetId));
-            }
-        }
-
-        return answers.MoveToImmutable();
     }
 
     /// <summary>The bundles numbered <paramref name="ids"/> that the hotel has, by id.</summary>

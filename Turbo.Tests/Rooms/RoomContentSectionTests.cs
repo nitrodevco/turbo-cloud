@@ -3,36 +3,28 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Orleans;
 using Turbo.Database.Entities.Permissions;
 using Turbo.Database.Entities.Room;
-using Turbo.Plugins;
-using Turbo.Plugins.Configuration;
-using Turbo.Plugins.Content;
-using Turbo.Plugins.Data;
+using Turbo.Primitives.Packs;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Accounts;
 using Turbo.Primitives.Players.Permissions;
-using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
-using Turbo.Primitives.Plugins.Enums;
 using Turbo.Primitives.Rooms.Copies;
 using Turbo.Rooms.Copies;
-using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Support;
 using Xunit;
-using static Turbo.Primitives.Plugins.Enums.PluginContentOutcome;
+using static Turbo.Primitives.Packs.Enums.PackOutcome;
 
 namespace Turbo.Tests.Rooms;
 
 /// <summary>
-/// Whole rooms in a plugin's content (<c>docs/packs.md</c>), over the real plugin manager, ledger
-/// and room copy service: a room is built once for the hotel's owner or the player staff name,
-/// waits for the furni the hotel lacks unless staff say otherwise, is never changed by a later
-/// version, stays when the plugin goes, and a new plugin takes the hotel's rooms by their id.
+/// Whole rooms in a pack (<c>docs/packs.md</c>), over the real installer, ledger and room copy
+/// service: a room is built once for the hotel's owner or the player staff name, waits for the
+/// furni the hotel lacks unless staff say otherwise, is never changed by a later version, and a
+/// new pack takes the hotel's rooms by their id.
 /// </summary>
 public sealed class RoomContentSectionTests : IAsyncLifetime
 {
@@ -51,20 +43,13 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
     };
 
     private readonly RoomCopyWorld _copies = new();
-    private readonly string _folder = Path.Combine(
-        Path.GetTempPath(),
-        "turbo-room-content-" + Guid.NewGuid().ToString("N")
-    );
     private IRoomCopyService _service = null!;
-    private PluginAdministration _plugins = null!;
-    private PluginContent _content = null!;
+    private PackHarness _packs = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
-        Directory.CreateDirectory(_folder);
-
         var world = _copies.World;
 
         _service = await _copies.ServiceAsync(Ct);
@@ -87,51 +72,22 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
             }
         );
 
-        var ledger = new PluginContentLedger(world.Db);
-        var host = new ServiceCollection()
-            .AddSingleton<IContentSection>(
-                new RoomContentSection(
-                    _service,
-                    world.Db,
-                    world.Fakes.Create<IGrainFactory>(),
-                    TimeProvider.System,
-                    NullLogger<RoomContentSection>.Instance
-                )
-            )
-            .AddSingleton(sp => new PluginManager(
-                sp,
-                new AssemblyProcessor([]),
-                Options.Create(
-                    new PluginConfig { PluginFolderPath = _folder, UploadEnabled = true }
-                ),
-                NullLogger<PluginManager>.Instance
-            ))
-            .BuildServiceProvider();
-        var tables = new PluginTables(
+        _packs = new PackHarness(
             world.Db,
-            TestDatabaseDump.Create(),
-            NullLogger<PluginTables>.Instance
-        );
-
-        _content = new PluginContent(host, ledger, NullLogger<PluginContent>.Instance);
-        _plugins = new PluginAdministration(
-            host.GetRequiredService<PluginManager>(),
-            tables,
-            [
-                tables,
-                new PluginContentData(_content, ledger, NullLogger<PluginContentData>.Instance),
-            ],
-            NullLogger<PluginAdministration>.Instance,
-            _content
+            new RoomContentSection(
+                _service,
+                world.Db,
+                world.Fakes.Create<IGrainFactory>(),
+                TimeProvider.System,
+                NullLogger<RoomContentSection>.Instance
+            )
         );
     }
 
     public ValueTask DisposeAsync()
     {
+        _packs.Dispose();
         _copies.Dispose();
-
-        if (Directory.Exists(_folder))
-            Directory.Delete(_folder, recursive: true);
 
         return ValueTask.CompletedTask;
     }
@@ -143,7 +99,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
 
         var first = await InstallAsync("1.0.0", ("lobby", file));
 
-        Outcomes(first).Should().Equal(("lobby", Given));
+        PackHarness.Outcomes(first).Should().Equal(("lobby", Given));
 
         var room = Rooms().Should().ContainSingle(x => x.Id != SOURCE).Subject;
 
@@ -154,26 +110,28 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
         // A later version says something else of the room: the room is its owner's by now.
         var changed = file.Replace("\"room1\"", "\"Renamed\"", StringComparison.Ordinal);
 
-        Outcomes(await InstallAsync("1.1.0", ("lobby", changed)))
+        PackHarness
+            .Outcomes(await InstallAsync("1.1.0", ("lobby", changed)))
             .Should()
             .Equal(("lobby", Unchanged));
-        Outcomes(
+        PackHarness
+            .Outcomes(
                 await InstallAsync(
                     "1.2.0",
-                    new PluginContentOptions(STAFF, Overwrite: true),
+                    PackHarness.Choose(RoomContentSection.NAME, ("lobby", true)),
                     ("lobby", changed)
                 )
             )
             .Should()
             .Equal(("lobby", Unchanged));
-        Outcomes(await RetryAsync()).Should().Equal(("lobby", Unchanged));
+        PackHarness.Outcomes(await RetryAsync()).Should().Equal(("lobby", Unchanged));
 
         Rooms().Should().HaveCount(2);
         Room(room.Id).Name.Should().Be("room1");
     }
 
     [Fact]
-    public async Task A_room_its_owner_deleted_is_not_built_a_second_time()
+    public async Task A_room_its_owner_deleted_is_built_a_second_time_only_when_staff_ask()
     {
         var file = await FileAsync(LAMP);
 
@@ -187,8 +145,20 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
             await db.Rooms.Where(x => x.Id == built).ExecuteDeleteAsync(Ct);
         }
 
-        Outcomes(await InstallAsync("1.1.0", ("lobby", file))).Should().Equal(("lobby", Removed));
+        PackHarness
+            .Outcomes(await InstallAsync("1.1.0", ("lobby", file)))
+            .Should()
+            .Equal(("lobby", Removed));
         Rooms().Select(x => x.Id).Should().Equal(SOURCE);
+
+        // Unless staff ask for it back.
+        PackHarness
+            .Outcomes(
+                await RetryAsync(PackHarness.Choose(RoomContentSection.NAME, ("lobby", true)))
+            )
+            .Should()
+            .Equal(("lobby", Given));
+        Rooms().Should().HaveCount(2);
     }
 
     [Fact]
@@ -197,7 +167,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
         var file = await FileAsync(CHAIR);
 
         var install = await InstallAsync("1.0.0", ("lobby", file));
-        var waiting = install.Content!.Sections.Single().Items.Single();
+        var waiting = install.Report!.Sections.Single().Items.Single();
 
         waiting.Outcome.Should().Be(Waiting);
         waiting.Missing.Should().Equal(ContentNames.Furni(CHAIR));
@@ -205,12 +175,12 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
 
         // Another furni arrives: not what the room waits for.
         _copies.Define("pack_table");
-        await _content.ArrivedAsync([ContentNames.Furni("pack_table")], Ct);
+        await _packs.Installer.ArrivedAsync([ContentNames.Furni("pack_table")], Ct);
 
         Rooms().Select(x => x.Id).Should().Equal(SOURCE);
 
         _copies.Define(CHAIR);
-        await _content.ArrivedAsync([ContentNames.Furni(CHAIR)], Ct);
+        await _packs.Installer.ArrivedAsync([ContentNames.Furni(CHAIR)], Ct);
 
         var room = Rooms().Should().ContainSingle(x => x.Id != SOURCE).Subject;
 
@@ -219,7 +189,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
         (await LedgerAsync()).Should().Equal(("lobby", Given));
 
         // What arrives after it is built builds no second room.
-        await _content.ArrivedAsync([ContentNames.Furni(CHAIR)], Ct);
+        await _packs.Installer.ArrivedAsync([ContentNames.Furni(CHAIR)], Ct);
 
         Rooms().Should().HaveCount(2);
     }
@@ -231,11 +201,11 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
 
         var install = await InstallAsync(
             "1.0.0",
-            new PluginContentOptions(STAFF) { RoomsWithoutMissingFurni = true },
+            new PackInstallOptions(STAFF) { RoomsWithoutMissingFurni = true },
             ("lobby", file)
         );
 
-        Outcomes(install).Should().Equal(("lobby", Given));
+        PackHarness.Outcomes(install).Should().Equal(("lobby", Given));
 
         var room = Rooms().Should().ContainSingle(x => x.Id != SOURCE).Subject;
 
@@ -247,18 +217,18 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
     {
         var install = await InstallAsync(
             "1.0.0",
-            new PluginContentOptions(STAFF) { RoomOwner = " Builder " },
+            new PackInstallOptions(STAFF) { RoomOwner = " Builder " },
             ("now", await FileAsync(LAMP)),
             ("later", await FileAsync(CHAIR))
         );
 
-        Outcomes(install).Should().Equal(("later", Waiting), ("now", Given));
-        install.Content!.RoomOwner.Should().Be("Builder");
-        (await _content.LedgerAsync(KEY, Ct)).RoomOwner.Should().Be("Builder");
+        PackHarness.Outcomes(install).Should().Equal(("later", Waiting), ("now", Given));
+        install.Report!.RoomOwner.Should().Be("Builder");
+        (await _packs.Packs.FindAsync(KEY, Ct))!.Value.Ledger.RoomOwner.Should().Be("Builder");
 
         // Nobody names an owner as the furni arrives: the room goes where the others went.
         _copies.Define(CHAIR);
-        await _content.ArrivedAsync([ContentNames.Furni(CHAIR)], Ct);
+        await _packs.Installer.ArrivedAsync([ContentNames.Furni(CHAIR)], Ct);
 
         Rooms()
             .Where(x => x.Id != SOURCE)
@@ -274,19 +244,19 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
 
         var install = await InstallAsync(
             "1.0.0",
-            new PluginContentOptions(STAFF) { RoomOwner = "nobody" },
+            new PackInstallOptions(STAFF) { RoomOwner = "nobody" },
             ("lobby", file)
         );
-        var refused = install.Content!.Sections.Single().Items.Single();
+        var refused = install.Report!.Sections.Single().Items.Single();
 
         refused.Outcome.Should().Be(Refused);
         refused.Reason.Should().Be("There is no player called nobody.");
         Rooms().Select(x => x.Id).Should().Equal(SOURCE);
 
-        var retry = await RetryAsync(new PluginContentOptions(STAFF) { RoomOwner = string.Empty });
+        var retry = await RetryAsync(new PackInstallOptions(STAFF) { RoomOwner = string.Empty });
 
-        Outcomes(retry).Should().Equal(("lobby", Given));
-        retry.Content!.RoomOwner.Should().BeNull();
+        PackHarness.Outcomes(retry).Should().Equal(("lobby", Given));
+        retry.Report!.RoomOwner.Should().BeNull();
         Rooms()
             .Single(x => x.Id != SOURCE)
             .PlayerEntityId.Should()
@@ -300,13 +270,14 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
             await db.PlayerPermissionNodes.ExecuteDeleteAsync(Ct);
 
         var install = await InstallAsync("1.0.0", ("lobby", await FileAsync(LAMP)));
-        var refused = install.Content!.Sections.Single().Items.Single();
+        var refused = install.Report!.Sections.Single().Items.Single();
 
         refused.Outcome.Should().Be(Refused);
         refused.Reason.Should().Contain("say whose rooms these become");
         Rooms().Select(x => x.Id).Should().Equal(SOURCE);
 
-        Outcomes(await RetryAsync(new PluginContentOptions(STAFF) { RoomOwner = "builder" }))
+        PackHarness
+            .Outcomes(await RetryAsync(new PackInstallOptions(STAFF) { RoomOwner = "builder" }))
             .Should()
             .Equal(("lobby", Given));
         Rooms().Single(x => x.Id != SOURCE).PlayerEntityId.Should().Be(RoomCopyWorld.BUILDER);
@@ -317,12 +288,12 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
     {
         var file = await FileAsync(LAMP);
 
-        Outcomes(await PlanAsync(("lobby", file))).Should().Equal(("lobby", Given));
+        PackHarness.Outcomes(await PlanAsync(("lobby", file))).Should().Equal(("lobby", Given));
         Rooms().Select(x => x.Id).Should().Equal(SOURCE);
 
         _copies.CanCreate = false;
 
-        var full = (await PlanAsync(("lobby", file))).Content!.Sections.Single().Items.Single();
+        var full = (await PlanAsync(("lobby", file))).Report!.Sections.Single().Items.Single();
 
         full.Outcome.Should().Be(Refused);
         full.Reason.Should().Be("The owner already has as many rooms as they may (25).");
@@ -337,7 +308,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
             ("broken", "{ \"format\": "),
             ("other", "{ \"format\": \"something-else\", \"version\": 1 }")
         );
-        var section = install.Content!.Sections.Single();
+        var section = install.Report!.Sections.Single();
 
         section.Faults.Should().ContainSingle().Which.Item.Should().Be("broken.json");
         section
@@ -349,21 +320,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Uninstalling_a_plugin_with_its_data_deleted_keeps_the_rooms_it_built()
-    {
-        await InstallAsync("1.0.0", ("lobby", await FileAsync(LAMP)));
-
-        var built = Rooms().Single(x => x.Id != SOURCE).Id;
-        var result = await _plugins.UninstallAsync(KEY, PluginUninstallMode.DeleteData, STAFF, Ct);
-
-        result!.Ok.Should().BeTrue(result.Message);
-        Rooms().Select(x => x.Id).Should().Equal(SOURCE, built);
-        FurniOf(built).Should().ContainSingle();
-        (await LedgerAsync()).Should().BeEmpty("the plugin is gone, and the room is its owner's");
-    }
-
-    [Fact]
-    public async Task A_new_plugin_takes_the_hotels_rooms_by_their_id_and_another_hotel_builds_them()
+    public async Task A_new_pack_takes_the_hotels_rooms_by_their_id_and_another_hotel_builds_them()
     {
         var world = _copies.World;
 
@@ -377,7 +334,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
                     Ct
                 );
 
-        var files = await _content.ExportAsync(
+        var files = await _packs.Installer.ExportAsync(
             [new ContentSelection(RoomContentSection.NAME, ["1"])],
             Ct
         );
@@ -391,10 +348,18 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
         copy.Room!.CategoryName.Should().Be("Wired");
 
         // Rooms are never listed, so none can be taken whole; nor one the hotel has not.
-        (await Awaiting(() => _content.ExportAsync([new(RoomContentSection.NAME, null)], Ct)))
+        (
+            await Awaiting(() =>
+                _packs.Installer.ExportAsync([new(RoomContentSection.NAME, null)], Ct)
+            )
+        )
             .Should()
             .Contain("one by one");
-        (await Awaiting(() => _content.ExportAsync([new(RoomContentSection.NAME, ["999"])], Ct)))
+        (
+            await Awaiting(() =>
+                _packs.Installer.ExportAsync([new(RoomContentSection.NAME, ["999"])], Ct)
+            )
+        )
             .Should()
             .Contain("no 999");
 
@@ -408,7 +373,7 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A room file as Make a plugin writes it: the hotel's room <see cref="SOURCE"/> with one
+    /// A room file as a pack made of the hotel holds it: the hotel's room <see cref="SOURCE"/> with one
     /// furni of that class in it, which the hotel has only when it is <see cref="LAMP"/>.
     /// </summary>
     private async Task<string> FileAsync(string className)
@@ -425,75 +390,31 @@ public sealed class RoomContentSectionTests : IAsyncLifetime
             .Replace($"\"{LAMP}\"", $"\"{className}\"", StringComparison.Ordinal);
     }
 
-    private Task<PluginActionResult> InstallAsync(
+    private Task<PackResult> InstallAsync(
         string version,
         params (string Key, string File)[] rooms
-    ) => InstallAsync(version, new PluginContentOptions(STAFF), rooms);
+    ) => InstallAsync(version, new PackInstallOptions(STAFF), rooms);
 
-    private async Task<PluginActionResult> InstallAsync(
+    private Task<PackResult> InstallAsync(
         string version,
-        PluginContentOptions options,
+        PackInstallOptions options,
         params (string Key, string File)[] rooms
-    )
-    {
-        await using var package = new MemoryStream(Package(version, rooms));
-        var result = await _plugins.InstallAsync(package, _ => null, options, Ct);
+    ) => _packs.InstallAsync(Package(version, rooms), options);
 
-        result.Ok.Should().BeTrue(result.Message);
+    private Task<PackResult> PlanAsync(params (string Key, string File)[] rooms) =>
+        _packs.PlanAsync(Package("1.0.0", rooms));
 
-        return result;
-    }
-
-    private async Task<PluginActionResult> PlanAsync(params (string Key, string File)[] rooms)
-    {
-        await using var package = new MemoryStream(Package("1.0.0", rooms));
-        var result = await _plugins.PlanInstallAsync(
-            package,
-            _ => null,
-            new PluginContentOptions(STAFF),
-            Ct
-        );
-
-        result.Ok.Should().BeTrue(result.Message);
-
-        return result;
-    }
-
-    private async Task<PluginActionResult> RetryAsync(PluginContentOptions? options = null)
-    {
-        var result = (
-            await _plugins.InstallContentAsync(
-                KEY,
-                _ => null,
-                options ?? new PluginContentOptions(STAFF),
-                dryRun: false,
-                Ct
-            )
-        )!;
-
-        result.Ok.Should().BeTrue(result.Message);
-
-        return result;
-    }
+    private Task<PackResult> RetryAsync(PackInstallOptions? options = null) =>
+        _packs.InstallAgainAsync(options, KEY);
 
     private static byte[] Package(string version, (string Key, string File)[] rooms) =>
-        PluginPackages.Zip(
+        PackHarness.Zip(
             KEY,
             version,
             [.. rooms.Select(x => ($"content/{RoomContentSection.NAME}/{x.Key}.json", x.File))]
         );
 
-    private static (string Key, PluginContentOutcome Outcome)[] Outcomes(
-        PluginActionResult result
-    ) => [.. result.Content!.Sections.Single().Items.Select(x => (x.Key, x.Outcome))];
-
-    /// <summary>What the ledger holds of the plugin's rooms: each under what it last became.</summary>
-    private async Task<(string Key, PluginContentOutcome Outcome)[]> LedgerAsync() =>
-        [
-            .. (await _content.LedgerAsync(KEY, Ct))
-                .Sections.SelectMany(x => x.Items)
-                .Select(x => (x.Key, x.Outcome)),
-        ];
+    private Task<(string Key, PackOutcome Outcome)[]> LedgerAsync() => _packs.LedgerAsync(KEY);
 
     private static async Task<string> Awaiting(Func<Task> export) =>
         (await export.Should().ThrowAsync<ArgumentException>()).Which.Message;

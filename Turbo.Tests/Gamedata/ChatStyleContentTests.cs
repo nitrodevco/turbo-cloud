@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Turbo.Assets.Conversion;
@@ -13,32 +12,26 @@ using Turbo.Gamedata.Configuration;
 using Turbo.Gamedata.Habbo.Client;
 using Turbo.Habbo.Client;
 using Turbo.Players.Providers;
-using Turbo.Plugins;
-using Turbo.Plugins.Configuration;
-using Turbo.Plugins.Content;
-using Turbo.Plugins.Data;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Gamedata.Snapshots;
+using Turbo.Primitives.Packs;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players;
 using Turbo.Primitives.Players.Enums;
 using Turbo.Primitives.Players.Providers;
-using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
-using Turbo.Primitives.Plugins.Enums;
 using Turbo.Primitives.Rooms.Enums;
-using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Support;
 using Xunit;
-using static Turbo.Primitives.Plugins.Enums.PluginContentOutcome;
+using static Turbo.Primitives.Packs.Enums.PackOutcome;
 
 namespace Turbo.Tests.Gamedata;
 
 /// <summary>
-/// Chat styles in a plugin's content (<c>docs/packs.md</c>), over the real plugin manager, ledger
-/// and chat style service: a pack's styles are saved with the bitmaps beside its list and built
-/// into the client's bundle once, a plugin made from the hotel's styles holds their bitmaps, a
-/// style of Habbo's is never written over, and a style players own stays when its plugin goes.
+/// Chat styles in a pack (<c>docs/packs.md</c>), over the real installer, ledger and chat style
+/// service: a pack's styles are saved with the bitmaps beside its list and built into the
+/// client's bundle once, a pack made from the hotel's styles holds their bitmaps, and a style of
+/// Habbo's is never written over.
 /// </summary>
 public sealed class ChatStyleContentTests
 {
@@ -79,14 +72,14 @@ public sealed class ChatStyleContentTests
         hotel.Provider.GetChatStyle(60)!.StaffOnly.Should().BeTrue();
         hotel.BuiltIds().Should().Equal(60, 61);
 
-        // Saved as the plugin's, and the bundle built once for them both.
+        // Saved as the pack's, and the bundle built once for them both.
         var log = hotel.Log.Entries.Select(x => x.Message).ToList();
 
         log.Where(x => x.Contains("saved chat style"))
             .Should()
             .Equal(
-                "Plugin bubbles (player 7) saved chat style 60 (pack_plane) with 3 bitmaps",
-                "Plugin bubbles (player 7) saved chat style 61 (pack_cloud) with 4 bitmaps"
+                "Pack bubbles (player 7) saved chat style 60 (pack_plane) with 3 bitmaps",
+                "Pack bubbles (player 7) saved chat style 61 (pack_cloud) with 4 bitmaps"
             );
         log.Count(x => x.StartsWith("Built the", StringComparison.Ordinal)).Should().Be(1);
 
@@ -134,7 +127,7 @@ public sealed class ChatStyleContentTests
     }
 
     [Fact]
-    public async Task A_plugin_made_from_the_hotels_styles_holds_their_bitmaps_and_another_hotel_takes_them_as_they_were()
+    public async Task A_pack_made_from_the_hotels_styles_holds_their_bitmaps_and_another_hotel_takes_them_as_they_were()
     {
         using var hotel = new Hotel();
 
@@ -155,7 +148,7 @@ public sealed class ChatStyleContentTests
             Ct
         );
 
-        var section = hotel.Content.Find(ChatStyleContentSection.NAME)!;
+        var section = hotel.Packs.Installer.Find(ChatStyleContentSection.NAME)!;
         var rows = await section.ReadAsync(null, Ct);
         var files = await section.WritePackAsync([.. rows.Where(x => x.Key == "70")], Ct);
 
@@ -213,7 +206,7 @@ public sealed class ChatStyleContentTests
         taken.Bitmaps.Should().HaveCount(4);
         (
             await other
-                .Content.Find(ChatStyleContentSection.NAME)!
+                .Packs.Installer.Find(ChatStyleContentSection.NAME)!
                 .ReadAsync(new ContentLookup(["70"], []), Ct)
         )
             .Single()
@@ -259,11 +252,13 @@ public sealed class ChatStyleContentTests
             .Should()
             .Equal(("24", Kept), ("70", Kept));
 
-        var replaced = await hotel.RetryAsync(new PluginContentOptions(STAFF, Overwrite: true));
+        var replaced = await hotel.RetryAsync(
+            PackHarness.Choose(ChatStyleContentSection.NAME, ("24", true), ("70", true))
+        );
 
         Outcomes(replaced).Should().Equal(("24", Refused), ("70", Updated));
         replaced
-            .Content!.Sections.Single()
+            .Report!.Sections.Single()
             .Items[0]
             .Reason.Should()
             .Contain("never replaces Habbo's");
@@ -286,23 +281,15 @@ public sealed class ChatStyleContentTests
             [("pack_torn", "chat_bubble_base", "not a png"u8.ToArray()), .. Look("pack_pair")]
         );
 
-        await using (var package = new MemoryStream(PluginPackages.Zip(KEY, "1.0.0", pack)))
-        {
-            var plan = await hotel.Plugins.PlanInstallAsync(
-                package,
-                _ => null,
-                new PluginContentOptions(STAFF),
-                Ct
-            );
+        var plan = await hotel.Packs.PlanAsync(PackHarness.Zip(KEY, "1.0.0", pack));
 
-            Outcomes(plan).Should().Equal(("61", Refused), ("62", Given), ("63", Refused));
-        }
+        Outcomes(plan).Should().Equal(("61", Refused), ("62", Given), ("63", Refused));
 
         (await hotel.Styles.ListAsync(Ct)).Styles.Select(x => x.ClientStyleId).Should().Equal(0);
         hotel.Log.Entries.Should().BeEmpty("a plan saves and builds nothing");
 
         var installed = await hotel.InstallAsync("1.0.0", pack);
-        var report = installed.Content!.Sections.Single();
+        var report = installed.Report!.Sections.Single();
 
         Outcomes(installed).Should().Equal(("61", Refused), ("62", Given), ("63", Refused));
         report.Items[0].Reason.Should().Be("Another chat style is called normal.");
@@ -329,73 +316,6 @@ public sealed class ChatStyleContentTests
             .Equal(0, 62);
     }
 
-    [Fact]
-    public async Task A_style_players_own_stays_when_its_plugin_goes_and_the_rest_go_with_it()
-    {
-        using var hotel = new Hotel();
-
-        await hotel.InstallAsync(
-            "1.0.0",
-            Pack(
-                $"[{Style(60, "pack_plane", "\"purchasable\": true")}, {Style(61, "pack_cloud")}]",
-                [.. Look("pack_plane"), .. Look("pack_cloud")]
-            )
-        );
-
-        var styles = (await hotel.Styles.ListAsync(Ct)).Styles.ToDictionary(x => x.ClientStyleId);
-        var alice = new PlayerEntity
-        {
-            Id = 20,
-            Name = "Alice",
-            Figure = "hd-180-1",
-            Gender = AvatarGenderType.Female,
-            PlayerStatus = PlayerStatusType.Offline,
-        };
-
-        await using (var db = await hotel.Db.CreateDbContextAsync(Ct))
-        {
-            db.PlayerOwnedChatStyles.Add(
-                new PlayerChatStyleOwnedEntity
-                {
-                    PlayerEntityId = alice.Id,
-                    ChatStyleId = styles[60].Id,
-                    PlayerEntity = alice,
-                    ChatStyle = await db.PlayerChatStyles.SingleAsync(
-                        x => x.Id == styles[60].Id,
-                        Ct
-                    ),
-                }
-            );
-            await db.SaveChangesAsync(Ct);
-        }
-
-        var plan = (await hotel.Plugins.PlanUninstallAsync(KEY, Ct))!;
-
-        plan.Data.Where(x => x.Kind == PluginDataKind.Content)
-            .Select(x => (x.Name, x.Count, x.Detail))
-            .Should()
-            .Equal(("Chat styles", 1L, "Stay: 1 in use."));
-        hotel.BuiltIds().Should().Equal(60, 61);
-
-        var result = await hotel.Plugins.UninstallAsync(
-            KEY,
-            PluginUninstallMode.DeleteData,
-            STAFF,
-            Ct
-        );
-
-        result!.Ok.Should().BeTrue(result.Message);
-        (await hotel.Styles.ListAsync(Ct))
-            .Styles.Select(x => x.ClientStyleId)
-            .Should()
-            .Equal(0, 60);
-        hotel.BuiltIds().Should().Equal(60);
-        hotel
-            .Log.Entries.Select(x => x.Message)
-            .Should()
-            .Contain("Plugin bubbles (player 7) removed chat style 61 (pack_cloud)");
-    }
-
     /// <summary>A style as a pack's list holds it: its client id, its asset id, the reg points, and what else is given.</summary>
     private static string Style(int id, string assetId, string? more = null) =>
         $$"""{ "clientStyleId": {{id}}, "assetId": "{{assetId}}", "regPoints": {{POINTS}}{{(
@@ -416,7 +336,7 @@ public sealed class ChatStyleContentTests
                 : Array.Empty<(string, string, byte[])>(),
         ];
 
-    /// <summary>A plugin's files: the list of its styles, and each bitmap in the folder of its style.</summary>
+    /// <summary>A pack's files: the list of its styles, and each bitmap in the folder of its style.</summary>
     private static (string Name, byte[] Data)[] Pack(
         string styles,
         (string AssetId, string File, byte[] Png)[] bitmaps
@@ -428,13 +348,12 @@ public sealed class ChatStyleContentTests
             ),
         ];
 
-    private static (string Key, PluginContentOutcome Outcome)[] Outcomes(
-        PluginActionResult result
-    ) => [.. result.Content!.Sections.Single().Items.Select(x => (x.Key, x.Outcome))];
+    private static (string Key, PackOutcome Outcome)[] Outcomes(PackResult result) =>
+        [.. result.Report!.Sections.Single().Items.Select(x => (x.Key, x.Outcome))];
 
     /// <summary>
-    /// A hotel whose chat style service and plugin system are the real ones, over a database, an
-    /// asset folder and a plugins folder of its own. It starts with the normal bubble (0), as a
+    /// A hotel whose chat style service and packs are the real ones, over a database and an asset
+    /// folder of its own. It starts with the normal bubble (0), as a
     /// hotel does, without a look.
     /// </summary>
     private sealed class Hotel : IDisposable
@@ -442,14 +361,9 @@ public sealed class ChatStyleContentTests
         private readonly AssetFolder _assets;
         private readonly ChatStyleServiceTests.Host _habbo = new();
         private readonly HabboClientService _client;
-        private readonly string _folder = Path.Combine(
-            Path.GetTempPath(),
-            "turbo-chat-style-content-" + Guid.NewGuid().ToString("N")
-        );
 
         public Hotel()
         {
-            Directory.CreateDirectory(_folder);
             _assets = new AssetFolder(Db);
             Provider = new ChatStyleProvider(Db, NullLogger<IChatStyleProvider>.Instance);
             _client = new HabboClientService(
@@ -478,35 +392,7 @@ public sealed class ChatStyleContentTests
                 }
             );
 
-            var ledger = new PluginContentLedger(Db);
-            var host = new ServiceCollection()
-                .AddSingleton<IContentSection>(new ChatStyleContentSection(Styles))
-                .AddSingleton(sp => new PluginManager(
-                    sp,
-                    new AssemblyProcessor([]),
-                    Options.Create(
-                        new PluginConfig { PluginFolderPath = _folder, UploadEnabled = true }
-                    ),
-                    NullLogger<PluginManager>.Instance
-                ))
-                .BuildServiceProvider();
-            var tables = new PluginTables(
-                Db,
-                TestDatabaseDump.Create(),
-                NullLogger<PluginTables>.Instance
-            );
-
-            Content = new PluginContent(host, ledger, NullLogger<PluginContent>.Instance);
-            Plugins = new PluginAdministration(
-                host.GetRequiredService<PluginManager>(),
-                tables,
-                [
-                    tables,
-                    new PluginContentData(Content, ledger, NullLogger<PluginContentData>.Instance),
-                ],
-                NullLogger<PluginAdministration>.Instance,
-                Content
-            );
+            Packs = new PackHarness(Db, new ChatStyleContentSection(Styles));
         }
 
         public SqliteDb Db { get; } = new();
@@ -517,50 +403,23 @@ public sealed class ChatStyleContentTests
 
         public ChatStyleService Styles { get; }
 
-        public PluginContent Content { get; }
-
-        public PluginAdministration Plugins { get; }
+        public PackHarness Packs { get; }
 
         public void Dispose()
         {
             _habbo.Dispose();
             _assets.Dispose();
+            Packs.Dispose();
             Db.Dispose();
-
-            if (Directory.Exists(_folder))
-                Directory.Delete(_folder, recursive: true);
         }
 
-        /// <summary>Staff install the plugin at a version, its content these files.</summary>
-        public async Task<PluginActionResult> InstallAsync(
-            string version,
-            (string Name, byte[] Data)[] files
-        )
-        {
-            await using var package = new MemoryStream(PluginPackages.Zip(KEY, version, files));
-            var result = await Plugins.InstallAsync(
-                package,
-                _ => null,
-                new PluginContentOptions(STAFF),
-                Ct
-            );
+        /// <summary>Staff install the pack at a version, holding these files.</summary>
+        public Task<PackResult> InstallAsync(string version, (string Name, byte[] Data)[] files) =>
+            Packs.InstallAsync(PackHarness.Zip(KEY, version, files));
 
-            result.Ok.Should().BeTrue(result.Message);
-
-            return result;
-        }
-
-        /// <summary>Staff install the content of the plugin as it lies in its folder again, as asked.</summary>
-        public async Task<PluginActionResult> RetryAsync(PluginContentOptions options)
-        {
-            var result = (
-                await Plugins.InstallContentAsync(KEY, _ => null, options, dryRun: false, Ct)
-            )!;
-
-            result.Ok.Should().BeTrue(result.Message);
-
-            return result;
-        }
+        /// <summary>Staff install the pack again, as asked.</summary>
+        public Task<PackResult> RetryAsync(PackInstallOptions options) =>
+            Packs.InstallAgainAsync(options, KEY);
 
         /// <summary>The styles of Habbo's client (normal and bats) taken in, as Sync &amp; publish does.</summary>
         public async Task TakeHabbosAsync()

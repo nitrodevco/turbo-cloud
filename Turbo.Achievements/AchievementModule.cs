@@ -9,7 +9,7 @@ using Turbo.Contracts.Plugins;
 using Turbo.Database.Achievements;
 using Turbo.Primitives.Achievements;
 using Turbo.Primitives.Campaigns;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 using Turbo.Primitives.Quests.RewardTracks;
 using Turbo.Runtime.AssemblyProcessing;
 

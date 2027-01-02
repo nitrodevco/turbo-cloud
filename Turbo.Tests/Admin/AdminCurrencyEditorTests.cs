@@ -192,28 +192,6 @@ public sealed class AdminCurrencyEditorTests : IDisposable
             .Items.Select(x => x.Name)
             .Should()
             .BeEquivalentTo("credits", "pixels", "diamonds", "tokens");
-
-        int[] ids = [saved[0].Id, CREDITS_ROW, DUCKETS_ROW, 999];
-        (bool Done, bool Gone)[] gone =
-        [
-            (true, false),
-            (false, false),
-            (false, false),
-            (false, true),
-        ];
-
-        (await _editor.DeleteManyAsync(ids, ACTOR, dryRun: true, Ct))
-            .Select(x => (x.Done, x.Gone))
-            .Should()
-            .Equal(gone);
-        (await _editor.ListAsync(Ct)).Items.Should().HaveCount(4, "a dry run deletes nothing");
-        Reloads().Should().Be(1);
-
-        var removed = await _editor.DeleteManyAsync(ids, ACTOR, dryRun: false, Ct);
-
-        removed.Select(x => (x.Done, x.Gone)).Should().Equal(gone);
-        removed[2].Refusal.Should().Contain("priced in it");
-        Reloads().Should().Be(2);
     }
 
     [Fact]

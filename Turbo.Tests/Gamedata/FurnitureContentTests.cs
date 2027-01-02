@@ -20,10 +20,6 @@ using Turbo.Gamedata;
 using Turbo.Gamedata.Assets;
 using Turbo.Gamedata.Furniture;
 using Turbo.Gamedata.Furniture.Behaviours;
-using Turbo.Plugins;
-using Turbo.Plugins.Configuration;
-using Turbo.Plugins.Content;
-using Turbo.Plugins.Data;
 using Turbo.Primitives.Catalog.Editing;
 using Turbo.Primitives.Catalog.Enums;
 using Turbo.Primitives.Catalog.Providers;
@@ -34,27 +30,23 @@ using Turbo.Primitives.Furniture.Snapshots;
 using Turbo.Primitives.Gamedata;
 using Turbo.Primitives.Gamedata.Enums;
 using Turbo.Primitives.Networking;
+using Turbo.Primitives.Packs;
+using Turbo.Primitives.Packs.Enums;
 using Turbo.Primitives.Players;
-using Turbo.Primitives.Plugins;
-using Turbo.Primitives.Plugins.Content;
-using Turbo.Primitives.Plugins.Enums;
-using Turbo.Runtime.AssemblyProcessing;
 using Turbo.Tests.Assets;
 using Turbo.Tests.Catalog;
 using Turbo.Tests.Support;
 using Xunit;
-using static Turbo.Primitives.Plugins.Enums.PluginContentOutcome;
+using static Turbo.Primitives.Packs.Enums.PackOutcome;
 
 namespace Turbo.Tests.Gamedata;
 
 /// <summary>
-/// Furniture and the bundles it is drawn from in a plugin's content (<c>docs/packs.md</c>), over
-/// the real plugin manager, ledger, furni library and bundle service: a pack's definitions are
-/// made as one change set and its <c>.nitro</c> files kept as uploads are, an install of the same
-/// pack changes nothing, a newer version changes what is still as given, Habbo's furni and
-/// libraries are never a plugin's, and a furni goes with its plugin's data, its bundle after it,
-/// unless something uses it; a page of the same plugin that sells it goes before it and so does
-/// not hold it.
+/// Furniture and the bundles it is drawn from in a pack (<c>docs/packs.md</c>), over the real
+/// installer, ledger, furni library and bundle service: a pack's definitions are made as one
+/// change set and its <c>.nitro</c> files kept as uploads are, an install of the same pack
+/// changes nothing, a newer version changes what the hotel has of it, and Habbo's furni and
+/// libraries are never a pack's.
 /// </summary>
 public sealed class FurnitureContentTests
 {
@@ -107,7 +99,7 @@ public sealed class FurnitureContentTests
             .Be((AssetBundleKind.Furniture, "pack_throne", AssetBundleSource.Upload));
         // Kept as the pack has it, so the hash the hotel keeps of it is the pack file's.
         hotel.FileOf("pack_throne").Should().Equal(Nitro("pack_throne"));
-        (await hotel.HistoryAsync()).Should().Equal("2 furniture from the plugin furni-pack");
+        (await hotel.HistoryAsync()).Should().Equal("2 furniture from the pack furni-pack");
 
         var second = await hotel.InstallAsync("1.0.1", Furniture(PACK), Bundle("pack_throne"));
 
@@ -160,7 +152,7 @@ public sealed class FurnitureContentTests
     }
 
     [Fact]
-    public async Task A_newer_pack_changes_what_is_as_given_and_keeps_what_staff_changed()
+    public async Task A_newer_pack_changes_what_it_gave_and_leaves_what_staff_changed_when_they_say_so()
     {
         using var hotel = new Hotel();
 
@@ -169,15 +161,19 @@ public sealed class FurnitureContentTests
 
         var newer = await hotel.InstallAsync(
             "1.1.0",
-            Furniture(
-                """
-                [
-                  { "classname": "pack_throne", "name": "Golden throne", "xdim": 2 },
-                  { "type": "wall", "classname": "pack_poster", "name": "Pack's poster" }
-                ]
-                """
-            ),
-            Bundle("pack_throne", visualization: "furniture_animated")
+            [
+                Furniture(
+                    """
+                    [
+                      { "classname": "pack_throne", "name": "Golden throne", "xdim": 2 },
+                      { "type": "wall", "classname": "pack_poster", "name": "Pack's poster" }
+                    ]
+                    """
+                ),
+                Bundle("pack_throne", visualization: "furniture_animated"),
+            ],
+            KEY,
+            PackHarness.Choose(FurnitureContentSection.NAME, ("wall:pack_poster", false))
         );
 
         Outcomes(newer, AssetBundleContentSection.NAME)
@@ -197,8 +193,8 @@ public sealed class FurnitureContentTests
         definitions["pack_poster"].PublicName.Should().Be("Staff's poster");
         hotel.FileOf("pack_throne").Should().Equal(Nitro("pack_throne", "furniture_animated"));
 
-        // Asked to replace, the pack's poster is the hotel's again.
-        var replaced = await hotel.RetryAsync(new PluginContentOptions(STAFF, Overwrite: true));
+        // The next install, left to itself, makes the hotel's poster the pack's again.
+        var replaced = await hotel.RetryAsync(new PackInstallOptions(STAFF));
 
         Outcomes(replaced, FurnitureContentSection.NAME)
             .Should()
@@ -239,18 +235,23 @@ public sealed class FurnitureContentTests
         Reasons(first, FurnitureContentSection.NAME)
             .Should()
             .Equal(
-                "Habbo has a floor furni called gone_chair: a plugin adds furni and never replaces Habbo's."
+                "Habbo has a floor furni called gone_chair: a pack adds furni and never replaces Habbo's."
             );
 
         // Not even when staff ask the pack's to replace the hotel's.
-        var replaced = await hotel.RetryAsync(new PluginContentOptions(STAFF, Overwrite: true));
+        var replaced = await hotel.RetryAsync(
+            PackHarness.Choose(
+                (AssetBundleContentSection.NAME, "furniture/chair", true),
+                (FurnitureContentSection.NAME, "floor:chair", true)
+            )
+        );
 
         Outcomes(replaced, AssetBundleContentSection.NAME)
             .Should()
             .Equal(("furniture/chair", Refused));
         Reasons(replaced, AssetBundleContentSection.NAME)
             .Should()
-            .Equal("It is Habbo's library: a plugin adds bundles and never replaces Habbo's.");
+            .Equal("It is Habbo's library: a pack adds bundles and never replaces Habbo's.");
         Outcomes(replaced, FurnitureContentSection.NAME).Should().Contain(("floor:chair", Refused));
         (await hotel.DefinitionsAsync(ProductType.Floor))["chair"]
             .PublicName.Should()
@@ -319,64 +320,7 @@ public sealed class FurnitureContentTests
     }
 
     [Fact]
-    public async Task Deleting_the_plugins_data_takes_a_furni_and_its_bundle_and_leaves_what_is_used()
-    {
-        using var hotel = new Hotel();
-
-        await hotel.InstallAsync(
-            "1.0.0",
-            Furniture(
-                """
-                [
-                  { "classname": "pack_throne", "name": "Throne" },
-                  { "classname": "pack_trophy", "name": "Trophy" },
-                  { "classname": "pack_lamp", "name": "Lamp" }
-                ]
-                """
-            ),
-            Bundle("pack_throne"),
-            Bundle("pack_trophy"),
-            Bundle("pack_lamp")
-        );
-        // A voucher gives the trophy, and staff restyled the lamp.
-        await hotel.VoucherGivesAsync("pack_trophy");
-        await hotel.ChangeAsync("pack_lamp", x => x.PublicName = "Staff's lamp");
-
-        var plan = (await hotel.Plugins.PlanUninstallAsync(KEY, Ct))!;
-
-        // The throne's bundle is free once the throne goes first; the other two are drawn from.
-        plan.Data.Where(x => x.Kind == PluginDataKind.Content)
-            .Select(x => (x.Name, x.Count, x.Detail))
-            .Should()
-            .Equal(
-                ("Asset bundles", 1L, "Stay: 2 in use."),
-                ("Furniture", 1L, "Stay: 1 changed since, 1 in use.")
-            );
-
-        var result = await hotel.Plugins.UninstallAsync(
-            KEY,
-            PluginUninstallMode.DeleteData,
-            STAFF,
-            Ct
-        );
-
-        result!.Ok.Should().BeTrue(result.Message);
-        (await hotel.DefinitionsAsync()).Keys.Should().BeEquivalentTo("pack_trophy", "pack_lamp");
-        (await hotel.BundlesAsync())
-            .Select(x => x.Name)
-            .Should()
-            .BeEquivalentTo("pack_trophy", "pack_lamp");
-        hotel.HasFile("pack_throne").Should().BeFalse();
-        (await hotel.HistoryAsync())
-            .Should()
-            .Equal(
-                "3 furniture from the plugin furni-pack",
-                "1 furniture taken back with the data of the plugin furni-pack"
-            );
-    }
-
-    [Fact]
-    public async Task A_pack_of_a_furni_its_bundle_and_the_page_that_sells_it_installs_in_one_go_and_goes_page_first()
+    public async Task A_pack_of_a_furni_its_bundle_and_the_page_that_sells_it_installs_in_one_go()
     {
         using var hotel = new Hotel();
 
@@ -408,49 +352,6 @@ public sealed class FurnitureContentTests
         var throne = (await hotel.DefinitionsAsync())["pack_throne"].Id;
 
         (await hotel.SoldOnAsync("pack_thrones")).Should().Equal(throne);
-
-        // Staff sell the throne on a page of their own too: the furni and its bundle stay for it.
-        var staffs = await hotel.Editor.CreateOfferAsync(
-            STAFF,
-            new CatalogOfferDraft(
-                Hotel.FURNITURE_PAGE,
-                string.Empty,
-                5,
-                0,
-                null,
-                true,
-                true,
-                0,
-                true,
-                new CatalogProductDraft(ProductType.Floor, throne, null, 1)
-            ),
-            Ct
-        );
-
-        staffs.Saved.Should().BeTrue(staffs.Error);
-        (await hotel.PlanAsync())
-            .Should()
-            .Equal(("Asset bundles", 0L), ("Furniture", 0L), ("Catalog pages", 1L));
-
-        (await hotel.Editor.DeleteOfferAsync(STAFF, staffs.Id, Ct)).Saved.Should().BeTrue();
-
-        // Sold by the pack's own page alone, which goes first, it is free to go, and its bundle after it.
-        (await hotel.PlanAsync())
-            .Should()
-            .Equal(("Asset bundles", 1L), ("Furniture", 1L), ("Catalog pages", 1L));
-
-        var result = await hotel.Plugins.UninstallAsync(
-            KEY,
-            PluginUninstallMode.DeleteData,
-            STAFF,
-            Ct
-        );
-
-        result!.Ok.Should().BeTrue(result.Message);
-        (await hotel.SoldOnAsync("pack_thrones")).Should().BeEmpty();
-        (await hotel.DefinitionsAsync()).Should().BeEmpty();
-        (await hotel.BundlesAsync()).Should().BeEmpty();
-        hotel.HasFile("pack_throne").Should().BeFalse();
     }
 
     [Fact]
@@ -461,7 +362,7 @@ public sealed class FurnitureContentTests
         hotel.HabboHas("chair", "Habbo's chair");
         await hotel.InstallAsync("1.0.0", Furniture(PACK), Bundle("pack_throne"));
 
-        var files = await hotel.Content.ExportAsync(
+        var files = await hotel.Packs.Installer.ExportAsync(
             [
                 new ContentSelection(AssetBundleContentSection.NAME, null),
                 new ContentSelection(FurnitureContentSection.NAME, null),
@@ -509,7 +410,7 @@ public sealed class FurnitureContentTests
                 )
             );
 
-        // On the hotel it was made from, another plugin with the same files finds all of it.
+        // On the hotel it was made from, another pack with the same files finds all of it.
         var here = await hotel.InstallAsync("1.0.0", exported, key: "exported");
 
         Outcomes(here, AssetBundleContentSection.NAME)
@@ -593,16 +494,16 @@ public sealed class FurnitureContentTests
             )
             .Write();
 
-    private static PluginContentSectionReport SectionOf(PluginActionResult result, string name) =>
-        result.Content!.Sections.Single(x => x.Section == name);
+    private static PackSectionReport SectionOf(PackResult result, string name) =>
+        result.Report!.Sections.Single(x => x.Section == name);
 
-    private static (string Key, PluginContentOutcome Outcome)[] Outcomes(
-        PluginActionResult result,
+    private static (string Key, PackOutcome Outcome)[] Outcomes(
+        PackResult result,
         string section
     ) => [.. SectionOf(result, section).Items.Select(x => (x.Key, x.Outcome))];
 
     /// <summary>Why each item the section refused was.</summary>
-    private static string[] Reasons(PluginActionResult result, string section) =>
+    private static string[] Reasons(PackResult result, string section) =>
         [
             .. SectionOf(result, section)
                 .Items.Where(x => x.Outcome == Refused)
@@ -610,12 +511,12 @@ public sealed class FurnitureContentTests
                 .OfType<string>(),
         ];
 
-    private static string[] Faults(PluginActionResult result, string section) =>
+    private static string[] Faults(PackResult result, string section) =>
         [.. SectionOf(result, section).Faults.Select(x => x.Item)];
 
     /// <summary>
-    /// A hotel whose furni library, bundle service and plugin system are the real ones, over a
-    /// database, an asset folder and a plugins folder of its own.
+    /// A hotel whose furni library, bundle service and packs are the real ones, over a
+    /// database and an asset folder of its own.
     /// </summary>
     private sealed class Hotel : IDisposable
     {
@@ -625,17 +526,12 @@ public sealed class FurnitureContentTests
         private readonly Fakes _fakes = new();
         private readonly AssetFolder _assets;
         private readonly GamedataFurnitureService _furniture;
-        private readonly string _folder = Path.Combine(
-            Path.GetTempPath(),
-            "turbo-furniture-content-" + Guid.NewGuid().ToString("N")
-        );
 
         // SQLite generates no ids for rows inserted whole.
         private int _lastId = 1000;
 
         public Hotel()
         {
-            Directory.CreateDirectory(_folder);
             _fakes.RegisterLogics(
                 floor: ["default_floor", "vending_machine", "gate"],
                 wall: ["default_wall"]
@@ -689,62 +585,32 @@ public sealed class FurnitureContentTests
                 TimeProvider.System,
                 NullLogger<IAssetBundleService>.Instance
             );
-            var ledger = new PluginContentLedger(Db);
-            // The sections write through the furni library, which reads the content they are
-            // part of: each is made when the content is first asked for, the library by then.
-            var host = new ServiceCollection()
-                .AddSingleton<IContentSection>(_ => new AssetBundleContentSection(
-                    bundles,
-                    _assets.Store
-                ))
-                .AddSingleton<IContentSection>(_ => new FurnitureContentSection(_furniture!))
-                .AddSingleton<IContentSection>(_ => new FurnitureBehaviourContentSection(
-                    _furniture!
-                ))
-                .AddSingleton<IContentSection>(_ => new CatalogPageContentSection(
-                    Editor,
-                    new CatalogPageContentRows(Db, definitions, media),
-                    media,
-                    _assets.Store,
-                    definitions
-                ))
-                .AddSingleton(sp => new PluginContent(
-                    sp,
-                    ledger,
-                    NullLogger<PluginContent>.Instance
-                ))
-                .AddSingleton(sp => new PluginManager(
-                    sp,
-                    new AssemblyProcessor([]),
-                    Options.Create(
-                        new PluginConfig { PluginFolderPath = _folder, UploadEnabled = true }
-                    ),
-                    NullLogger<PluginManager>.Instance
-                ))
-                .BuildServiceProvider();
-            var tables = new PluginTables(
-                Db,
-                TestDatabaseDump.Create(),
-                NullLogger<PluginTables>.Instance
+            // The sections write through the furni library, which reads the packs they are part
+            // of: each is made when it is first asked for, the library by then.
+            Packs = new PackHarness(Db, services =>
+                services
+                    .AddSingleton<IContentSection>(_ => new AssetBundleContentSection(
+                        bundles,
+                        _assets.Store
+                    ))
+                    .AddSingleton<IContentSection>(_ => new FurnitureContentSection(_furniture!))
+                    .AddSingleton<IContentSection>(_ => new FurnitureBehaviourContentSection(
+                        _furniture!
+                    ))
+                    .AddSingleton<IContentSection>(_ => new CatalogPageContentSection(
+                        Editor,
+                        new CatalogPageContentRows(Db, definitions, media),
+                        media,
+                        _assets.Store,
+                        definitions
+                    ))
             );
-
-            Content = host.GetRequiredService<PluginContent>();
             _furniture = TestFurniLibrary.Create(
                 Db,
                 _fakes,
                 bundles: _assets.Store,
-                behaviours: new FurnitureBehaviourLibrary(Content),
-                retry: Content
-            );
-            Plugins = new PluginAdministration(
-                host.GetRequiredService<PluginManager>(),
-                tables,
-                [
-                    tables,
-                    new PluginContentData(Content, ledger, NullLogger<PluginContentData>.Instance),
-                ],
-                NullLogger<PluginAdministration>.Instance,
-                Content
+                behaviours: new FurnitureBehaviourLibrary(Packs.Installer),
+                retry: Packs.Installer
             );
         }
 
@@ -752,63 +618,31 @@ public sealed class FurnitureContentTests
 
         public CatalogEditService Editor { get; }
 
-        public PluginContent Content { get; }
-
-        public PluginAdministration Plugins { get; }
+        public PackHarness Packs { get; }
 
         public void Dispose()
         {
             _assets.Dispose();
+            Packs.Dispose();
             Db.Dispose();
-
-            if (Directory.Exists(_folder))
-                Directory.Delete(_folder, recursive: true);
         }
 
-        /// <summary>Staff install the plugin at a version, its content these files.</summary>
-        public Task<PluginActionResult> InstallAsync(
+        /// <summary>Staff install the pack at a version, holding these files.</summary>
+        public Task<PackResult> InstallAsync(
             string version,
             params (string Name, byte[] Data)[] files
         ) => InstallAsync(version, files, KEY);
 
-        public async Task<PluginActionResult> InstallAsync(
+        public Task<PackResult> InstallAsync(
             string version,
             (string Name, byte[] Data)[] files,
-            string key
-        )
-        {
-            await using var package = new MemoryStream(PluginPackages.Zip(key, version, files));
-            var result = await Plugins.InstallAsync(
-                package,
-                _ => null,
-                new PluginContentOptions(STAFF),
-                Ct
-            );
+            string key,
+            PackInstallOptions? options = null
+        ) => Packs.InstallAsync(PackHarness.Zip(key, version, files), options);
 
-            result.Ok.Should().BeTrue(result.Message);
-
-            return result;
-        }
-
-        /// <summary>Staff install the content of the plugin as it lies in its folder again, as asked.</summary>
-        public async Task<PluginActionResult> RetryAsync(PluginContentOptions options)
-        {
-            var result = (
-                await Plugins.InstallContentAsync(KEY, _ => null, options, dryRun: false, Ct)
-            )!;
-
-            result.Ok.Should().BeTrue(result.Message);
-
-            return result;
-        }
-
-        /// <summary>How many rows of each section deleting the plugin's data would take.</summary>
-        public async Task<(string Name, long Count)[]> PlanAsync() =>
-            [
-                .. (await Plugins.PlanUninstallAsync(KEY, Ct))!
-                    .Data.Where(x => x.Kind == PluginDataKind.Content)
-                    .Select(x => (x.Name, x.Count)),
-            ];
+        /// <summary>Staff install the pack again, as asked.</summary>
+        public Task<PackResult> RetryAsync(PackInstallOptions options) =>
+            Packs.InstallAgainAsync(options, KEY);
 
         /// <summary>The definitions the offers on the page of the name give, in their order.</summary>
         public async Task<List<int?>> SoldOnAsync(string page)
@@ -901,25 +735,6 @@ public sealed class FurnitureContentTests
             await db.SaveChangesAsync(Ct);
         }
 
-        /// <summary>A voucher that gives the furni.</summary>
-        public async Task VoucherGivesAsync(string className)
-        {
-            await using var db = await Db.CreateDbContextAsync(Ct);
-
-            db.Vouchers.Add(
-                new VoucherEntity
-                {
-                    Code = "TROPHY",
-                    Note = "For the winners",
-                    FurnitureDefinitionEntityId = (
-                        await db.FurnitureDefinitions.SingleAsync(x => x.Name == className, Ct)
-                    ).Id,
-                    FurnitureQuantity = 1,
-                }
-            );
-            await db.SaveChangesAsync(Ct);
-        }
-
         /// <summary>The hotel's definitions of a kind as they are now, by classname; of every kind when none is named.</summary>
         public async Task<Dictionary<string, FurnitureDefinitionEntity>> DefinitionsAsync(
             ProductType? type = null
@@ -953,9 +768,6 @@ public sealed class FurnitureContentTests
                 .Select(x => x.Summary)
                 .ToListAsync(Ct);
         }
-
-        public bool HasFile(string name) =>
-            File.Exists(_assets.Store.FullPathOf(AssetBundleKind.Furniture, name));
 
         /// <summary>The furniture bundle of the name as the store keeps it.</summary>
         public byte[] FileOf(string name) =>

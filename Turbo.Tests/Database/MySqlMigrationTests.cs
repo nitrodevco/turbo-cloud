@@ -498,7 +498,7 @@ public sealed class MySqlMigrationTests : IAsyncLifetime
     /// </summary>
     private async Task SeedFigureRecordsAsync(TurboDbContext db)
     {
-        await db.Database.MigrateAsync("20270101120100_AddPluginContent", Ct);
+        await db.Database.MigrateAsync("20270101120100_AddContentPacks", Ct);
         await db.Database.OpenConnectionAsync(Ct);
         await db.Database.ExecuteSqlRawAsync("SET FOREIGN_KEY_CHECKS = 0", Ct);
 

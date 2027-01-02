@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using Turbo.Gamedata;
 using Turbo.Primitives.Furniture.Enums;
-using Turbo.Primitives.Plugins.Content;
+using Turbo.Primitives.Packs;
 using Turbo.Tests.Support;
 using Xunit;
 
@@ -140,7 +140,7 @@ public sealed partial class GamedataImportTests
     }
 
     /// <summary>What the furni library said had arrived, each time taking the write lock a furniture write holds.</summary>
-    private sealed class Arrivals(GamedataWriteLock writes) : IPluginContentRetry
+    private sealed class Arrivals(GamedataWriteLock writes) : IPackRetry
     {
         public List<string> Told { get; } = [];
 

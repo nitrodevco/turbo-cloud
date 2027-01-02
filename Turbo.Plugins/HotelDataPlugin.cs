@@ -12,7 +12,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Turbo.Contracts.Plugins;
-using Turbo.Plugins.Content;
 using Turbo.Primitives.ClientModules;
 using Turbo.Primitives.Plugins;
 
@@ -35,9 +34,6 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
     private const string THEME = "theme.json";
     private const string BASE_THEME = "habbo";
     private const string STYLES = "styles";
-
-    /// <summary>The author of the hotel's own plugin, and of a package made from it.</summary>
-    private const string HOTEL_AUTHOR = "Staff";
 
     private static readonly string[] IMAGES = [".png", ".gif", ".jpg", ".jpeg", ".webp"];
 
@@ -665,29 +661,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
         CancellationToken ct
     )
     {
-        var selections = request.Content ?? [];
-
-        if (request.ContentOnly && selections.IsEmpty)
-            throw new ArgumentException(
-                "Choose the hotel data the new plugin holds.",
-                nameof(request)
-            );
-
-        // A pack takes nothing of the plugin it is made from, so it needs none to be there.
-        var folder =
-            !request.ContentOnly
-            && manager.FolderOf(pluginKey) is { } found
-            && Directory.Exists(found)
-                ? found
-                : null;
-
-        // The hotel's own plugin has no folder until staff change something in the client, and
-        // the hotel's content is there to package all the same.
-        if (
-            folder is null
-            && !request.ContentOnly
-            && (pluginKey != IHotelDataPlugin.KEY || selections.IsEmpty)
-        )
+        if (manager.FolderOf(pluginKey) is not { } folder || !Directory.Exists(folder))
             return null;
 
         if (!KeyPattern().IsMatch(request.Key) || request.Key == IHotelDataPlugin.KEY)
@@ -702,55 +676,34 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
                 nameof(request)
             );
 
+        var manifest = PluginHelpers.ReadManifest(folder);
+
+        if (!PluginHelpers.IsDataOnly(manifest, folder))
+            throw new ArgumentException(
+                $"{manifest.Name} has code: share its author's package instead. Only data plugins (themes, the hotel's changes) are made here.",
+                nameof(pluginKey)
+            );
+
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        var author = HOTEL_AUTHOR;
 
-        if (folder is not null)
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
         {
-            var manifest = PluginHelpers.ReadManifest(folder);
+            var name = Path.GetRelativePath(folder, file).Replace('\\', '/');
 
-            if (!PluginHelpers.IsDataOnly(manifest, folder))
-                throw new ArgumentException(
-                    $"{manifest.Name} has code: share its author's package instead. Only data plugins (themes, the hotel's changes) are made here.",
-                    nameof(pluginKey)
-                );
+            // The hotel's own bookkeeping, and anything hidden, stay here.
+            if (name is MANIFEST or PATCHES || name.Split('/').Any(x => x.StartsWith('.')))
+                continue;
 
-            author = manifest.Author;
-
-            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
-            {
-                var name = Path.GetRelativePath(folder, file).Replace('\\', '/');
-
-                // The hotel's own bookkeeping, and anything hidden, stay here.
-                if (name is MANIFEST or PATCHES || name.Split('/').Any(x => x.StartsWith('.')))
-                    continue;
-
-                files[name] = await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
-            }
-
-            if (string.Equals(pluginKey, IHotelDataPlugin.KEY, StringComparison.OrdinalIgnoreCase))
-                files[$"{WWWROOT}/{TEMPLATE_PATCHES}"] = Served(
-                    await ReadAsync(Folder, ct).ConfigureAwait(false)
-                );
-
-            if (host.GetService<IPluginStyles>() is { } styles)
-                await BakeStylesAsync(pluginKey, folder, styles, files, ct).ConfigureAwait(false);
+            files[name] = await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false);
         }
 
-        // The hotel's rows staff chose, over what the plugin's own content/ has of each section.
-        if (!selections.IsEmpty)
-        {
-            var content = host.GetService<PluginContent>()
-                ?? throw new ArgumentException(
-                    "This server installs no content, so it packages none.",
-                    nameof(request)
-                );
+        if (string.Equals(pluginKey, IHotelDataPlugin.KEY, StringComparison.OrdinalIgnoreCase))
+            files[$"{WWWROOT}/{TEMPLATE_PATCHES}"] = Served(
+                await ReadAsync(Folder, ct).ConfigureAwait(false)
+            );
 
-            foreach (
-                var (name, bytes) in await content.ExportAsync(selections, ct).ConfigureAwait(false)
-            )
-                files[name] = bytes;
-        }
+        if (host.GetService<IPluginStyles>() is { } styles)
+            await BakeStylesAsync(pluginKey, folder, styles, files, ct).ConfigureAwait(false);
 
         files[MANIFEST] = JsonSerializer.SerializeToUtf8Bytes(
             new PluginManifest
@@ -758,7 +711,9 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
                 Key = request.Key,
                 Name = request.Name.Trim(),
                 Version = request.Version.Trim(),
-                Author = string.IsNullOrWhiteSpace(request.Author) ? author : request.Author.Trim(),
+                Author = string.IsNullOrWhiteSpace(request.Author)
+                    ? manifest.Author
+                    : request.Author.Trim(),
                 ApiVersion = PluginApi.VERSION,
             },
             new JsonSerializerOptions
@@ -983,7 +938,7 @@ internal sealed partial class HotelDataPlugin(PluginManager manager, IServicePro
                     Name = "Hotel changes",
                     Key = IHotelDataPlugin.KEY,
                     Version = "1.0.0",
-                    Author = HOTEL_AUTHOR,
+                    Author = "Staff",
                     ApiVersion = PluginApi.VERSION,
                 },
                 new JsonSerializerOptions { WriteIndented = true }

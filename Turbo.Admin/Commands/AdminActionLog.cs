@@ -24,6 +24,9 @@ public sealed class AdminActionLog(
     /// <summary>A plugin installed, updated, switched, uninstalled or its admin route called.</summary>
     public const string PLUGIN = "plugin";
 
+    /// <summary>A content pack installed, or made from the hotel: <c>install|make &lt;key&gt; &lt;version&gt;</c>.</summary>
+    public const string PACK = "pack";
+
     /// <summary>A restart asked for or called off: <c>restart &lt;minutes&gt; [reason]</c> or <c>restart cancel</c>.</summary>
     public const string RESTART = "restart";
 
@@ -75,6 +78,9 @@ public sealed class AdminActionLog(
 
     /// <summary>The source of a change a plugin made through the hotel API, logged as no player (0).</summary>
     public const string PLUGIN_SOURCE = "plugin";
+
+    /// <summary>The source of a change a content pack made, logged under whoever installed it.</summary>
+    public const string PACK_SOURCE = "pack";
 
     public Task WriteAsync(
         string command,

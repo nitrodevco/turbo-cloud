@@ -34,6 +34,7 @@ using Turbo.Navigator;
 using Turbo.Networking.Extensions;
 using Turbo.Operations;
 using Turbo.PacketHandlers;
+using Turbo.Packs;
 using Turbo.Players;
 using Turbo.Plugins.Extensions;
 using Turbo.Primitives.Availability;
@@ -195,6 +196,7 @@ internal class Program
         builder.Services.AddHostPlugin<CommandModule>(builder);
         builder.Services.AddHostPlugin<RoomModule>(builder);
         builder.Services.AddHostPlugin<OperationsModule>(builder);
+        builder.Services.AddHostPlugin<PackModule>(builder);
         builder.Services.AddHostPlugin<AiModule>(builder);
         builder.Services.AddHostPlugin<AdminModule>(builder);
         builder.Services.AddHostPlugin<WebModule>(builder);
