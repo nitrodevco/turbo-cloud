@@ -127,8 +127,7 @@ public static class PermissionResolver
 
         PermissionAssignmentSourceSnapshot? decision = null;
         var overridden = ImmutableArray.CreateBuilder<PermissionAssignmentSourceSnapshot>();
-        var explicitOnly =
-            registry.Nodes.TryGetValue(node, out var registered) && registered.ExplicitOnly;
+        var explicitOnly = !registry.WildcardsReach(node);
 
         foreach (var source in sources)
         {

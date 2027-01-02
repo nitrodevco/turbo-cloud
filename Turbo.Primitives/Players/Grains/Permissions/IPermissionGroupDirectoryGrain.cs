@@ -139,7 +139,8 @@ public interface IPermissionGroupDirectoryGrain : IGrainWithStringKey
 
     /// <summary>
     /// Every group, then every player, with an unexpired assignment that names
-    /// <paramref name="node"/> exactly or by wildcard, granting or denying it. Who is given a
+    /// <paramref name="node"/> exactly or by wildcard, granting or denying it. A wildcard is left
+    /// out where it has no say: on an explicit-only node and on a membership node. Who is given a
     /// node directly, not who ends up holding it; <c>perm check</c> answers that for one player.
     /// </summary>
     public Task<ImmutableArray<PermissionNodeHolderSnapshot>> FindNodeHoldersAsync(

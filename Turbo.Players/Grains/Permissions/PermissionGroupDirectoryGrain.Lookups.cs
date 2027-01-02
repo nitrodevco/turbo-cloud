@@ -79,9 +79,11 @@ internal sealed partial class PermissionGroupDirectoryGrain
 
         var take = Math.Clamp(count, 1, _permissionConfig.LookupPageLimit);
         var now = UtcNow;
+        var wildcardsReach = _permissionRegistryProvider.Current.WildcardsReach(node);
 
         bool Names(PermissionNodeAssignmentSnapshot assignment) =>
             (assignment.ExpiresAt is null || assignment.ExpiresAt > now)
+            && (wildcardsReach || !PermissionNodeFormat.IsWildcard(assignment.Node))
             && PermissionNodeFormat.Specificity(assignment.Node, node)
                 != PermissionNodeFormat.NO_MATCH;
 
@@ -105,16 +107,19 @@ internal sealed partial class PermissionGroupDirectoryGrain
 
         await using var dbCtx = await _dbCtxFactory.CreateDbContextAsync(ct);
 
-        // The node itself, or any wildcard, which is filtered to the ones covering it here: SQL
-        // cannot say "a prefix of this node". Wildcards on players are rare, so the rows are few.
+        // The node itself, or any wildcard if one can reach it, which is filtered to the ones
+        // covering it here: SQL cannot say "a prefix of this node". Wildcards on players are rare,
+        // so the rows are few.
         var rows = await dbCtx
             .PlayerPermissionNodes.AsNoTracking()
             .Where(x =>
                 (x.ExpiresAt == null || x.ExpiresAt > now)
                 && (
                     x.Node == node
-                    || x.Node == PermissionNodeFormat.WILDCARD
-                    || x.Node.EndsWith(".*")
+                    || (
+                        wildcardsReach
+                        && (x.Node == PermissionNodeFormat.WILDCARD || x.Node.EndsWith(".*"))
+                    )
                 )
             )
             .OrderBy(x => x.PlayerEntityId)

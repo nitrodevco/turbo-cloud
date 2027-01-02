@@ -100,6 +100,15 @@ public sealed class PermissionRegistry
         IsRegistered(node)
         || (PermissionGroupNames.IsGroupNode(node) && PermissionNodeFormat.IsValidNode(node));
 
+    /// <summary>
+    /// Whether a wildcard over <paramref name="node"/> has a say on it. Not on an explicit-only
+    /// node, which only an assignment naming it decides, nor on a membership node, which only
+    /// being in the group gives.
+    /// </summary>
+    public bool WildcardsReach(string node) =>
+        !PermissionGroupNames.IsGroupNode(node)
+        && !(_nodes.TryGetValue(node, out var definition) && definition.ExplicitOnly);
+
     public bool IsRegisteredMetaKey(string key) => _metaKeys.ContainsKey(key);
 
     private static void Validate(string value, string? prefix, string kind)

@@ -452,9 +452,12 @@ Three lookups answer "who", which the per-player and per-group commands cannot: 
 members` lists the players in a group directly (default has no rows, so it lists nobody);
 `perm search <node>` lists every group and player given the node, exactly or by a wildcard that
 covers it, granting or denying — who was given it, not who ends up holding it, which `perm check`
-answers for one player; `perm log` is the audit of everyone, newest first, and `perm log search
-<text>` narrows it to rows whose node, key or group name contains the text. All three are queries
-on the directory grain, capped by `Permissions.LookupPageLimit` and `AuditPageLimit`.
+answers for one player. A wildcard is not listed for a node it never reaches, an `ExplicitOnly` one
+or a membership node (`PermissionRegistry.WildcardsReach`): the search once showed `admin` with
+`permissions.superuser` through its `*`. `perm log` is the audit of everyone, newest first, and
+`perm log search <text>` narrows it to rows whose node, key or group name contains the text. All
+three are queries on the directory grain, capped by `Permissions.LookupPageLimit` and
+`AuditPageLimit`.
 
 ### Previewing a group
 
