@@ -30,8 +30,8 @@ Nothing in Turbo depends on either: any host that can run .NET 11 and restart a 
 | --- | --- | --- |
 | The server | this repository (`Turbo.Main`) | this page |
 | The database | MySQL 8 or MariaDB 10.6+ | [Database](database.md) |
-| The admin panel | the `turbo-admin` repository, its own site | [Admin Panel](admin-panel.md) |
-| The public site | `turbo-web`, its own site | [Public Site](public-site.md) |
+| The admin panel | `turbo-admin`, built with the server, on a site of its own | [Admin Panel](admin-panel.md) |
+| The public site | `turbo-web`, likewise | [Public Site](public-site.md) |
 | The client's files | the server's web host, served under `/gamedata/` | [Gamedata](gamedata.md) |
 | The client | nitro-next, built to static files | [Client Development](https://github.com/nitrodevco/nitro-next/blob/main/docs/development.md) |
 
@@ -39,39 +39,48 @@ Nothing in Turbo depends on either: any host that can run .NET 11 and restart a 
 
 [`scripts/ploi/README.md`](../scripts/ploi/README.md) is the step-by-step setup. In short:
 
-1. Install the .NET 11 SDK as the `ploi` user and create a database.
+1. Install `git`, `jq`, `curl` and `xz-utils`, and create a database.
 2. Create the site for the domain the client connects to, and install this repository on it.
 3. Paste `scripts/ploi/turbo.env.example` into the site's **Environment** tab and fill in the
    database.
-4. Make the deploy script `git pull` and `bash scripts/ploi/deploy.sh`.
+4. Make the deploy script `bash scripts/ploi/update.sh`, without a `git pull`.
 5. After the first deploy, set the new hotel up, once: run
    `bash /home/ploi/<site>/scripts/ploi/setup.sh`. It fills in what a hotel starts with
    ([A new hotel's rows](database.md#a-new-hotels-rows)) and prints the link you make your account on.
-6. Add a daemon running `bash /home/ploi/<site>/scripts/ploi/start.sh` as `ploi`.
+6. Add two daemons as `ploi`: `bash /home/ploi/<site>/scripts/ploi/start.sh`, which is the hotel, and
+   `bash /home/ploi/<site>/scripts/ploi/update.sh --listen`, which updates it when the panel asks or by itself.
 7. Put the WebSocket behind nginx with a certificate (`nginx-websocket.conf`), so the client
    connects to `wss://`.
+8. Make a Ploi site without a repository for the [panel](admin-panel.md#2-the-panel-site) and one for the
+   [public site](public-site.md#setting-it-up-in-production-ploi), which serve what was built with the server.
 
-Each deploy:
+Each deploy that has something new:
 
-1. publishes a new release into `.deploy/releases/`, beside the one that runs;
+1. gets the newest version, and builds the panel and the site, and a new release of the server into `.deploy/releases/`,
+   beside what is live;
 2. tries the installed plugins on it, and sees whether its migrations delete data. If a plugin would not load any more,
-   or data would go, the deploy ends there and says so: `bash scripts/ploi/deploy.sh --anyway` goes on;
+   or data would go, the deploy ends there and says so: `bash scripts/ploi/update.sh --anyway` goes on, and so does
+   **Update anyway** in the panel;
 3. warns players with the restart countdown, for `Turbo:Updates:CountdownMinutes` (5), and not at all when nobody is
    online. **Call it off** in the panel or `:shutdown cancel` ends the deploy; `--now` skips the countdown;
 4. backs up the database into `.deploy/backups/` once the hotel has closed, which keeps the last three, and keeps the
    [artwork](#artwork-on-deploy) as it is then;
-5. migrates the database, points `.deploy/current` at the new release and waits for the daemon to start it;
-6. puts the release before, the database and the artwork back if the new one doesn't come up.
+5. migrates the database, switches the server, the panel and the site to the new version at once, and waits for the
+   daemon to start it;
+6. puts the version before, the database and the artwork back if the new one doesn't come up.
+
+A version that is only new to the panel or the site restarts nothing.
 
 Plugins, asset bundles, camera pictures and the [client's releases](client-releases.md) live in `.deploy/shared/` and
 are kept across releases.
 
-The panel and the site are Ploi sites of their own, which Ploi deploys by themselves. So the admin panel's
-**Updates** page doesn't update a hotel on Ploi. Deploy the server first when something needs all three.
+The admin panel's [Updates page](admin-panel.md#updating-the-hotel) does all of this too, or has new versions go live by
+themselves. [*Updates*](../scripts/ploi/README.md#updates) in the scripts' guide has the settings, and the steps for a
+hotel whose panel and site still deploy themselves.
 
 > [!NOTE]
-> The deploy script runs for as long as the build, the countdown and the backup take together. If your site has a limit on
-> how long a deploy may run, give it room for that.
+> A deploy you start in Ploi runs for as long as the build, the countdown and the backup take together. One that is cut
+> off leaves the hotel as it was. An update started from the panel runs in the daemon, for as long as it needs.
 
 ### Settings in the Environment
 
@@ -108,8 +117,8 @@ What is on your [asset host](asset-bundles.md#publishing) is not touched by a de
 
 A deploy that fails goes back by itself. To go back from one that went well:
 
-1. On a server of your own, switch automatic updates off: `sudo turbo auto off`. Otherwise the next version goes
-   live as soon as it is there.
+1. Switch automatic updates off, on the panel's **Updates** page or with `sudo turbo auto off`. Otherwise the hotel
+   updates again within minutes.
 2. Stop the server: `sudo turbo stop`, or stop the daemon in Ploi.
 3. As the hotel's user (`sudo -u turbo -H bash` on a server of your own), in the server's folder (`/srv/turbo/server`, or
    `/home/ploi/<site>`), look which release and which backup it is. A backup is named after the release that came after it:

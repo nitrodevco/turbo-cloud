@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# Ploi deploy script for Turbo. Call it from the site's deploy script after the git pull:
-#
-#   cd {SITE_DIRECTORY}
-#   git pull origin {BRANCH}
-#   bash scripts/ploi/deploy.sh
+# Puts the server that is checked out live, without the panel and the site. update.sh, which Ploi's deploy script
+# calls, pulls and has all three go live together.
 #
 # It builds a new release beside the running one, sees that the installed plugins load on it and that it
 # deletes no data, warns players with the restart countdown and waits for the hotel to close. Then it

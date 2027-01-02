@@ -20,7 +20,8 @@ curl -fsSL https://get.nitrodev.co/install.sh | sudo bash
 | `try.ps1` | Tries all of it in Docker, on a Windows computer | you |
 
 The server is deployed, started and set up by the scripts of [`scripts/ploi`](../ploi/README.md), and
-the panel and the site by those in their own repositories: they need nothing of Ploi itself.
+the panel and the site by those in their own repositories: they need nothing of Ploi itself. The other way round,
+`scripts/ploi/update.sh` has `deploy.sh` update a hotel that this installer didn't set up.
 
 ## What an update is
 
@@ -39,7 +40,7 @@ switches them with the server's or puts all three back.
 | `settings.json` | panel, `turbo auto` | Whether the hotel updates by itself, and at what time |
 | `status.json`, `step`, `logs/` | deploy | What is live, what is new, the update under way and the last one |
 
-What `deploy.sh` keeps for itself is in `state/`, in the hotel's folder: the version of each part that is live, and the
+What `deploy.sh` keeps for itself is in `state/`, in the hotel's folder (`.deploy/state/` on Ploi): the version of each part that is live, and the
 version that failed, waits for a yes or was called off, so that it isn't tried over and over.
 
 ## Trying it in Docker

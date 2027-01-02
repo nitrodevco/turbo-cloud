@@ -90,10 +90,11 @@ taken, a number is added to it, and `Player` is the last resort. People can alwa
 
 ## Setting it up in production (Ploi)
 
-The site runs as its own Ploi site on the public domain, next to the Turbo site and the panel
-site.
+The site has a Ploi site of its own on the public domain, next to the Turbo site and the panel
+site. Like the panel, it is built by the Turbo site, with the server.
 
-1. **On the Turbo site,** add to the **Environment** tab, then deploy:
+1. **On the Turbo site,** add to the **Environment** tab, then deploy, and restart the hotel if it was running
+   (`bash scripts/ploi/restart.sh`):
 
    ```
    TURBO_WEB_ENABLED=true
@@ -107,12 +108,11 @@ site.
    The Discord application's redirect must be `https://example.com/api/public/auth/discord/callback`.
    That is `TURBO_WEB_SITE_URL` plus `/api/public/auth/discord/callback`, exactly. Apply the migrations
    before the first sign-in.
-2. **The site** is created in Ploi for `example.com`, from the `turbo-web` repository. Set it up
+2. **The site** is created in Ploi for `example.com`, without a repository. Set it up
    like the panel site ([admin-panel.md](admin-panel.md#2-the-panel-site)):
    - a certificate;
-   - Node 22;
-   - the deploy script `bash scripts/ploi/deploy.sh`;
-   - nginx from `turbo-web/scripts/ploi/nginx.conf`, with the `root`, the `proxy_pass` of its
+   - nginx from `turbo-web/scripts/ploi/nginx.conf`, with the `root`
+     (`/home/ploi/ws.example.com/.deploy/www/site/current`, in the Turbo site's folder), the `proxy_pass` of its
      `/api/(public|plugins)/` block (`http://127.0.0.1:8090`, the web host's `TURBO_WEBAPI_URL`)
      and the hosts in its `Content-Security-Policy` set to yours. Keep that block to those two
      prefixes: `/api/admin` on the same host is the panel's.

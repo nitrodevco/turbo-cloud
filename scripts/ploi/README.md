@@ -4,7 +4,8 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
 | File | Purpose |
 | --- | --- |
-| `deploy.sh` | Called by Ploi's deploy script. Publishes a release, checks plugins and the database against it, warns players, backs up and migrates the database, switches releases and restarts the daemon. Goes back if the new one doesn't come up. |
+| `update.sh` | Called by Ploi's deploy script, and with `--listen` a daemon that does what the admin panel's Updates page asks for. Brings the server, the panel and the site to their newest version, as one. |
+| `deploy.sh` | The server's part of that, which also works by itself on what is checked out. Publishes a release, checks plugins and the database against it, warns players, backs up and migrates the database, switches releases and restarts the daemon. Goes back if the new one doesn't come up. |
 | `restart.sh` | Restarts the daemon with the countdown players are warned by. `--now` skips it. |
 | `start.sh` | The Ploi daemon command. Runs the current release with the `.env` settings applied. |
 | `setup.sh` | Run by hand, once: fills in what a new hotel starts with and hands out the link its owner makes their account on. |
@@ -17,13 +18,17 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 ## Layout on the server
 
 ```
-/home/ploi/<site>/                 git checkout (Ploi pulls here)
+/home/ploi/<site>/                 git checkout (update.sh pulls here)
 /home/ploi/<site>/.env             settings (Ploi > Site > Environment)
 /home/ploi/<site>/.deploy/
     releases/<timestamp>-<sha>/    one publish per deploy (last TURBO_KEEP_RELEASES kept)
     current -> releases/...        what the daemon runs
     backups/                       the database before each deploy (last TURBO_KEEP_BACKUPS kept)
     updates/                       where the scripts and the server leave each other word
+    panel/, site/                  the repositories of the panel and the site
+    www/panel/current -> ...       the built panel, which nginx serves
+    www/site/current -> ...        the built site, likewise
+    state/                         which version of each is live, and which one failed
     undo                           how to go back, while a deploy is changing the database
     shared/plugins/                plugin folder, kept across releases
     shared/assets/                 asset bundles (Turbo:Assets:Directory), kept across releases
@@ -36,29 +41,29 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
 ## One-time setup
 
-1. **Install the .NET 11 SDK** as the `ploi` user (SSH in as `ploi`):
+1. **Install what the scripts need** (SSH in):
 
    ```bash
-   curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 11.0
+   sudo apt install -y git jq curl xz-utils
    ```
 
-   The scripts find `~/.dotnet` on their own. A system-wide install under `/usr/share/dotnet` or `/usr/lib/dotnet` works too.
+   The first deploy gets the .NET SDK and Node.js 24 for itself, into `~/.dotnet` and `~/.node`, and later ones a newer
+   version when the hotel needs it.
 
 2. **Create a database** (Ploi > Server > Databases) with a user for it.
 
 3. **Create the site** with the domain the client will connect to (for example `ws.example.com`). Install this repository on it.
 
-4. **Environment tab.** Paste `scripts/ploi/turbo.env.example` and fill in the `TURBO_DB_*` settings.
+4. **Environment tab.** Paste `scripts/ploi/turbo.env.example` and fill in the `TURBO_DB_*` settings. Turn on the [admin panel](#admin-panel) and the [public site](#public-site) if you want them: those are built with the server.
 
 5. **Deploy script** (Site > Deployment). Replace it with:
 
    ```bash
    cd {SITE_DIRECTORY}
-   git pull origin {BRANCH}
-   bash scripts/ploi/deploy.sh
+   bash scripts/ploi/update.sh
    ```
 
-   Deploy once now. The first deploy builds, migrates and says Turbo is not running yet.
+   Leave Ploi's `git pull` out: `update.sh` pulls by itself. Deploy once now. The first deploy builds, migrates and says Turbo is not running yet.
 
    Then set the new hotel up, once, before the daemon exists. SSH in as `ploi`:
 
@@ -68,12 +73,11 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
    It asks what the hotel starts with (Enter for everything) and prints the link you make your account on, which owns the hotel. Open it once the daemon of the next step runs: [The first admin](../../docs/admin-panel.md#4-the-first-admin).
 
-6. **Daemon** (Server > Daemons):
-   - Command: `bash /home/ploi/<site>/scripts/ploi/start.sh`
-   - User: `ploi`
-   - Processes: `1`
+6. **Daemons** (Server > Daemons), two of them, each with the user `ploi` and `1` process:
+   - the hotel: `bash /home/ploi/<site>/scripts/ploi/start.sh`
+   - its updates: `bash /home/ploi/<site>/scripts/ploi/update.sh --listen` ([Updates](#updates))
 
-   Ploi runs daemons under Supervisor with auto-restart. `deploy.sh` depends on that: it asks the server to warn players and stop, and Supervisor starts the new release. While a deploy changes the database, `start.sh` waits for it; and when one was cut off half-way, by a power cut for instance, `start.sh` goes back before it starts. The admin panel's **Restart** depends on it too: the server stops itself and exits with `Turbo:Operations:RestartExitCode` (75), and Supervisor starts it again. A shutdown (`:shutdown`) exits with 0, which `autorestart=true` restarts as well. The daemon's log in Ploi shows Turbo's console output.
+   Ploi runs daemons under Supervisor with auto-restart. `deploy.sh` depends on that: it asks the server to warn players and stop, and Supervisor starts the new release. While a deploy changes the database, `start.sh` waits for it; and when one was cut off half-way, by a power cut for instance, `start.sh` goes back before it starts. The admin panel's **Restart** depends on it too: the server stops itself and exits with `Turbo:Operations:RestartExitCode` (75), and Supervisor starts it again. A shutdown (`:shutdown`) exits with 0, which `autorestart=true` restarts as well. The first daemon's log in Ploi shows Turbo's console output, the second's what an update does.
 
 7. **WebSocket over TLS.** Issue a certificate in the site's SSL tab. Then, in Site > Manage > Edit NGINX configuration, replace the `location / { ... }` block with the one in `nginx-websocket.conf`. The client then connects to `wss://ws.example.com/`, so set the socket URL (`socket.url`) in the Nitro client's `nitro-config.json` to that address.
 
@@ -81,7 +85,7 @@ These scripts run Turbo on a Ploi-managed Ubuntu server:
 
 ## IP and port settings
 
-All of these are set in `.env`. Restart the daemon (or deploy) after changing them.
+All of these are set in `.env`. Restart the hotel's daemon after changing them: `bash scripts/ploi/restart.sh` warns players first. A deploy only restarts the hotel when there is a new version.
 
 | Setting | Configuration key | Default |
 | --- | --- | --- |
@@ -97,18 +101,47 @@ To override any other setting from `.env`, use the environment-variable form Pro
 
 The shipped `appsettings.json` logs Turbo's own categories at `Information`; `TURBO__Logging__LogLevel__Turbo=Debug` in `.env` turns on the debug lines while you look into something (a local `appsettings.Development.json` from the bootstrap script has `Debug` already).
 
+## Updates
+
+The server, the panel and the site are one version: the server's repository says which commits of the other two it goes with. `update.sh` brings all three there and puts them live together, or not at all. It runs when you press **Deploy** in Ploi, and the daemon runs it when staff press **Update now** on the panel's [Updates page](../../docs/admin-panel.md#updating-the-hotel). With **Automatic updates** on there, a new version goes live by itself: the daemon looks every five minutes, so nothing has to tell it about a push. Leave **Quick deploy** in Ploi off.
+
+Players are warned with a countdown, the database is backed up, and a version that doesn't come up is taken back ([each deploy's steps](../../docs/deployment.md#deploying-with-ploi)). One that fails isn't tried again by itself until there is something newer.
+
+| Setting in `.env` | What it is | Default |
+| --- | --- | --- |
+| `TURBO_UPDATE_BRANCH` | The server's branch. `stable` only moves to versions whose checks have all passed; in a repository without it, as a fork may be, it means `main` | the branch that is checked out, `stable` in the example |
+| `TURBO_UPDATE_PARTS` | Which of `panel` and `site` to build, such as `"panel"`; empty for neither | those that are on (`TURBO_ADMIN_ENABLED`, `TURBO_WEB_ENABLED`) |
+| `TURBO_PANEL_REPO`, `TURBO_SITE_REPO` | A fork of your own, which is followed by its branch instead | where the server's repository gets them |
+| `TURBO_PANEL_BRANCH`, `TURBO_SITE_BRANCH` | The branch to follow there | `main` |
+| `TURBO_UPDATE_COUNTDOWN_MINUTES` | How long players are warned | `5` |
+
+A change of these counts from the next round. The panel can only ask for the newest version; what that is, is here. But on Ploi the hotel runs as the same user as its updater, so unlike on a server the installer set up, nothing keeps one that was broken into from changing it.
+
+On any other Linux server with a supervisor, the same two commands do the same.
+
+### A hotel from before the updater
+
+If the panel and the site are Ploi sites that deploy themselves, and the server's deploy script has a `git pull`:
+
+1. Deploy the server's site once more as it is. That brings `update.sh`.
+2. Install what it needs: `sudo apt install -y git jq curl xz-utils`.
+3. Add the daemon `bash /home/ploi/<site>/scripts/ploi/update.sh --listen`. It builds the panel and the site that go with your server, without a restart. Its log says when each is live.
+4. In the NGINX configuration of the panel's site, change `root` to `/home/ploi/<site>/.deploy/www/panel/current`, and in the public site's to `/home/ploi/<site>/.deploy/www/site/current`. `<site>` is the server's here.
+5. Put `TURBO_UPDATE_BRANCH=stable` in the server's **Environment** tab, unless you follow a branch of your own, and change its deploy script to the one in step 5 above. Take the deploy scripts of the other two sites out, and turn **Quick deploy** off on all three.
+6. Give yourself `admin.server.update` on the panel's **Permissions** page, which its **Updates** page needs.
+
 ## Admin panel
 
-The admin panel runs as a second Ploi site on its own subdomain, from the `turbo-admin`
-repository. On this site, it needs only `TURBO_ADMIN_ENABLED=true` and
+The admin panel is built with the server ([Updates](#updates)), and a second Ploi site on its own subdomain serves it.
+On this site, it needs only `TURBO_ADMIN_ENABLED=true` and
 `TURBO_ADMIN_PANEL_URL=https://<panel subdomain>` in the Environment tab.
 [`docs/admin-panel.md`](../../docs/admin-panel.md) covers the whole setup, from the panel site to
 the first admin's passkey.
 
 ## Public site
 
-The public site, where people sign in with Discord and play, runs as a third Ploi site on the
-hotel's public domain, from the `turbo-web` folder. On this site, it needs `TURBO_WEB_ENABLED=true`,
+The public site, where people sign in with Discord and play, is built with the server too, and a third Ploi site on the
+hotel's public domain serves it. On this site, it needs `TURBO_WEB_ENABLED=true`,
 `TURBO_WEB_SITE_URL`, `TURBO_WEB_CLIENT_URL` and the Discord application's
 `TURBO_DISCORD_CLIENT_ID` and `TURBO_DISCORD_CLIENT_SECRET`.
 [`docs/public-site.md`](../../docs/public-site.md) covers the whole setup.

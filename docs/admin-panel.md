@@ -98,8 +98,8 @@ repository records only which panel commit goes with it.
 - `git pull` here doesn't move the panel. Run `git submodule update` after pulling to check out
   the panel commit this repository points at.
 
-The Turbo server's Ploi deploy doesn't need the panel. The panel's own Ploi site deploys from its
-own repository.
+A hotel's deploy gets the panel from its own repository, at the commit this one points at
+([Updating the hotel](#updating-the-hotel)).
 
 ## Finding your way
 
@@ -209,8 +209,9 @@ the tables you edit in place keep that order.
 
 ## Setting it up in production (Ploi)
 
-The panel runs as its own Ploi site on a subdomain, for example `admin.example.com`, next to the
-Turbo site that runs the server (see [`scripts/ploi/README.md`](../scripts/ploi/README.md)).
+The panel has a Ploi site of its own on a subdomain, for example `admin.example.com`, next to the
+Turbo site that runs the server (see [`scripts/ploi/README.md`](../scripts/ploi/README.md)). That one builds the panel
+too, so the two are always of the same version.
 
 ### 1. The Turbo site
 
@@ -221,8 +222,8 @@ TURBO_ADMIN_ENABLED=true
 TURBO_ADMIN_PANEL_URL=https://admin.example.com
 ```
 
-Then deploy. The deploy applies the `admin_passkeys` migration, and Turbo serves the API under
-`/api/admin` on its web host, `127.0.0.1:8090`.
+Then deploy, and restart the hotel if it was running: `bash scripts/ploi/restart.sh`. The deploy builds the panel into
+`.deploy/www/panel`, and Turbo serves the API under `/api/admin` on its web host, `127.0.0.1:8090`.
 
 - `TURBO_ADMIN_PANEL_URL` must be the panel's exact address. Passkeys are bound to its domain,
   setup links point to it, and the API accepts browser requests only from it.
@@ -233,24 +234,14 @@ Then deploy. The deploy applies the `admin_passkeys` migration, and Turbo serves
 
 ### 2. The panel site
 
-1. **Create the site** in Ploi for `admin.example.com`, installed from the `turbo-admin`
-   repository.
+1. **Create the site** in Ploi for `admin.example.com`, with the same system user as the Turbo site. Don't install a
+   repository on it.
 2. **Issue a certificate** in the site's SSL tab. Passkeys require HTTPS.
-3. **Install Node 22 or newer** on the server (Ploi > Server > Manage > Node.js). Yarn comes
-   with Node, through Corepack.
-4. **Deploy script** (Site > Deployment):
-
-   ```bash
-   cd {SITE_DIRECTORY}
-   git pull origin {BRANCH}
-   bash scripts/ploi/deploy.sh
-   ```
-
-   This builds the panel into `dist/`.
-5. **nginx** (Site > Manage > Edit NGINX configuration): keep Ploi's server block, SSL lines and
+3. **nginx** (Site > Manage > Edit NGINX configuration): keep Ploi's server block, SSL lines and
    includes. Replace its `root` line and `location /` block with the contents of
    `turbo-admin/scripts/ploi/nginx.conf`, and set:
-   - `root` to the site's `dist` folder, for example `/home/ploi/admin.example.com/dist`;
+   - `root` to where the Turbo site builds the panel, for example
+     `/home/ploi/ws.example.com/.deploy/www/panel/current`;
    - the `/api/admin/` `proxy_pass` to Turbo's web host. Use `http://127.0.0.1:8090` when Turbo
      runs on the same server; otherwise use its private address, and set `TURBO_WEBAPI_URL` to
      listen there.
@@ -271,7 +262,11 @@ Then deploy. The deploy applies the `admin_passkeys` migration, and Turbo serves
    ```bash
    sudo nginx -t        # must report ok; if not, nginx is still running the old config
    ```
-6. **Deploy** the panel site.
+
+A panel on another server than Turbo can't be built by it. Install the `turbo-admin` repository on its site there, with
+`git pull origin {BRANCH}` and `bash scripts/ploi/deploy.sh` as the deploy script and `root` at the site's `dist` folder.
+Set `TURBO_UPDATE_PARTS` on the Turbo site to what it still builds ([Updates](../scripts/ploi/README.md#updates)), and
+deploy the server first when something needs both.
 
 ### 3. Behind Cloudflare
 
@@ -2081,8 +2076,9 @@ the repository. [Client Releases](client-releases.md) has the steps, the setting
 
 ## Updating the hotel
 
-The **Updates** page (Server → Updates) updates a hotel on [a Linux server of your own](linux-server.md): the server
-with this panel and the site, which are one version. The game client and its imager have [a page of their own](#the-client).
+The **Updates** page (Server → Updates) updates the hotel: the server with this panel and the site, which are one version.
+It works on [a Linux server of your own](linux-server.md), and [on Ploi](../scripts/ploi/README.md#updates) with a second
+daemon. The game client and its imager have [a page of their own](#the-client).
 It needs `admin.server.update`, which no wildcard grants: the owner gives it on purpose, to themselves or to whoever
 needs it.
 
@@ -2098,10 +2094,9 @@ A panel that is open in a browser when a newer one goes live says so at the top,
 were doing goes on working until then.
 
 The server doesn't update itself. It writes what staff ask for to `.deploy/updates/request.json`, and the updater beside
-it (`scripts/linux/deploy.sh`, started by `turbo-deploy.path`) takes it from there. A request only asks for the newest
-version: which repository and branch that comes from is in a file only root can write. Elsewhere, on Ploi for example, the
-page says that no updater listens. The countdown and the backup are in the deploy script there too
-([Deployment](deployment.md#deploying-with-ploi)).
+it (`scripts/linux/deploy.sh`, started by `turbo-deploy.path`, or on Ploi by the daemon `scripts/ploi/update.sh --listen`)
+takes it from there. A request only asks for the newest version: which repository and branch that comes from is in a file
+only root can write, and on Ploi in the site's environment. Where nothing listens, the page says so.
 
 What staff ask for or change is in the command log as `update`, from the panel. The routes are `GET` and
 `POST /api/admin/updates` (`{ "anyway": false }`), `POST /api/admin/updates/check`,
@@ -2324,7 +2319,7 @@ need `catalog.manage` as well.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Opening `/login` (or any page but `/`) directly gives a 404 | Ploi's own `location /` block is still in the site's nginx config, or `nginx -t` fails and nginx is running the old config. See step 5 of the Ploi setup. Behind Cloudflare, a 404 cached from earlier: purge it ([cloudflare.md](cloudflare.md)). |
+| Opening `/login` (or any page but `/`) directly gives a 404 | Ploi's own `location /` block is still in the site's nginx config, or `nginx -t` fails and nginx is running the old config. See step 3 of the Ploi setup. Behind Cloudflare, a 404 cached from earlier: purge it ([cloudflare.md](cloudflare.md)). |
 | The panel can still be reached at the server's own address | The site doesn't include the Cloudflare-only rule, or the reload failed. See [cloudflare.md](cloudflare.md). |
 | "Cannot reach the admin API" | The API is off or unreachable. Check `TURBO_ADMIN_ENABLED=true`, that Turbo is running, and the nginx `/api/admin/` `proxy_pass` address. If Turbo's log says **"Web host could not listen on ..."**, something else holds that port: the hotel kept running without the panel. Free the port or change `TURBO_WEBAPI_URL`, then restart Turbo. |
 | The passkey prompt fails with a security or domain error | The panel is opened at an address other than `TURBO_ADMIN_PANEL_URL`, or without HTTPS. Use the exact panel address, over HTTPS (or `localhost`). |

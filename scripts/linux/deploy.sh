@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the hotel's parts from their repositories and puts them live, as the user the hotel runs
 # as. `turbo deploy`, the timer behind `turbo auto` and the panel's Updates page run it
-# (scripts/linux/README.md):
+# (scripts/linux/README.md), and on a server the installer didn't set up scripts/ploi/update.sh does:
 #
 #   deploy.sh [part...]   the parts named, or every installed one, when there is something new
 #   deploy.sh --pull ...  only bring their folders to what is newest
@@ -22,7 +22,7 @@
 #
 # What the panel shows of an update, and asks for, is in files the server reads and writes (.deploy/updates,
 # Turbo.Operations/Updates). It only asks for the newest, and says nothing of where that comes from: that is
-# in turbo.conf, which is root's.
+# in turbo.conf, which is root's. scripts/ploi/update.sh writes one of its own from the site's .env.
 set -euo pipefail
 
 CONF="${TURBO_CONF:-/etc/turbo/turbo.conf}"
@@ -49,6 +49,9 @@ setting() {
   printf '%s' "${!name:-}"
 }
 
+# tree PART: the folder its repository is in.
+tree() { if [ "$1" = server ]; then printf '%s' "$SERVER"; else printf '%s' "$TURBO_DIR/$1"; fi; }
+
 # Writes what is on stdin whole, or not at all.
 write() {
   cat >"$1.new"
@@ -60,11 +63,11 @@ write() {
 # The .NET SDK global.json names, unless one it accepts is there. By its exact version, from
 # Microsoft's own script.
 ensure_dotnet() {
-  local tree="$TURBO_DIR/server" version script
+  local version script
 
-  if (cd "$tree" && "$HOME/.dotnet/dotnet" --version) >/dev/null 2>&1; then return; fi
+  if (cd "$SERVER" && "$HOME/.dotnet/dotnet" --version) >/dev/null 2>&1; then return; fi
 
-  version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$tree/global.json" | head -n 1)"
+  version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$SERVER/global.json" | head -n 1)"
   [ -n "$version" ] || fail "global.json names no .NET version."
 
   log "Installing the .NET SDK $version"
@@ -121,10 +124,10 @@ deploy_hotel() {
   else
     for part in "$@"; do
       if [ "$part" = server ]; then
-        bash "$TURBO_DIR/server/scripts/ploi/deploy.sh" --build
+        bash "$SERVER/scripts/ploi/deploy.sh" --build
       else
-        bash "$TURBO_DIR/$part/scripts/ploi/deploy.sh"
-        stage "$part" "$TURBO_DIR/$part"
+        bash "$(tree "$part")/scripts/ploi/deploy.sh"
+        stage "$part" "$(tree "$part")"
         carry_over "$TURBO_DIR/www/$part/current" "$TURBO_DIR/www/$part/$STAGED"
         with+=("$part=$STAGED")
       fi
@@ -141,7 +144,7 @@ deploy_hotel() {
     [ "$ANYWAY" = no ] || options+=(--anyway)
     [ "$ASKED" = yes ] || options+=(--auto)
     # Its own ways to end are told apart from whatever else may end this.
-    bash "$TURBO_DIR/server/scripts/ploi/deploy.sh" --live "${options[@]}" || exit $((100 + $?))
+    bash "$SERVER/scripts/ploi/deploy.sh" --live "${options[@]}" || exit $((100 + $?))
   else
     for part in "${with[@]}"; do point "${part%%=*}" "${part#*=}"; done
   fi
@@ -172,7 +175,7 @@ ask_for_client() {
   jq --null-input --arg repository "$CLIENT_REPO" --arg branch "$CLIENT_BRANCH" --arg folder "$folder" \
     --argjson deployOnPush "$pushes" --argjson imager "$imager" '$ARGS.named' >"$STATE/client.json"
 
-  if ! said="$(bash "$TURBO_DIR/server/scripts/ploi/setup.sh" --data none --no-owner --client "$STATE/client.json" 2>&1)"; then
+  if ! said="$(bash "$SERVER/scripts/ploi/setup.sh" --data none --no-owner --client "$STATE/client.json" 2>&1)"; then
     printf '%s\n' "$said" >&2
     fail "The hotel was not asked for its client."
   fi
@@ -191,7 +194,7 @@ ask_for_client() {
 # A client that an earlier version of this script built is handed to the hotel, once the server that is live is
 # this version's. Each push is the hotel's own to deploy from then on.
 hand_over_client() {
-  [ -f "$STATE/client.live" ] && [ "$(live_commit server)" = "$(git -C "$TURBO_DIR/server" rev-parse HEAD)" ] || return 0
+  [ -f "$STATE/client.live" ] && [ "$(live_commit server)" = "$(git -C "$SERVER" rev-parse HEAD)" ] || return 0
   ask_for_client
 }
 
@@ -256,7 +259,8 @@ hotel_parts() {
 # Gets a part's repository. One without the branch `stable`, as a fork may be, has its newest in main.
 declare -A BRANCHES=()
 fetch_part() {
-  local part="$1" tree="$TURBO_DIR/$1" branch answered=0
+  local part="$1" tree branch answered=0
+  tree="$(tree "$part")"
 
   branch="$(setting "$part" BRANCH)"
   if [ "$branch" = stable ]; then
@@ -268,10 +272,32 @@ fetch_part() {
   timeout 300 git -C "$tree" fetch --quiet origin "+refs/heads/$branch:refs/remotes/origin/$branch"
 }
 
+# get_part PART: its repository, where no installer got it (setup/tools.sh). At the version that the server's goes with,
+# as it only goes forward from there (`target`).
+get_part() {
+  local part="$1" tree version
+  tree="$(tree "$part")"
+
+  [ -n "${LISTENER:-}" ] && [ "$part" != server ] || return 0
+  if [ -e "$tree/.git" ]; then
+    git -C "$tree" remote set-url origin "$(setting "$part" REPO)"
+    return
+  fi
+
+  log "Getting the $part"
+  rm -rf "${tree:?}.new"
+  timeout 600 git clone --quiet --branch "$(setting "$part" BRANCH)" "$(setting "$part" REPO)" "$tree.new" || return
+  version="$(pinned "$part" HEAD)"
+  if [ -n "$version" ]; then
+    timeout 300 git -C "$tree.new" fetch --quiet origin "$version" && git -C "$tree.new" reset --quiet --hard "$version" || return
+  fi
+  mv -T "$tree.new" "$tree"
+}
+
 fetch() {
   local part
   for part in $(hotel_parts); do
-    fetch_part "$part" || { log "Can't reach the $part's repository ($(setting "$part" REPO))."; return 1; }
+    { get_part "$part" && fetch_part "$part"; } || { log "Can't reach the $part's repository ($(setting "$part" REPO))."; return 1; }
   done
 }
 
@@ -294,15 +320,16 @@ pinned() {
   name="$(name_of "$part")"
 
   [ "$(setting "$part" BRANCH)" = main ] || return 0
-  url="$(git -C "$TURBO_DIR/server" config --blob "$version:.gitmodules" "submodule.$name.url" 2>/dev/null || true)"
+  url="$(git -C "$SERVER" config --blob "$version:.gitmodules" "submodule.$name.url" 2>/dev/null || true)"
   [ -n "$url" ] && [ "$(plain_url "$url")" = "$(plain_url "$(setting "$part" REPO)")" ] || return 0
-  git -C "$TURBO_DIR/server" ls-tree "$version" "$name" | awk '$2 == "commit" { print $3 }'
+  git -C "$SERVER" ls-tree "$version" "$name" | awk '$2 == "commit" { print $3 }'
 }
 
 # target PART [SERVER]: the commit a part goes to, which is what its folder has when that is newer still: its
 # branch may be behind it, and a hotel's database can't go back.
 target() {
-  local part="$1" tree="$TURBO_DIR/$1" wanted=""
+  local part="$1" tree wanted=""
+  tree="$(tree "$part")"
 
   if [ "$ONLY" != build ]; then
     case "$part" in panel | site) wanted="$(pinned "$part" "$2")" ;; esac
@@ -333,6 +360,32 @@ targets() {
 
 live_commit() { cat "$STATE/$1.live" 2>/dev/null || true; }
 
+release_now() {
+  local release
+  release="$(readlink "$DEPLOYS/current" 2>/dev/null || true)"
+  printf '%s' "${release##*/}"
+}
+
+# The server's, when something else than this put another release live: a deploy of Ploi's own, or someone who went back
+# by hand. A release's name ends with its commit.
+see_release() {
+  local name commit=""
+
+  name="$(release_now)"
+  [ -n "$name" ] && [ "$name" != "$(cat "$STATE/server.release" 2>/dev/null || true)" ] || return 0
+
+  # A hotel from before this has no release written down, and its version may be newer than that: one that is only new to
+  # the panel or the site builds none.
+  if [ -f "$STATE/server.release" ] || [ ! -f "$STATE/server.live" ]; then
+    commit="$(git -C "$SERVER" rev-parse --verify --quiet "${name##*-}^{commit}" || true)"
+  fi
+  if [ -n "$commit" ] && [ "$commit" != "$(live_commit server)" ]; then
+    printf '%s\n' "$commit" >"$STATE/server.live"
+    touch -r "$DEPLOYS/current" "$STATE/server.live"
+  fi
+  printf '%s\n' "$name" >"$STATE/server.release"
+}
+
 # What is live, named as WANTED is.
 live_now() {
   local part named=""
@@ -356,22 +409,25 @@ new_parts() {
 # Whether the server is another one between two of its versions: the hotel restarts only for that. The guides in docs/
 # are in the kit for plugins (Turbo.Plugins/Sdk), where newer ones can wait for the next server.
 changes_server() {
-  git -C "$TURBO_DIR/server" cat-file -e "$1^{commit}" 2>/dev/null || return 0
-  ! git -C "$TURBO_DIR/server" diff --quiet "$1" "$2" -- . ':!turbo-admin' ':!turbo-web' ':!docs' ':!docs-site' \
+  git -C "$SERVER" cat-file -e "$1^{commit}" 2>/dev/null || return 0
+  ! git -C "$SERVER" diff --quiet "$1" "$2" -- . ':!turbo-admin' ':!turbo-web' ':!docs' ':!docs-site' \
     ':!scripts/linux' ':!scripts/imager' ':!scripts/tests' ':!Turbo.Tests' ':!.github' ':!.claude' ':(exclude,glob)*.md'
 }
 
 # Brings a part's folder to its target. Never over changes made in it.
 advance() {
-  git -C "$TURBO_DIR/$1" merge --quiet --ff-only "${TARGETS[$1]}" || fail \
-    "$TURBO_DIR/$1 can't follow its repository: it has changes or commits of its own, or the repository's history was rewritten. Look with: git -C $TURBO_DIR/$1 status"
+  git -C "$(tree "$1")" merge --quiet --ff-only "${TARGETS[$1]}" || fail \
+    "$(tree "$1") can't follow its repository: it has changes or commits of its own, or the repository's history was rewritten. Look with: git -C $(tree "$1") status"
 }
 
 # --- What the panel is told and asks for.
 
-# Root's part of it (turbo-deploy.path) starts this when the panel asks. A hotel whose setup is older has none, and
-# its turbo.conf says what deploys by itself.
-listens() { [ -f /etc/systemd/system/turbo-deploy.path ]; }
+# Whether something starts this when the panel asks: root's turbo-deploy.path, or the daemon of scripts/ploi/update.sh,
+# which holds LISTENER for as long as it runs. A hotel whose setup is older has neither, and its turbo.conf says what
+# deploys by itself.
+listens() {
+  if [ -n "${LISTENER:-}" ]; then ! flock --nonblock "$LISTENER" true; else [ -f /etc/systemd/system/turbo-deploy.path ]; fi
+}
 
 # Whether the hotel updates by itself.
 automatic() {
@@ -397,7 +453,7 @@ in_time() {
 
 # commits PART FROM TO [PATH...]: a JSON object each. None when its history was rewritten.
 commits() {
-  git -C "$TURBO_DIR/$1" log --no-merges --max-count=500 --format='%H%x1f%ct%x1f%s' "$2..$3" -- "${@:4}" 2>/dev/null \
+  git -C "$(tree "$1")" log --no-merges --max-count=500 --format='%H%x1f%ct%x1f%s' "$2..$3" -- "${@:4}" 2>/dev/null \
     | jq -cR --arg repository "$(name_of "$1")" \
       'split("\u001f") | { repository: $repository, commit: .[0], at: (.[1] | tonumber | todate), title: .[2] }' || true
 }
@@ -445,7 +501,7 @@ describe() {
   done | jq -s --arg state "$said" --arg message "$why" --argjson restarts "$restarts" \
     --arg branch "$(branch_of server)" --arg live "$(live_commit server)" --arg newest "${TARGETS[server]}" \
     --argjson liveAt "$(stat -c %Y "$STATE/server.live" 2>/dev/null || echo null)" \
-    --argjson newestAt "$(git -C "$TURBO_DIR/server" log -1 --format=%ct "${TARGETS[server]}")" \
+    --argjson newestAt "$(git -C "$SERVER" log -1 --format=%ct "${TARGETS[server]}")" \
     '{ state: $state, branch: $branch, live: $live, liveAt: ($liveAt | if . then todate else null end),
        newest: $newest, newestAt: ($newestAt | todate), commits: (sort_by(.at) | reverse | .[:30]), commitCount: length,
        restarts: $restarts, message: $message }'
@@ -482,7 +538,7 @@ cut_off() {
 
 # What tells whether another plugin is there, or another version of one.
 plugins_now() {
-  find "$TURBO_DIR/server/.deploy/shared/plugins" -printf '%P %s %T@\n' 2>/dev/null | sort | sha256sum | cut -d' ' -f1
+  find "$PLUGINS" -printf '%P %s %T@\n' 2>/dev/null | sort | sha256sum | cut -d' ' -f1
 }
 
 # Whether the newest version is not to be tried again by itself yet.
@@ -515,7 +571,7 @@ deploy() {
     work="$*"
   elif [ "$(live_now)" = "$WANTED" ]; then
     if [ "$ASKED" = yes ]; then
-      log "Nothing is new: the hotel's newest version is live. To build it again: sudo turbo build"
+      log "Nothing is new: the hotel's newest version is live. To build it again: $(if [ -n "${LISTENER:-}" ]; then echo "bash scripts/ploi/deploy.sh"; else echo "sudo turbo build"; fi)"
       [ -z "$BY" ] || ended nothing ""
     fi
     return 0
@@ -542,7 +598,7 @@ deploy() {
   (
     set -e
     export TURBO_WHY="$STATE/why"
-    log "Deploying the hotel ($(git -C "$TURBO_DIR/server" log -1 --format='%h %s' "${TARGETS[server]}"))"
+    log "Deploying the hotel ($(git -C "$SERVER" log -1 --format='%h %s' "${TARGETS[server]}"))"
     if [ "$ONLY" != build ]; then
       for part in $(hotel_parts); do advance "$part"; done
     fi
@@ -563,6 +619,7 @@ deploy() {
     0)
       if [ "$ONLY" != build ]; then work="$(hotel_parts)"; fi
       for part in $work; do printf '%s\n' "${TARGETS[$part]}" >"$STATE/$part.live"; done
+      release_now >"$STATE/server.release"
       # The first three are from when each had its own.
       rm -f "${STATE:?}/server.failed" "${STATE:?}/panel.failed" "${STATE:?}/site.failed" "${STATE:?}/hotel.failed"
       ended updated ""
@@ -595,14 +652,14 @@ pull() {
 
   targets
   for part in $(hotel_parts); do
-    before="$(git -C "$TURBO_DIR/$part" rev-parse HEAD)"
+    before="$(git -C "$(tree "$part")" rev-parse HEAD)"
     advance "$part"
 
     if [ "$before" = "${TARGETS[$part]}" ]; then
-      log "The $part has nothing new: $(git -C "$TURBO_DIR/$part" log -1 --format='%h %s')"
+      log "The $part has nothing new: $(git -C "$(tree "$part")" log -1 --format='%h %s')"
     else
       log "The $part has something new. To put it live: sudo turbo build $part"
-      git -C "$TURBO_DIR/$part" --no-pager log --max-count 20 --format='    %h %s' "$before..HEAD"
+      git -C "$(tree "$part")" --no-pager log --max-count 20 --format='    %h %s' "$before..HEAD"
     fi
   done
 }
@@ -629,7 +686,7 @@ take_request() {
 
 # By itself: every few minutes, and at once when the panel asks.
 round() {
-  local reached=no
+  local reached=no part missing=""
 
   if fetch; then
     reached=yes
@@ -639,6 +696,18 @@ round() {
   if [ "$REQUEST" = update ]; then
     if [ "$reached" = yes ]; then deploy; else ended failed "A repository can't be reached."; fi
     return
+  fi
+
+  # The first time without the installer, nginx has no panel or site to serve yet: they are built for the server that
+  # is live.
+  if [ "$reached" = yes ] && [ -n "${LISTENER:-}" ] && [ -n "$(live_commit server)" ] && [ ! -f "$STATE/hotel.failed" ]; then
+    for part in $(hotel_parts); do if [ -z "$(live_commit "$part")" ]; then missing="$missing $part"; fi; done
+  fi
+  if [ -n "$missing" ]; then
+    ONLY=build
+    # shellcheck disable=SC2086
+    deploy $missing
+    ONLY=""
   fi
 
   tell_panel
@@ -666,7 +735,9 @@ main() {
   export MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
   umask 022
 
-  STATE="$TURBO_DIR/state" UPDATES="$TURBO_DIR/server/.deploy/updates"
+  SERVER="${SERVER_DIR:-$TURBO_DIR/server}" STATE="$TURBO_DIR/state"
+  DEPLOYS="${DEPLOY_DIR:-$SERVER/.deploy}"
+  UPDATES="$DEPLOYS/updates" PLUGINS="${PLUGIN_DIR:-$DEPLOYS/shared/plugins}"
 
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -691,6 +762,7 @@ main() {
     # What the panel asked for is taken first, as its file is what starts this, and waits its turn.
     if take_request; then flock 9; else flock --nonblock 9 || return 0; fi
     trap cut_off EXIT
+    see_release
     round
     return
   fi
@@ -700,6 +772,7 @@ main() {
     flock 9
   fi
   trap cut_off EXIT
+  see_release
 
   wanted="${wanted:-$PARTS}"
   for part in $(hotel_parts); do if has "$part" "$wanted"; then members="$members $part"; fi; done

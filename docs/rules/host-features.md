@@ -282,13 +282,16 @@ needed a proxy rule per port.
 
 ## Updates
 
-The server never updates itself: an updater beside it does (`scripts/linux/deploy.sh`, or `scripts/ploi/deploy.sh` alone),
+The server never updates itself: an updater beside it does (`scripts/linux/deploy.sh`, which `scripts/ploi/update.sh` runs where the installer wasn't),
 and the two leave each other files in `Turbo:Updates:Directory` ([`scripts/linux/README.md`](../../scripts/linux/README.md),
 *What an update is*). `Turbo.Operations/Updates` is the server's end of it.
 
 - **A request from the panel only asks for the newest version.** A repository, branch, commit or command in it would let
   whoever gets into the panel run their own code as the hotel's user. So a new choice of that kind is a setting on the
-  server's side, in `turbo.conf`, not a field of `request.json`.
+  server's side, in `turbo.conf` and in the `.env` that `update.sh` reads, not a field of `request.json`.
+- **There is one updater.** What Ploi needs differently is a setting that `update.sh` hands `deploy.sh` (where the folders
+  are, what listens), not a script that updates its own way. The panel and the site were deployed by themselves there, so
+  they could be of another version than the server (`scripts/tests/test_ploi_update.py`).
 - **Whoever stops the server asks it to.** A script that ends a running server goes through `turbo_stop` in
   `scripts/ploi/lib.sh`, which has players warned with the restart countdown, and not through `kill` or `systemctl`.
   A deploy used to end it without a word.
