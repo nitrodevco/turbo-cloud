@@ -52,6 +52,11 @@ a snapshot mapping or a literal.
   field is not `required`, so nothing failed to compile, and a room hidden by Builders Club went
   on being listed by the navigator for as long as it was active, because `NavigatorService`
   filters live rooms on exactly that field. A `: base(room)` constructor could not have lost it.
+- A new table with a player's, a room's or a guild's id in it is emptied in
+  `scripts/sql/remove-all-players.sql`, or is the hotel's setup and has the id taken out there: ids
+  start over after it, so a row left behind is the next player's. Sixty-two tables had been missed.
+  `RemoveAllPlayersSqlTests` goes by relations and by a column's property name (`Player`, `Room`,
+  `Guild`), so one named only `Actor` or `OwnerId` is yours to remember.
 - What a furni leads to is stored on the item, in the `RoomLinkerData` extra data section: a
   fixed `RoomId` for a room linker, the paired `ItemId` for a teleporter. There is no link table.
   A pair's room is never stored, because either half can be picked up and placed elsewhere;

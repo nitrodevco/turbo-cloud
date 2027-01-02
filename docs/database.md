@@ -111,6 +111,9 @@ then everyone talks in the normal one ([Asset bundles](asset-bundles.md)).
 It keeps the hotel's setup (the catalog, definitions, permission groups, room models, navigator), so the
 files above have nothing to add afterwards. A new hotel never needs it.
 
+Ids start over, so what it can't empty goes to the next player or room of the same id: a plugin's own
+tables, and the room thumbnails on disk. Its first lines say what to do about both.
+
 ## An old hotel's rows
 
 `scripts/sql/upgrade-old-rows.sql` holds the one-time changes to rows that versions before 2026-12-24
