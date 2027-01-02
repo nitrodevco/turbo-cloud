@@ -224,7 +224,7 @@ It has every published record the pinned snapshot can express, 168 achievements 
 
 `DailyHotelPresence` (no levels in the API) and `RecycledItems` (thresholds that do not rise) cannot be carried faithfully and are listed in the [coverage CSV](achievement-coverage.csv). Badge codes of names that end in a digit take an underscore before the level (`ACH_bazaar17_1`), because the client reads trailing digits as the level.
 
-The same 168 are the `habbo-achievements` [content pack](packs.md#turbos-packs), for a hotel that has achievements already: one that ran a server from before 2026-12-20 has them as that server installed them as it started, with the same numbers. Installing the pack there adopts each achievement that is equal to the pack's and keeps each one that differs as the hotel's own, saying which. The ones that differ are your edits, or achievements the hotel has in an older form (level rewards and the crafting achievements were added later); install with **overwrite** to publish the pack's form of them as their next revision.
+A hotel that ran a server from before 2026-12-20 has them already, under the same numbers: that server installed them as it started. Some may be in an older form there, since the level rewards and what the crafting achievements count were added later. To bring such a hotel up to date, run the file on a new hotel, [make a pack](packs.md#making-a-pack-from-a-hotel) of its achievements and install that. The install publishes the ones the hotel lacks, leaves each equal one alone and keeps each one that differs as the hotel's own, saying which; install with **overwrite** to publish the pack's form of those as their next revision.
 
 
 ## For plugins

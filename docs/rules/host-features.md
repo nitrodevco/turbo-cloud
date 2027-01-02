@@ -293,8 +293,9 @@ What a plugin's `content/` folder gives the hotel (`docs/packs.md`). `PluginCont
 hotel reads, saves and removes its rows.
 
 - **Default data is neither a migration nor a table in C#.** What every new hotel starts with is in
-  `scripts/sql/fresh-start/` (`docs/database.md`), which `setup` runs when staff say so. The rest
-  (achievements, what furni do, the recycler's prizes) is a pack staff install. Neither is ever put
+  `scripts/sql/fresh-start/` (`docs/database.md`), which `setup` runs when staff say so; what a
+  hotel adds later is a pack staff install. The one exception is what Habbo's own furni do
+  (`Turbo.Database/Furniture/Defaults/`), which lies beneath what a pack says. No row is ever put
   in on start: the currency seed migration wrote rows into every hotel as it migrated, an install
   nobody asked for, and was retired.
 - **A section writes through the editor the panel uses, as one batch with a dry run.** The

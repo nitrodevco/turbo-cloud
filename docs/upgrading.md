@@ -174,9 +174,8 @@ an achievement's ID is the hotel's own (`docs/achievements.md`). Habbo's are in
    awarded. No migration runs.
 5. `Turbo:Achievements:InstallDefaults` is read by nothing: remove it. A hotel that had it off and has
    no achievements can run `achievements.sql`. One that has Habbo's already, from a server that
-   installed them, needs nothing; the `habbo-achievements` pack gives it the ones it lacks. It
-   adopts the achievements that are equal to the hotel's and keeps the ones that differ as the
-   hotel's own (`docs/achievements.md`, *Habbo's achievements*).
+   installed them, needs nothing; if it lacks some, a pack made on a new hotel gives it those
+   (`docs/achievements.md`, *Habbo's achievements*).
 6. The console's `achievement export`, `defaults`, `import` and `sync` are gone. A file written
    for `achievement sync` becomes a pack as in step 1; to keep a copy of the catalog, make a pack
    of it (`docs/packs.md`, *Making a pack from a hotel*). `retire`, `unretire`, `disable`,

@@ -14,9 +14,9 @@ achievements without code*). An achievement waits while it names a currency, a s
 image or a badge text the hotel lacks, and the plan says which. Uninstalling a plugin with its
 data archives its achievements and keeps what players earned. The server installs none as it
 starts: Habbo's 168 are `scripts/sql/fresh-start/achievements.sql`, which `setup` offers a new
-hotel, and the `habbo-achievements` pack for a hotel that has some of them. What an achievement
-lacks (a badge image, a text, a currency, a source) is asked only of the ones being published, so
-one the hotel holds without them no longer keeps another from being published or retired.
+hotel. What an achievement lacks (a badge image, a text, a currency, a source) is asked only of
+the ones being published, so one the hotel holds without them no longer keeps another from being
+published or retired.
 
 **Breaks plugins**: `IAchievementPack`, `IAchievementPackRegistry`, `AchievementIds` and
 `AchievementIdRange` are gone, and no id is reserved for a plugin: an achievement's id differs
@@ -29,5 +29,5 @@ definitions into the plugin's `content/achievements.json` (camel-case fields, no
 revision, a reward's currency as a key such as `activity_points:0`), and name an achievement by
 its key. A hotel's achievements stay as they are, with their ids, progress and awards. It
 removes the `InstallDefaults` key. One with no achievements can run `achievements.sql`; one that
-lacks some of Habbo's installs `habbo-achievements`, which adopts the achievements equal to the
-hotel's and keeps the ones that differ as the hotel's own.
+lacks some of Habbo's takes them as a pack made on a new hotel (`docs/achievements.md`, *Habbo's
+achievements*).

@@ -579,17 +579,9 @@ repository on the Plugins page and name the pack's folder, or upload the folder 
 new hotel starts with (room layouts, the navigator, currencies, Habbo's achievements, a table for the
 recycler) needs no pack: `setup` fills it in from `scripts/sql/fresh-start/` ([Database](database.md)).
 
-`habbo-achievements` is the achievements of `achievements.sql`, for a hotel that has some already and wants
-the ones it lacks ([Achievements](achievements.md#habbos-achievements)). Its level rewards are paid in
-duckets.
-
 `habbo-reward-tracks` is Habbo's two reward tracks, Introduction and Habboween 2026, as its
 client was sent them on 2026-10-18 ([Reward tracks](reward-tracks.md#tracks-in-a-pack)). Install
 it at any time: a track is given once the hotel has the furni its prizes name.
-
-`habbo-recycler` is the prize table of `recycler.sql`: five levels, at one in 5, 40, 200 and 2,000
-above the first, of Habbo's 25 Eco furni (`eco_fruits1` to `eco_tree2`). Habbo's client holds no
-table of its own, so this is not a record of Habbo's odds.
 
 ## Writing a section
 
